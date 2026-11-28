@@ -608,7 +608,7 @@
       askConfirm({
         title: 'تأیید ثبت تراکنش',
         body: `<p>${v.type === 'in' ? 'دریافتی' : 'پرداختی'} <b>${money(v.amt)}</b> تومان برای <b>${esc(p.name)}</b> در تاریخ <b>${F(v.date)}</b> ثبت شود؟</p><p class=fd>${esc(v.desc)}</p>${v.ref ? `<p class=fd>پیگیری: ${F(v.ref)}</p>` : ''}`,
-      }, () => {
+      }, async () => {
         S.me = v.by;
         S.ledger.push({
           id: uid(),
@@ -622,8 +622,9 @@
           source: 'manual',
           checkId: '',
         });
-        save();
         render();
+        if (typeof persistOk === 'function') return persistOk('تراکنش در پایگاه داده ذخیره شد');
+        save();
         toast('تراکنش ثبت شد');
         return true;
       });
@@ -697,6 +698,8 @@
     const party = resolvePartyRef(v.party);
     if (!party) { toast('طرف حساب معتبر نیست'); return false; }
     const t = type || v.type || 'in';
+    const trackRef = String(v.sayad || v.serial || '').trim();
+    if (typeof assertPayRef === 'function' && !assertPayRef(trackRef)) return false;
     const ch = {
       id: uid(),
       type: t,
@@ -720,12 +723,13 @@
     askConfirm({
       title: 'تأیید ثبت چک',
       body: `<p>چک ${t === 'in' ? 'دریافتی' : 'پرداختی'} به مبلغ <b>${money(ch.amt)}</b> از/به <b>${esc(partyOf(ch.party)?.name || '')}</b> ثبت و در دفترکل هم بیاید؟</p>`,
-    }, () => {
+    }, async () => {
       S.me = ch.by;
       S.checks.push(ch);
       syncCheckLedger(ch);
-      save();
       render();
+      if (typeof persistOk === 'function') return persistOk('چک در پایگاه داده ذخیره شد');
+      save();
       toast('چک ثبت شد');
       return true;
     });
@@ -759,7 +763,9 @@
       if (!(v.amt > 0)) { toast('مبلغ معتبر نیست'); return false; }
       const party = resolvePartyRef(v.party);
       if (!party) { toast('طرف حساب معتبر نیست'); return false; }
-      askConfirm({ title: 'تأیید ذخیره چک', body: `<p>تغییرات چک به مبلغ <b>${money(v.amt)}</b> ذخیره شود؟</p>` }, () => {
+      const trackRef = String(v.sayad || v.serial || '').trim();
+      if (typeof assertPayRef === 'function' && !assertPayRef(trackRef, ch.ledgerId ? { kind: 'ledger', id: ch.ledgerId } : null)) return false;
+      askConfirm({ title: 'تأیید ذخیره چک', body: `<p>تغییرات چک به مبلغ <b>${money(v.amt)}</b> ذخیره شود؟</p>` }, async () => {
         Object.assign(ch, {
           type: v.type || ch.type,
           party: party.id,
@@ -780,8 +786,9 @@
         });
         S.me = ch.by;
         syncCheckLedger(ch);
-        save();
         render();
+        if (typeof persistOk === 'function') return persistOk('چک در پایگاه داده ذخیره شد');
+        save();
         toast('چک به‌روز شد');
         return true;
       });

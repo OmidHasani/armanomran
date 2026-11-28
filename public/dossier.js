@@ -11,7 +11,7 @@ function ownerOn(c,date){
   const changes=c.transfers||[];
   return changes.find(t=>date<t.date)?.from||c.cust;
 }
-function panelMenu(label,buttons){return '<details class="action-menu"><summary>'+label+'</summary><div>'+buttons+'</div></details>'}
+function panelMenu(label,buttons){return '<details class="action-menu"><summary type="button">'+label+'</summary><div>'+buttons+'</div></details>'}
 function payEditor(id){
   if(!canAct('pay_add')&&!canAct('pay_edit'))return toast('اجازه ثبت پرداخت ندارید');
   const [c,i]=gi(id), old=receipts(c,i);
@@ -80,7 +80,9 @@ function payEditor(id){
       const last=parts.at(-1);i.ref=last?.ref||'';i.pdate=last?.date||'';i.lateFee=sum(parts,p=>p.fee);
       i.lateDays=last?Math.max(0,daysBetween(i.date,last.date)):0;i.lateCalc=calcLateFee(i.amt,instLatePct(c,i),i.lateDays);i.lateNote=last?.note||'';
       if(c.ed){delete c.ed['rc_'+id];delete c.ed.sched}
-      save();closeM();render();
+      closeM();render();
+      if(typeof persistOk==='function')await persistOk('واریز در پایگاه داده ذخیره شد');
+      else save();
     }catch(e){m.querySelector('.payment-error').textContent=e.message}
   };
 }
@@ -94,7 +96,7 @@ function installmentRow(c,i){
     canAct('cont_edit')&&!paid?`<button class="x" onclick="delI('${i.id}')">حذف قسط</button>`:'',
     list.length?`<button onclick="openRc('${c.id}','${i.id}')">رسید واریزها</button>`:''].join('');
   const payBtn=canAct('pay_edit')||(canAct('pay_add')&&!i.paid);
-  return `<article data-open-card class="install-line"><div class="install-main"><div><b>${esc(i.title)}</b><small>سررسید ${F(i.date)}</small></div>
+  return `<article data-open-card class="install-line" data-inst-id="${i.id}"><div class="install-main"><div><b>${esc(i.title)}</b><small>سررسید ${F(i.date)}</small></div>
   <div><small>مبلغ قسط</small><b>${T(i.amt)}</b></div><div><small>مانده</small><b>${T(rest)}</b></div>
   <span class="badge ${tone}">${status}</span><div class="line-tools">${payBtn?`<button ${list.length?'':'data-card-primary'} class="sm btn-soft" onclick="payEditor('${i.id}')">${paid&&canAct('pay_edit')?'مدیریت واریزها':'＋ ثبت واریز'}</button>`:''}${extra?panelMenu('عملیات',extra):''}</div></div>
   ${list.length?`<details class="receipt-detail"><summary data-card-primary>${F(list.length)} واریز — ${T(paid)}</summary>${list.map(p=>`<p>${F(p.date)} — ${esc(p.name)} — ${T(p.amt)} — پیگیری ${esc(F(p.ref||'—'))}${p.fee?' — جریمه '+T(p.fee):''}</p>`).join('')}</details>`:''}</article>`;
@@ -229,9 +231,10 @@ function scheduleHtml(c){
     const year=instYearKey(c,i.date);if(!groups.has(year))groups.set(year,[]);groups.get(year).push(i);
   }
   const primary=[...groups].find(([,rows])=>rows.some(i=>!i.paid))?.[0]||groups.keys().next().value;
+  const canEdit=canAct('cont_edit');
   return [...groups].map(([year,rows])=>{
     const p=instYearParts(c,year),total=sum(rows,i=>i.amt);
-    return `<details class="schedule-year" ${year===primary||rows.some(i=>i.id===INST_EDIT)?'open':''}>
+    return `<details class="schedule-year" ${year===primary||rows.some(i=>i.id===INST_EDIT||i.id===INST_FOCUS_ID)?'open':''}>
       <summary>
         <span class="sy-main">
           <span class="sy-badge">${esc(p.title)}</span>
@@ -243,6 +246,9 @@ function scheduleHtml(c){
         </span>
       </summary>
       ${rows.map(i=>installmentRow(c,i)).join('')}
+      ${canEdit?`<div class="sy-actions noprint">
+        <button type="button" class="btn-soft sm" onclick="event.stopPropagation();addI('${c.id}','${year}')"><span class=plus>+</span> قسط در این سال</button>
+      </div>`:''}
     </details>`;
   }).join('');
 }
@@ -285,8 +291,11 @@ function previousContracts(id){
   if(!items.length)return '';
   return '<details class="file-fold"><summary>قراردادهای واگذارشده</summary>'+items.map(c=>`<div class="bank-row"><b>${esc(c.no)}</b><span>انتقال در ${F(c.transfers.filter(t=>t.from===id).at(-1).date)}</span><button onclick="go('cd','${c.id}')">تاریخچه قرارداد</button></div>`).join('')+'</details>';
 }
-document.addEventListener('click',e=>{
-  for(const menu of document.querySelectorAll('.action-menu[open]'))if(!menu.contains(e.target))menu.open=false;
+document.addEventListener('pointerdown',e=>{
+  for(const menu of document.querySelectorAll('.action-menu[open]')){
+    if(menu.contains(e.target))continue;
+    menu.open=false;
+  }
 });
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape')return;

@@ -130,3 +130,77 @@ test('payment access records a receipt and leaves the contract amount unchanged'
   assert.equal(paid.projects[0].units[1].total, 63000000);
   assert.throws(() => commit(payer, prior, (body) => { body.contracts[0].total = 1; }), /ویرایش قرارداد/);
 });
+
+test('staff can add edit and delete installments including lump cash row', () => {
+  const prior = commit(staff, priorState(), (body) => {
+    body.contracts.push(contract('cont0004', 'unit0001', {
+      total: 100000000,
+      inst: [
+        { id: 'instd001', kind: 'deposit', title: 'پیش‌پرداخت', amt: 20000000, date: '1404/01/15', paid: false, pdate: '', ref: '' },
+        { id: 'instr001', title: 'قسط ۱', amt: 10000000, date: '1404/02/15', paid: false, pdate: '', ref: '' },
+        { id: 'instl001', kind: 'lump', title: 'الباقی نقدی', amt: 30000000, date: '1405/01/15', paid: false, pdate: '', ref: '' },
+      ],
+    }));
+  });
+  assert.equal(prior.contracts[0].inst.length, 3);
+
+  const added = commit(staff, prior, (body) => {
+    body.contracts[0].inst.push({ id: 'instr002', title: 'قسط ۲', amt: 10000000, date: '1404/03/15', paid: false, pdate: '', ref: '', kind: '' });
+  });
+  assert.equal(added.contracts[0].inst.length, 4);
+  assert.ok(added.contracts[0].inst.some((i) => i.id === 'instl001' && i.kind === 'lump'));
+
+  const edited = commit(staff, added, (body) => {
+    const row = body.contracts[0].inst.find((i) => i.id === 'instr002');
+    row.title = 'قسط دوم';
+    row.amt = 12000000;
+    row.date = '1404/03/20';
+  });
+  const row = edited.contracts[0].inst.find((i) => i.id === 'instr002');
+  assert.equal(row.title, 'قسط دوم');
+  assert.equal(row.amt, 12000000);
+  assert.equal(row.date, '1404/03/20');
+
+  const removed = commit(staff, edited, (body) => {
+    body.contracts[0].inst = body.contracts[0].inst.filter((i) => i.id !== 'instr002');
+  });
+  assert.equal(removed.contracts[0].inst.length, 3);
+  assert.ok(removed.contracts[0].inst.some((i) => i.kind === 'lump'));
+});
+
+test('accounting party ledger and checks support create edit delete with unique refs', () => {
+  const withParty = commit(staff, priorState(), (body) => {
+    body.parties.push({ id: 'party001', name: 'پیمانکار الف', kind: 'contractor', phone: '09121112233', note: '' });
+    body.ledger.push({ id: 'led0001', party: 'party001', date: '1404/02/01', type: 'out', amt: 5000000, desc: 'علی‌الحساب', ref: 'ACC-1', by: 'admin', source: 'manual', checkId: '' });
+  });
+  assert.equal(withParty.parties.length, 1);
+  assert.equal(withParty.ledger[0].amt, 5000000);
+
+  const withCheck = commit(staff, withParty, (body) => {
+    body.checks.push({
+      id: 'chk0001', type: 'out', party: 'party001', amt: 2000000, checkDate: '1404/02/02', dueDate: '1404/03/02',
+      regDate: '1404/02/02', bank: 'ملت', branch: '', sayad: 'SAYAD99', serial: '', accountNo: '', holder: '',
+      status: 'pending', desc: 'چک اول', note: '', by: 'admin', ledgerId: 'led0002',
+    });
+    body.ledger.push({
+      id: 'led0002', party: 'party001', date: '1404/02/02', type: 'out', amt: 2000000, desc: 'چک — صیاد SAYAD99',
+      ref: 'SAYAD99', by: 'admin', source: 'check', checkId: 'chk0001',
+    });
+  });
+  assert.equal(withCheck.checks.length, 1);
+  assert.equal(withCheck.ledger.length, 2);
+
+  assert.throws(() => commit(staff, withCheck, (body) => {
+    body.ledger.push({
+      id: 'led0003', party: 'party001', date: '1404/02/03', type: 'in', amt: 1000, desc: 'تکراری',
+      ref: 'SAYAD99', by: 'admin', source: 'manual', checkId: '',
+    });
+  }), /پیگیری|تکرار|صیاد|SAYAD/i);
+
+  const cleaned = commit(staff, withCheck, (body) => {
+    body.checks = [];
+    body.ledger = body.ledger.filter((r) => r.source !== 'check');
+  });
+  assert.equal(cleaned.checks.length, 0);
+  assert.equal(cleaned.ledger.length, 1);
+});
