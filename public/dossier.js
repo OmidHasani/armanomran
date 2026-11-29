@@ -93,7 +93,7 @@ function installmentRow(c,i){
   const status=i.paid?'تسویه':paid?'پرداخت بخشی':diff(i.date)<0?'معوق':'در انتظار';
   const extra=[canAct('cont_edit')?`<button onclick="startInstEdit('${i.id}')">ویرایش قسط</button>`:'',
     canRefer()&&!i.paid?`<button onclick="referInst('${c.id}','${i.id}')">ارجاع قسط</button>`:'',
-    canAct('cont_edit')&&!paid?`<button class="x" onclick="delI('${i.id}')">حذف قسط</button>`:'',
+    canAct('cont_edit')?`<button class="x" onclick="delI('${i.id}')">حذف</button>`:'',
     list.length?`<button onclick="openRc('${c.id}','${i.id}')">رسید واریزها</button>`:''].join('');
   const payBtn=canAct('pay_edit')||(canAct('pay_add')&&!i.paid);
   return `<article data-open-card class="install-line" data-inst-id="${i.id}"><div class="install-main"><div><b>${esc(i.title)}</b><small>سررسید ${F(i.date)}</small></div>

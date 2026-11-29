@@ -233,11 +233,17 @@ function applyState(data,version){
     if(!Array.isArray(p.units))p.units=[];
     p.units.forEach(u=>{u.ppmRaw=num(u.ppmRaw);u.totalRaw=num(u.totalRaw);u.ppm=num(u.ppm);u.total=num(u.total);u.area=num(u.area)});
   });
-  S.contracts.forEach(c=>{if(!Array.isArray(c.inst))c.inst=[]});
+  let purgedDrafts=false;
+  S.contracts.forEach(c=>{
+    if(!Array.isArray(c.inst)){c.inst=[];return}
+    const kept=c.inst.filter(i=>!isEmptyDraftInst(i));
+    if(kept.length!==c.inst.length){c.inst=kept;purgedDrafts=true}
+  });
   S.reservations.forEach(r=>{if(!Array.isArray(r.pays))r.pays=[];if(!Array.isArray(r.log))r.log=[]});
   if(!S.me&&ME.name)S.me=ME.name;
   repairLinks();
   bumpCounters();
+  if(purgedDrafts&&canSaveData())save();
 }
 function snapshot(){
   repairLinks();
@@ -361,6 +367,10 @@ const daysBetween=(a,b)=>{if(!a||!b||!normJ(a)||!normJ(b))return 0;return Math.r
 const instLatePct=(c,i)=>{if(i&&i.latePctDaily!=null&&i.latePctDaily!=='')return Number(i.latePctDaily)||0;return Number(c&&c.latePctDaily)||0};
 const calcLateFee=(amt,pct,days)=>{const d=Math.max(0,Number(days)||0),p=Number(pct)||0;if(!d||!p||!amt)return 0;return Math.round(Number(amt)*(p/100)*d)};
 const clearLateFields=i=>{i.lateDays=0;i.lateCalc=0;i.lateFee=0;i.lateNote=''};
+/** پیش‌نویس‌های منسوخ «ردیف جدید» / «قسط جدید» بدون مبلغ و واریز — هنگام بارگذاری پاک می‌شوند */
+function isEmptyDraftInst(i){
+  return !!i&&(i.title==='قسط جدید'||i.title==='ردیف جدید')&&!(Number(i.amt)>0)&&!i.paid&&!(i.parts||[]).length&&i.kind!=='deposit'&&i.kind!=='lump';
+}
 const lateDocLine=i=>{
   const days=Number(i.lateDays)||0,calc=Number(i.lateCalc)||0,fee=Number(i.lateFee)||0,pct=i._latePctUsed!=null?i._latePctUsed:null;
   if(!days&&!fee&&!calc)return '';
@@ -1644,13 +1654,20 @@ function addC(pre){pre=pre||{};
  });return false});dealTools(pre,editing,'contract');syncContractPrice($('#modal'));syncPayPlan($('#modal'))}
 function installmentEditForm(c,i){
   const ownPct=i.latePctDaily!=null&&i.latePctDaily!=='';
+  const isDep=i.kind==='deposit'||/پیش.پرداخت|قرض.الحسنه/.test(i.title||'');
+  const isLump=i.kind==='lump'||(typeof isLumpInst==='function'&&isLumpInst(i));
+  const kind=isDep?'deposit':isLump?'lump':'';
     return `<article class="install-line ic edit" data-inst-edit="${i.id}">
       <div class=uc-edit-grid>
         <label class=span2>شرح قسط<input id=ie_title value="${esc(i.title||'')}"></label>
         <label>مبلغ<input id=ie_amt class=fa-num inputmode=numeric lang=fa value="${esc(money(i.amt))}" oninput="fmtIn(this);ensureMoneyWords(this)"><small class=money-words>${esc(moneyWordsHint(i.amt))}</small></label>
         <label>سررسید<input id=ie_date readonly style="cursor:pointer" value="${F(i.date)}" onclick="dpick(this)"></label>
         <label>جریمه دیرکرد روزانه (٪)<input id=ie_latepct inputmode=decimal placeholder="خالی = ${F(c.latePctDaily||0)}٪ قرارداد" value="${ownPct?esc(F(String(i.latePctDaily))):''}"></label>
-        <label class=span2 style="display:flex;gap:8px;align-items:center"><input id=ie_lump type=checkbox style="width:auto" ${i.kind==='lump'||(typeof isLumpInst==='function'&&isLumpInst(i))?'checked':''}> الباقی نقدی (بند پایانی ماده ۵ قرارداد اجاره)</label>
+        <label class=span2>نوع ردیف<select id=ie_kind>
+          <option value="" ${!kind?'selected':''}>قسط عادی</option>
+          <option value="deposit" ${kind==='deposit'?'selected':''}>پیش‌پرداخت / قرض‌الحسنه</option>
+          <option value="lump" ${kind==='lump'?'selected':''}>الباقی نقدی</option>
+        </select></label>
       </div>
       <div class=uc-actions>
         <button class=pri onclick="saveInstEdit('${i.id}')">ذخیره قسط</button>
@@ -1761,12 +1778,13 @@ function cd(){
           <button type="button" class="sm ${autoModeOf(c)==='all'?'pri':''}" aria-pressed="${autoModeOf(c)==='all'}" onclick="setAutoMode('${c.id}','all')">مانده کلی</button>
         </div>
         <button class="btn-soft sm" onclick="yearly('${c.id}')">مبلغ سالانه</button>
+        <button class="btn-soft sm" onclick="addDeposit('${c.id}')"><span class=plus>+</span> پیش‌پرداخت</button>
         <button class="btn-soft sm" onclick="addI('${c.id}')"><span class=plus>+</span> قسط به سال</button>
         <button class="btn-soft sm" onclick="addYearPlan('${c.id}')"><span class=plus>+</span> سال جدید</button>`:''}
       </div>
     </div>
     <div class=inst-pad>
-      ${tab!=='schedule'?'':(c.inst||[]).length?`<div class=inst-stack>${scheduleHtml(c)}</div>`:empty('هنوز قسطی ثبت نشده است. با «قسط به سال» یا «سال جدید» اضافه کنید.')}
+      ${tab!=='schedule'?'':(c.inst||[]).length?`<div class=inst-stack>${scheduleHtml(c)}</div>`:empty('هنوز ردیف پرداختی ثبت نشده است. پیش‌پرداخت، قسط یا سال جدید اضافه کنید.')}
     </div>
   </section>
   ${tab==='files'?filesPanel('contract',c.id):tab==='history'?contractTimeline(c):tab==='handover'?facV(c):''}
@@ -1779,11 +1797,10 @@ function focusInstEdit(){
   el?.focus();
 }
 function startInstEdit(id){INST_EDIT=id;render();focusInstEdit()}
-function isDraftInst(i){return !!i&&(i.title==='قسط جدید'||i.title==='ردیف جدید')&&!(i.amt>0)&&!i.paid&&!(i.parts||[]).length&&i.kind!=='deposit'&&i.kind!=='lump'}
 function cancelInstEdit(){
   if(INST_EDIT){
     const pair=gi(INST_EDIT);
-    if(pair&&isDraftInst(pair[1])){pair[0].inst=pair[0].inst.filter(x=>x.id!==INST_EDIT);save()}
+    if(pair&&isEmptyDraftInst(pair[1])){pair[0].inst=pair[0].inst.filter(x=>x.id!==INST_EDIT);save()}
   }
   INST_EDIT=null;render();
 }
@@ -1793,7 +1810,9 @@ function saveInstEdit(id){
   const title=($('#ie_title')?.value||'').trim();
   const amt=num($('#ie_amt')?.value);
   const date=normJ($('#ie_date')?.value||'');
-  const lump=!!$('#ie_lump')?.checked;
+  const kind=($('#ie_kind')?.value||'').trim();
+  const lump=kind==='lump';
+  const deposit=kind==='deposit';
   const lateRaw=($('#ie_latepct')?.value||'').trim();
   if(!title)return toast('شرح قسط را وارد کنید');
   if(!date)return toast('سررسید معتبر نیست');
@@ -1801,11 +1820,12 @@ function saveInstEdit(id){
     if(!(amt>0)){toast('مبلغ قسط باید مثبت باشد');return false}
     const prev=i.amt,prevDate=i.date,mode=autoModeOf(c);
     const yearChanged=mode==='year'&&instYearKey(c,prevDate)!==instYearKey(c,date);
-    if(i.paid&&!i.parts)i.parts=receipts(c,i);i.amt=amt;i.date=date;i.kind=lump?'lump':i.kind==='deposit'?'deposit':'';if(i.parts)i.paid=collected(i)>0&&collected(i)>=amt;
+    if(i.paid&&!i.parts)i.parts=receipts(c,i);i.amt=amt;i.date=date;i.kind=deposit?'deposit':lump?'lump':'';if(i.parts)i.paid=collected(i)>0&&collected(i)>=amt;
     if(lateRaw==='')delete i.latePctDaily;else i.latePctDaily=num(lateRaw);
-    if(lump){i.title=/الباقی|نقدی/.test(title)?title:'الباقی نقدی'}
-    else{i.title=title==='الباقی نقدی'?'قسط':title}
-    if(mode!=='off'&&!i.paid&&!lump){
+    if(deposit){i.title=/پیش.پرداخت|قرض.الحسنه/.test(title)?title:(c.depositLabel||depositDefault)}
+    else if(lump){i.title=/الباقی|نقدی/.test(title)?title:'الباقی نقدی'}
+    else{i.title=(title==='الباقی نقدی'||title===depositDefault||title==='قرض‌الحسنه')?'قسط':title}
+    if(mode!=='off'&&!i.paid&&!lump&&!deposit){
       if(yearChanged)toast('سال سررسید عوض شد؛ مبلغ سال‌ها را با «مبلغ سالانه» یا ویرایش دستی تنظیم کنید');
       else redist(c,i,prev);
     }
@@ -1819,14 +1839,19 @@ function setI(id,k,v){if(!canAct('cont_edit'))return toast('اجازه ویرا�
 const pay=id=>{if(!canAct('pay_add')&&!canAct('pay_edit'))return toast('اجازه ثبت پرداخت ندارید');payEditor(id)};
 const editPay=id=>pay(id);
 const unpay=id=>{if(!canAct('pay_edit'))return toast('اجازه تغییر پرداخت ندارید');askConfirm({title:'لغو پرداخت',body:'وضعیت این قسط به پرداخت‌نشده برگردد و جریمه ثبت‌شده پاک شود؟',okLabel:'بله، لغو شود',danger:true},async()=>{const pair=gi(id);if(!pair)return false;pair[1].paid=false;pair[1].pdate='';pair[1].ref='';delete pair[1].parts;clearLateFields(pair[1]);render();return persistOk('وضعیت پرداخت به‌روز شد')})};
-const delI=id=>{if(!canAct('cont_edit'))return toast('اجازه ویرایش قرارداد ندارید');const pair=gi(id);if(!pair)return;askConfirm({title:'حذف قسط',body:`<p>ردیف «${esc(pair[1].title||'قسط')}» حذف شود؟</p>`,okLabel:'بله، حذف شود',danger:true},async()=>{
-  const[c,i]=pair;
-  if(collected(i)){toast('ابتدا واریزهای این قسط را حذف یا تسویه کنید');return false}
+const delI=id=>{if(!canAct('cont_edit'))return toast('اجازه ویرایش قرارداد ندارید');const pair=gi(id);if(!pair)return;const[c,i]=pair;
+  const paidAmt=collected(i),list=receipts(c,i);
+  const warn=paidAmt
+    ?`<p class=fd>این ردیف <b>${F(list.length)}</b> واریز به جمع <b>${money(paidAmt)}</b> دارد؛ با حذف، واریزها هم پاک می‌شوند.</p>`
+    :'';
+  askConfirm({title:'حذف از جدول پرداخت',body:`<p>«${esc(i.title||'قسط')}» حذف شود؟</p>${warn}`,okLabel:'بله، حذف شود',danger:true},async()=>{
   const prev=i.amt,mode=autoModeOf(c),wasRegular=regular(i),ghost={date:i.date,amt:0,kind:i.kind||'',title:i.title||''};
+  i.paid=false;i.pdate='';i.ref='';delete i.parts;clearLateFields(i);
   c.inst=c.inst.filter(x=>x.id!=id);if(INST_EDIT===id)INST_EDIT=null;
   if(mode!=='off'&&wasRegular)redist(c,ghost,prev);
+  if(c.ed){delete c.ed.c;delete c.ed.sched}
   render();
-  return persistOk('قسط حذف و در پایگاه داده ذخیره شد');
+  return persistOk('از جدول پرداخت حذف و در پایگاه داده ذخیره شد');
 })};
 function blankInst(partial={}){
   return {id:uid(),title:'قسط',amt:0,date:todayJ(),paid:false,pdate:'',ref:'',lateDays:0,lateCalc:0,lateFee:0,lateNote:'',...partial};
@@ -1879,6 +1904,27 @@ async function finishInstAdd(created,msg){
   if(created?.id)focusInstRow(created.id);
   return persistOk(msg||'در پایگاه داده ذخیره شد');
 }
+function addDeposit(cid){
+  if(!canAct('cont_edit'))return toast('اجازه ویرایش قرارداد ندارید');
+  const c=S.contracts.find(x=>x.id==cid);if(!c)return;
+  const depTitle=c.type==='lease'?(c.depositLabel||depositDefault):depositDefault;
+  V.tab='schedule';
+  form('افزودن پیش‌پرداخت',[
+    {t:'html',html:`<p class=fd>یک ردیف پیش‌پرداخت برای این قرارداد ثبت می‌شود. بعداً می‌توانید واریز ثبت کنید یا کل ردیف را حذف کنید.</p>`},
+    {k:'title',l:'عنوان',r:1,d:depTitle,t:'select',o:[[depositDefault,depositDefault],['قرض‌الحسنه','قرض‌الحسنه']]},
+    {k:'amt',l:'مبلغ (تومان)',t:'money',r:1},
+    {k:'date',l:'سررسید / تاریخ',j:1,r:1,d:c.date||todayJ()},
+  ],{},v=>{
+    const date=normJ(v.date);if(!date){toast('تاریخ معتبر نیست');return false}
+    if(!(v.amt>0)){toast('مبلغ باید مثبت باشد');return false}
+    if((c.inst||[]).length>=500){toast('سقف تعداد ردیف‌ها پر است');return false}
+    const row=blankInst({kind:'deposit',title:v.title||depTitle,amt:v.amt,date});
+    c.inst.unshift(row);
+    c.inst.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    if(c.ed){delete c.ed.c;delete c.ed.sched}
+    return finishInstAdd(row,'پیش‌پرداخت در پایگاه داده ذخیره شد');
+  });
+}
 function addInstToYear(cid,yearKey){
   if(!canAct('cont_edit'))return toast('اجازه ویرایش قرارداد ندارید');
   const c=S.contracts.find(x=>x.id==cid);if(!c)return;
@@ -1890,30 +1936,30 @@ function addInstToYear(cid,yearKey){
   const sampleAmt=(c.inst||[]).filter(i=>regular(i)&&instYearKey(c,i.date)===key).at(-1)?.amt
     ||(c.inst||[]).filter(regular).at(-1)?.amt
     ||0;
-  form('قسط جدید — '+p.title,[
+  form('افزودن قسط — '+p.title,[
     {t:'html',html:hint},
     {k:'title',l:'شرح قسط',r:1,d:nextInstTitle(c)},
     {k:'amt',l:'مبلغ قسط (تومان)',t:'money',r:1,d:sampleAmt||''},
     {k:'date',l:'سررسید',j:1,r:1,d:suggestDateInYear(c,key)},
     {k:'latePctDaily',l:'جریمه دیرکرد روزانه (٪) — خالی = پیش‌فرض قرارداد',d:''},
-    {k:'lump',l:'الباقی نقدی',t:'check'},
+    {k:'kind',l:'نوع',t:'select',d:'',o:[['','قسط عادی'],['lump','الباقی نقدی'],['deposit','پیش‌پرداخت']]},
   ],{},v=>{
     const date=normJ(v.date);if(!date){toast('سررسید معتبر نیست');return false}
     if(!(v.amt>0)){toast('مبلغ قسط باید مثبت باشد');return false}
-    if(p.from&&!dateInYear(c,key,date)&&!v.lump){
+    const kind=v.kind||'';
+    if(p.from&&!dateInYear(c,key,date)&&kind!=='lump'&&kind!=='deposit'){
       toast('تاریخ باید داخل بازه '+p.title+' باشد (از '+F(p.from)+' تا قبل از '+F(p.to)+')');
       return false;
     }
     if((c.inst||[]).length>=500){toast('سقف تعداد ردیف‌ها پر است');return false}
-    const row=blankInst({
-      title:v.lump?(/الباقی|نقدی/.test(v.title)?v.title:'الباقی نقدی'):v.title.trim(),
-      amt:v.amt,
-      date,
-      kind:v.lump?'lump':'',
-    });
+    let title=v.title.trim();
+    if(kind==='deposit')title=/پیش.پرداخت|قرض.الحسنه/.test(title)?title:(c.depositLabel||depositDefault);
+    else if(kind==='lump')title=/الباقی|نقدی/.test(title)?title:'الباقی نقدی';
+    const row=blankInst({title,amt:v.amt,date,kind});
     if(String(v.latePctDaily||'').trim()!=='')row.latePctDaily=num(v.latePctDaily);
-    pushInstRows(c,[row]);
-    return finishInstAdd(row,'قسط به '+p.title+' در پایگاه داده ذخیره شد');
+    if(kind==='deposit'){c.inst.unshift(row);c.inst.sort((a,b)=>String(a.date).localeCompare(String(b.date)));if(c.ed){delete c.ed.c;delete c.ed.sched}}
+    else pushInstRows(c,[row]);
+    return finishInstAdd(row,(kind==='deposit'?'پیش‌پرداخت':kind==='lump'?'الباقی نقدی':'قسط')+' در پایگاه داده ذخیره شد');
   });
 }
 function addYearPlan(cid){
@@ -1990,7 +2036,7 @@ const addI=(cid,yearKey)=>{
   const years=scheduleYears(c);
   if(!years.length)return addYearPlan(cid);
   if(years.length===1)return addInstToYear(cid,years[0]);
-  form('انتخاب سال برای قسط جدید',[
+  form('انتخاب سال برای قسط',[
     {t:'html',html:'<p class=fd>قسط را به کدام سال اضافه کنیم؟ برای ساخت یک سال کامل از دکمه «سال جدید» استفاده کنید.</p>'},
     {k:'year',l:'سال اقساط',t:'select',r:1,o:years.map(y=>[y,instYearLabel(c,y)]),d:years.at(-1)},
   ],{},v=>{
