@@ -121,6 +121,17 @@ main .pd{width:100%;max-width:none}.pd-bar-actions button{white-space:normal}
 .schedule-deposit>.summary,.schedule-deposit>summary{background:linear-gradient(180deg,#f3f7fb 0%,#fff 100%)}
 .schedule-deposit .sy-badge{background:#e8f1fa;color:#1f4f7a;border-color:#c5d7ea}
 .schedule-deposit[open]>summary{background:#eef4fa}
+.schedule-movement>.summary,.schedule-movement>summary{background:linear-gradient(180deg,#f2f8f6 0%,#fff 100%)}
+.schedule-movement .sy-badge{background:#e4f3ee;color:#1a5c4a;border-color:#b9dccf}
+.schedule-movement[open]>summary{background:#eaf6f2}
+.schedule-tools-menu>summary{display:inline-flex;align-items:center;gap:8px}
+.schedule-tools-menu .menu-burger{
+  display:flex;flex-direction:column;justify-content:space-between;width:14px;height:11px;flex:none;
+}
+.schedule-tools-menu .menu-burger::before,
+.schedule-tools-menu .menu-burger::after{content:"";display:block;height:2px;border-radius:1px;background:currentColor}
+.schedule-tools-menu .menu-burger i{display:block;height:2px;border-radius:1px;background:currentColor;margin:0}
+.u-tools .schedule-tools-menu[open]>div{inset-inline-end:auto;inset-inline-start:0;width:220px}
 .schedule-lump>.summary,.schedule-lump>summary{background:linear-gradient(180deg,#faf7f2 0%,#fff 100%)}
 .schedule-lump .sy-badge{background:#f7efe3;color:#7a5a10;border-color:#e6d4b5}
 .schedule-lump[open]>summary{background:#f8f3ea}

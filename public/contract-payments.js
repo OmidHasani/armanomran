@@ -4,9 +4,16 @@ function movementSum(c,type){
 }
 function movementsPanel(c){
   const rows=[...(c.movements||[])].sort((a,b)=>b.date.localeCompare(a.date));
-  return `<details class="schedule-year" ${rows.length?'open':''}><summary><span class="sy-main"><span class="sy-badge">پرداخت و واریز عمومی</span></span><span class="sy-meta"><span class="sy-count">${F(rows.length)} تراکنش</span></span></summary>
-    <div class="inst-pad"><div class="plan-status"><span>واریزی بابت قرارداد <b>${T(movementSum(c,'in'))}</b></span><span>پرداختی پروژه <b>${T(movementSum(c,'out'))}</b></span></div>
-    ${rows.length?tbl(['تاریخ','نوع','شرح','مبلغ','حساب','پیگیری',...(canAct('pay_edit')?['']:[])],rows.map(r=>`<tr><td>${F(r.date)}</td><td>${r.type==='in'?'واریز':'پرداخت'}</td><td>${esc(r.note)}</td><td>${T(r.amt)}</td><td>${esc(bankName(r.accountId)||'—')}</td><td>${esc(F(r.ref))}</td>${canAct('pay_edit')?`<td><button class="sm" onclick="addMovement('${c.id}','${r.id}')">ویرایش</button></td>`:''}</tr>`).join('')):'<p class="fd">هنوز تراکنش عمومی ثبت نشده است.</p>'}</div></details>`;
+  const inSum=movementSum(c,'in'),outSum=movementSum(c,'out');
+  const canAdd=canAct('pay_add')||canAct('pay_edit');
+  const focus=typeof MOVEMENT_FOCUS!=='undefined'&&MOVEMENT_FOCUS;
+  return `<details class="schedule-year schedule-movement" data-movements-panel ${rows.length||focus?'open':''}>
+    <summary><span class="sy-main"><span class="sy-badge">پرداخت و واریز عمومی</span></span>
+      <span class="sy-meta"><span class="sy-count">${F(rows.length)} تراکنش</span><span class="sy-amt">${T(inSum)}</span></span></summary>
+    <div class="inst-pad"><div class="plan-status"><span>واریزی بابت قرارداد <b>${T(inSum)}</b></span><span>پرداختی پروژه <b>${T(outSum)}</b></span></div>
+    ${rows.length?tbl(['تاریخ','نوع','شرح','مبلغ','حساب','پیگیری',...(canAct('pay_edit')?['']:[])],rows.map(r=>`<tr><td>${F(r.date)}</td><td>${r.type==='in'?'واریز':'پرداخت'}</td><td>${esc(r.note)}</td><td>${T(r.amt)}</td><td>${esc(bankName(r.accountId)||'—')}</td><td>${esc(F(r.ref))}</td>${canAct('pay_edit')?`<td><button class="sm" onclick="addMovement('${c.id}','${r.id}')">ویرایش</button></td>`:''}</tr>`).join('')):'<p class="fd">هنوز تراکنش عمومی ثبت نشده است.</p>'}</div>
+    ${canAdd?`<div class="sy-actions noprint"><button type="button" class="btn-soft sm" onclick="event.stopPropagation();addMovement('${c.id}')"><span class=plus>+</span> افزودن واریز</button></div>`:''}
+  </details>`;
 }
 function budgetWarning(c,delta,base=c.total-payParts(c).gap){
   const next=base+delta;
@@ -39,7 +46,13 @@ function addMovement(id,entryId){
     const entry={id:movementId,type:v.type,date:v.date,amt:v.amt,accountId:v.accountId,ref:v.ref,note:v.note};
     const existing=(c.movements||=[]).find(m=>m.id===movementId);
     if(existing)Object.assign(existing,entry);else c.movements.push(entry);
-    render();return persistOk('تراکنش عمومی ذخیره شد');
+    V.tab='schedule';MOVEMENT_FOCUS=true;
+    render();
+    const panel=document.querySelector('[data-movements-panel]');
+    if(panel){panel.open=true;panel.scrollIntoView({block:'center',behavior:'smooth'});panel.classList.add('inst-flash');setTimeout(()=>panel.classList.remove('inst-flash'),1600)}
+    const ok=await persistOk('تراکنش عمومی ذخیره شد');
+    if(ok)setTimeout(()=>{MOVEMENT_FOCUS=false},800);
+    return ok;
   });
 }
 

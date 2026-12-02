@@ -19,7 +19,7 @@ const fullC=(c,cu,p,u,t)=>{const L=[['ماده ۱ – طرفین قرارداد'
  return L.map(([h,b])=>`<p><b>${h}:</b> ${b}</p>`).join('')};
 const UST={free:'آزاد',res:'رزرو',sold:'فروخته'};
 let S={projects:[],customers:[],contracts:[],reservations:[],leads:[],parties:[],ledger:[],checks:[],cfg:{},me:'',pn:1000,cn:1000,rn:1000,_v:0},V={n:'dash'},Q='';
-let ME={name:'',username:'',role:'',perms:[],unitIds:[]},USERS=[],ORG_UNITS=[],DIR_USERS=[],LEGAL=[],LEGAL_STATS={},WORK=[],WORK_STATS={},LEGAL_OPTS={caseStatus:[],caseKinds:[],followActions:[],followSubjects:[],followResults:[],perms:[],roles:{}},LEAD_DRAFT={},LEAD_FOCUS=null,UNIT_EDIT=null,UNIT_DUP_HINT=null,UNIT_FILTER='all',INST_EDIT=null,INST_FOCUS_ID=null,syncText='',saveTimer=null,saveBusy=false,saveQueued=false,saveDirty=false;
+let ME={name:'',username:'',role:'',perms:[],unitIds:[]},USERS=[],ORG_UNITS=[],DIR_USERS=[],LEGAL=[],LEGAL_STATS={},WORK=[],WORK_STATS={},LEGAL_OPTS={caseStatus:[],caseKinds:[],followActions:[],followSubjects:[],followResults:[],perms:[],roles:{}},LEAD_DRAFT={},LEAD_FOCUS=null,UNIT_EDIT=null,UNIT_DUP_HINT=null,UNIT_FILTER='all',INST_EDIT=null,INST_FOCUS_ID=null,MOVEMENT_FOCUS=false,syncText='',saveTimer=null,saveBusy=false,saveQueued=false,saveDirty=false;
 const nowH=()=>{const d=new Date();return[d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':')};
 const actor=()=>ME.name||S.me||ME.username||'—';
 let LEAD_DND={id:null,from:null,dirty:false};
@@ -506,7 +506,7 @@ const lateDocLine=i=>{
 };
 const empty=t=>`<div class=empty>${t}</div>`,tbl=(h,r)=>`<div class=wrap><table><thead><tr>${h.map(x=>`<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${r}</tbody></table></div>`;
 function remember(){try{sessionStorage.setItem('armanView',JSON.stringify(V))}catch(e){}}
-function go(n,id){setMenu(false);if(id&&['cd','rd','cv','ad','ld','wd'].includes(n))api('/api/view-event',{method:'POST',body:JSON.stringify({view:n,id})}).catch(()=>{});V={n,id};Q='';if(n!=='pd'){UNIT_EDIT=null;UNIT_DUP_HINT=null;UNIT_FILTER='all'}if(n!=='cd'){INST_EDIT=null;INST_FOCUS_ID=null}remember();if(n==='dash'){loadReferralSources();if(dashKind()==='legal'||can('legal'))loadLegal()}if(n==='admin'){loadUsers();loadOrgUnits()}if(n==='legal'||n==='ld')loadLegal();if(n==='inbox'||n==='wd'||n==='dash'&&canInbox())loadInbox();render();scrollTo(0,0)}
+function go(n,id){setMenu(false);if(id&&['cd','rd','cv','ad','ld','wd'].includes(n))api('/api/view-event',{method:'POST',body:JSON.stringify({view:n,id})}).catch(()=>{});V={n,id};Q='';if(n!=='pd'){UNIT_EDIT=null;UNIT_DUP_HINT=null;UNIT_FILTER='all'}if(n!=='cd'){INST_EDIT=null;INST_FOCUS_ID=null;MOVEMENT_FOCUS=false}remember();if(n==='dash'){loadReferralSources();if(dashKind()==='legal'||can('legal'))loadLegal()}if(n==='admin'){loadUsers();loadOrgUnits()}if(n==='legal'||n==='ld')loadLegal();if(n==='inbox'||n==='wd'||n==='dash'&&canInbox())loadInbox();render();scrollTo(0,0)}
 const canSaveData=()=>can('admin')||can('acct')||can('write')||['cont_add','cont_edit','pay_add','pay_edit','cust_write','proj_write','res_write','lead_write'].some(canAct);
 const canInbox=()=>can('inbox')||can('legal')||can('admin')||(ME.unitIds||[]).length>0;
 const canRefer=()=>can('write')||can('admin')||can('legal')||can('inbox');
@@ -1945,15 +1945,20 @@ function cd(){
     <div class=u-head>
       <h3>جدول اقساط <span class=count>${F((c.inst||[]).length)}</span></h3>
       <div class=u-tools>
-        ${canAct('pay_add')||canAct('pay_edit')?`<button class="btn-soft sm" onclick="addMovement('${c.id}')"><span class=plus>+</span> پرداخت و واریز عمومی</button>`:''}
         ${canAct('cont_edit')?`<div class="bal-mode" role="group" aria-label="محاسبه مانده">
           <button type="button" class="sm ${autoModeOf(c)==='year'?'pri':''}" aria-pressed="${autoModeOf(c)==='year'}" onclick="setAutoMode('${c.id}','year')">مانده سالانه</button>
           <button type="button" class="sm ${autoModeOf(c)==='all'?'pri':''}" aria-pressed="${autoModeOf(c)==='all'}" onclick="setAutoMode('${c.id}','all')">مانده کلی</button>
-        </div>
-        <button class="btn-soft sm" onclick="addDeposit('${c.id}')"><span class=plus>+</span> پیش‌پرداخت</button>
-        <button class="btn-soft sm" onclick="addI('${c.id}')"><span class=plus>+</span> قسط به سال</button>
-        <button class="btn-soft sm" onclick="addYearPlan('${c.id}')"><span class=plus>+</span> سال جدید</button>
-        <button class="btn-soft sm" onclick="addPeriod('${c.id}')"><span class=plus>+</span> دوره چندماهه</button>`:''}
+        </div>`:''}
+        ${(()=>{
+          const items=[
+            canAct('pay_add')||canAct('pay_edit')?`<button type="button" onclick="addMovement('${c.id}')">＋ پرداخت و واریز عمومی</button>`:'',
+            canAct('cont_edit')?`<button type="button" onclick="addDeposit('${c.id}')">＋ پیش‌پرداخت</button>`:'',
+            canAct('cont_edit')?`<button type="button" onclick="addI('${c.id}')">＋ قسط به سال</button>`:'',
+            canAct('cont_edit')?`<button type="button" onclick="addYearPlan('${c.id}')">＋ سال جدید</button>`:'',
+            canAct('cont_edit')?`<button type="button" onclick="addPeriod('${c.id}')">＋ دوره چندماهه</button>`:'',
+          ].filter(Boolean).join('');
+          return items?`<details class="action-menu schedule-tools-menu"><summary type="button" aria-label="عملیات جدول اقساط"><span class="menu-burger" aria-hidden="true"><i></i></span> عملیات جدول</summary><div>${items}</div></details>`:'';
+        })()}
       </div>
     </div>
     <div class=inst-pad>
@@ -2076,9 +2081,15 @@ async function finishInstAdd(created,msg){
   V.tab='schedule';
   INST_EDIT=null;
   INST_FOCUS_ID=created?.id||null;
+  MOVEMENT_FOCUS=false;
   render();
   if(created?.id)focusInstRow(created.id);
-  return persistOk(msg||'در پایگاه داده ذخیره شد');
+  const ok=await persistOk(msg||'در پایگاه داده ذخیره شد');
+  // بعد از بسته شدن فرم ثبت، پاپ‌آپ واریز همان ردیف باز شود (نه برگشت خام به کارت پیش‌پرداخت)
+  if(ok&&created&&isDepositInst(created)&&(canAct('pay_add')||canAct('pay_edit'))){
+    setTimeout(()=>payEditor(created.id),0);
+  }
+  return ok;
 }
 function addDeposit(cid){
   if(!canAct('cont_edit'))return toast('اجازه ویرایش قرارداد ندارید');

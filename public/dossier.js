@@ -99,7 +99,9 @@ function payEditor(id){
       const last=parts.at(-1);i.ref=last?.ref||'';i.pdate=last?.date||'';i.lateFee=sum(parts,p=>p.fee);
       i.lateDays=last&&i.date?Math.max(0,daysBetween(i.date,last.date)):0;i.lateCalc=calcLateFee(i.amt,instLatePct(c,i),i.lateDays);i.lateNote=last?.note||'';
       if(c.ed){delete c.ed['rc_'+id];delete c.ed.sched}
+      INST_FOCUS_ID=id;V.tab='schedule';
       render();
+      focusInstRow(id);
       if(await persistOk('واریز در پایگاه داده ذخیره شد')&&submit.isConnected)closeM();
     }catch(e){const error=m.querySelector('.payment-error');if(error)error.textContent=e.message;else toast(e.message)}finally{submit.disabled=false}
   };
