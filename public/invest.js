@@ -294,7 +294,7 @@ ${art6}
       <button type=button onclick="closeM()">انصراف</button>
     </div>
   </div>`;
-    m.classList.add('on');
+    openM();
     m.querySelector('[name=title]').value = init.title;
     const set = (k, v) => { const e = m.querySelector(`[name=${k}]`); if (e) e.value = v == null ? '' : String(v); };
     set('phone', init.phone); set('postal', init.postal); set('addr', init.addr);

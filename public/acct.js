@@ -1078,7 +1078,7 @@
         <button type=button id=rptCancel>انصراف</button>
       </div>
     </div>`;
-    m.classList.add('on');
+    openM();
     $('#rptCancel').onclick = () => closeM();
     $('#rptDetail').onclick = () => { closeM(); showAcctReport(scope, 'detail'); };
     $('#rptSum').onclick = () => { closeM(); showAcctReport(scope, 'summary'); };

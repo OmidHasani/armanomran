@@ -398,17 +398,14 @@ function save(){
   clearTimeout(saveTimer);
   saveTimer=setTimeout(()=>flushSave(),350);
 }
+const saveWaiters=[];
 async function saveNow(){
   if(!canSaveData()){toast('اجازه ثبت و ویرایش ندارید');return false}
-  saveDirty=true;
-  saveQueued=true;
+  saveDirty=true;saveQueued=true;
   clearTimeout(saveTimer);
-  await flushSave();
-  for(let i=0;i<40&&(saveBusy||saveQueued);i++){
-    await new Promise(r=>setTimeout(r,50));
-    if(!saveBusy&&saveQueued)await flushSave();
-  }
-  return !saveDirty;
+  const completed=new Promise(resolve=>saveWaiters.push(resolve));
+  flushSave();
+  return completed;
 }
 async function persistOk(okMsg,failMsg){
   const ok=await saveNow();
@@ -418,10 +415,11 @@ async function persistOk(okMsg,failMsg){
 }
 async function flushSave(){
   if(saveBusy||!saveQueued)return;
-  if(!canSaveData()){saveQueued=false;saveDirty=false;setSync('فقط مشاهده');return}
+  if(!canSaveData()){saveQueued=false;saveDirty=false;saveWaiters.splice(0).forEach(f=>f(false));setSync('فقط مشاهده');return}
   saveQueued=false;
   saveBusy=true;
-  let delayRetry=false;
+  const batch=saveWaiters.splice(0);
+  let acknowledged=false,delayRetry=false;
   try{
     const version=S._v||0;
     const res=await fetch('/api/state',{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({version,data:snapshot()})});
@@ -447,7 +445,7 @@ async function flushSave(){
     if(body.pn)S.pn=Math.max(S.pn||0,body.pn);
     if(body.cn)S.cn=Math.max(S.cn||0,body.cn);
     if(body.rn)S.rn=Math.max(S.rn||0,body.rn);
-    saveDirty=false;
+    acknowledged=true;saveDirty=saveQueued;
     setSync('ذخیره در پایگاه داده');
   }catch(e){
     saveDirty=true;
@@ -458,6 +456,11 @@ async function flushSave(){
     setTimeout(()=>{if(!saveBusy)flushSave()},4000);
   }finally{
     saveBusy=false;
+    if(delayRetry)saveWaiters.unshift(...batch);
+    else{
+      batch.forEach(resolve=>resolve(acknowledged));
+      if(!acknowledged)saveWaiters.splice(0).forEach(resolve=>resolve(false));
+    }
   }
   if(saveQueued&&!delayRetry)flushSave();
 }
@@ -717,13 +720,19 @@ function form(title,fields,init,ok){const m=$('#modal');init=init||{};
   if(f.r&&!v[f.k]&&v[f.k]!==0){const control=e.closest('[data-cbox]')?.querySelector('.cbox-trig')||e;control.focus();toast('«'+f.l+'» را وارد کنید');return}
   if(f.j&&v[f.k]){v[f.k]=normJ(x);if(!v[f.k]){toast('تاریخ «'+f.l+'» معتبر نیست (مثال: ۱۴۰۵/۰۸/۱۰)');return}}
  }
-  const btn=$('#ok');btn.disabled=true;try{const result=await ok(v);if(result!==false)closeM()}finally{if($('#ok'))$('#ok').disabled=false}}}
+  const btn=$('#ok');btn.disabled=true;try{const result=await ok(v);if(result!==false&&btn.isConnected)closeM()}finally{btn.disabled=false}}}
 function lockShell(on){
   const shell=$('#shell');
   if(shell){if(on)shell.setAttribute('inert','');else if(!$('.sheet.on')&&!$('#modal.on'))shell.removeAttribute('inert')}
   document.body.classList.toggle('modal-open',!!(on||$('#modal.on')||$('.sheet.on')));
 }
-const openM=()=>{const m=$('#modal');m.classList.add('on');m.scrollTop=0;lockShell(true)};
+function addDialogClose(box,cancel){
+  if(!box||box.querySelector(':scope > .dialog-close'))return;
+  const button=document.createElement('button');
+  button.type='button';button.className='dialog-close';button.textContent='×';
+  button.setAttribute('aria-label','بستن پنجره');button.onclick=cancel;box.append(button);
+}
+const openM=()=>{const m=$('#modal');addDialogClose(m.firstElementChild,()=>{const cancel=m.querySelector('#cancel');if(cancel)cancel.click();else closeM()});m.classList.add('on');m.scrollTop=0;lockShell(true)};
 const closeM=()=>{if(window.returnDeal){const resume=window.returnDeal;window.returnDeal=null;resume();return}const m=$('#modal');m.classList.remove('on');m.innerHTML='';lockShell(false)};
 /** تأیید داخلی روی لایه جدا — مودال زیر را نگه می‌دارد و پس‌زمینه را بلر و قفل می‌کند */
 function confirmUI({title,body='',items,okLabel='تأیید',cancelLabel='انصراف',danger=false,warn=false}={}){
@@ -755,11 +764,12 @@ function confirmUI({title,body='',items,okLabel='تأیید',cancelLabel='انص
       layer.addEventListener('animationend',drop,{once:true});
       setTimeout(drop,240);
     };
+    addDialogClose(layer.firstElementChild,()=>finish(false));
     layer.querySelector('[data-cancel]').onclick=()=>finish(false);
     layer.querySelector('[data-ok]').onclick=()=>finish(true);
     layer.addEventListener('click',e=>{if(e.target===layer)finish(false)});
     document.addEventListener('keydown',onKey,true);
-    layer.querySelector('[data-ok]').focus();
+    layer.querySelector(warn||danger?'[data-cancel]':'[data-ok]').focus();
   });
 }
 function askConfirm({title,body,okLabel='تأیید و ذخیره',cancelLabel='انصراف',danger=false,warn=false,items},onOk){
@@ -776,7 +786,7 @@ function askConfirm({title,body,okLabel='تأیید و ذخیره',cancelLabel='
   $('#cancel').onclick=()=>{if(!previous.length)return closeM();m.replaceChildren(...previous);m.querySelectorAll('#ok').forEach(btn=>btn.disabled=false);m.scrollTop=previousScroll};
   $('#ok').onclick=async()=>{
     const btn=$('#ok');btn.disabled=true;
-    try{const r=await onOk();if(r!==false)closeM()}finally{if($('#ok'))$('#ok').disabled=false}
+    try{const r=await onOk();if(r!==false&&btn.isConnected)closeM()}finally{btn.disabled=false}
   };
 }
 const MN=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
@@ -794,6 +804,7 @@ function dpick(el,cb){
     for(let i=0;i<first;i++)cells+='<i></i>';
     for(let d=1;d<=L;d++){const s=fj(y,m,d);cells+=`<button type=button class="${s==sel?'s':''} ${s==t?'t':''}" data-d="${s}">${F(d)}</button>`}
     c.innerHTML=`<div class=cb><div class=ch><button type=button aria-label="ماه قبل" data-a=pm>‹</button><select aria-label="ماه" data-month>${MN.map((name,k)=>'<option value="'+(k+1)+'" '+(m===k+1?'selected':'')+'>'+name+'</option>').join('')}</select><select aria-label="سال" data-year>${Array.from({length:299},(_,k)=>k+1301).map(n=>'<option value="'+n+'" '+(y===n?'selected':'')+'>'+F(n)+'</option>').join('')}</select><button type=button aria-label="ماه بعد" data-a=nm>›</button></div><div class=cg>${['ش','ی','د','س','چ','پ','ج'].map(x=>`<u>${x}</u>`).join('')}${cells}</div><div class=cf><button type=button data-a=t>امروز</button>${el.dataset.clearable?'<button type=button data-a=clear>پاک کردن تاریخ</button>':''}<button type=button data-a=x>بستن</button></div></div>`;
+    addDialogClose(c.firstElementChild,()=>{c.remove();el.focus()});
   };
   c.onchange=e=>{if(e.target.matches('[data-month]'))m=Number(e.target.value);if(e.target.matches('[data-year]'))y=Number(e.target.value);draw()};
   c.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();c.remove();el.focus()}});
@@ -1845,7 +1856,7 @@ function cd(){
   const av=(cu.name||'؟').trim().charAt(0);
   const pr=proj(c.proj),u=unitOf(c.proj,c.unit);
   const fig=(k,v)=>`<dt>${k}</dt><dd>${v}</dd>`;
-  const tab=V.tab||'schedule';
+  const tab=V.tab==='movements'?'schedule':V.tab||'schedule';
   return `<div class=pd>
   <div class=pd-bar>
     <button class=btn-ghost onclick="go('cont')">بازگشت ←</button>
@@ -1929,11 +1940,12 @@ function cd(){
     </div>
   </article>
 
-  <nav class="dossier-tabs" aria-label="بخش‌های قرارداد">${[['schedule','برنامه اقساط'],['movements','پرداخت و واریز عمومی'],['info','مشخصات'],['files','پیوست‌ها'],['history','تاریخچه'],['handover','تحویل']].map(([key,label])=>`<button aria-pressed="${tab===key}" onclick="V.tab='${key}';remember();render()">${label}</button>`).join('')}</nav>
+  <nav class="dossier-tabs" aria-label="بخش‌های قرارداد">${[['schedule','برنامه اقساط'],['info','مشخصات'],['files','پیوست‌ها'],['history','تاریخچه'],['handover','تحویل']].map(([key,label])=>`<button aria-pressed="${tab===key}" onclick="V.tab='${key}';remember();render()">${label}</button>`).join('')}</nav>
   <section class="units-panel noprint" ${tab!=='schedule'?'hidden':''}>
     <div class=u-head>
       <h3>جدول اقساط <span class=count>${F((c.inst||[]).length)}</span></h3>
       <div class=u-tools>
+        ${canAct('pay_add')||canAct('pay_edit')?`<button class="btn-soft sm" onclick="addMovement('${c.id}')"><span class=plus>+</span> پرداخت و واریز عمومی</button>`:''}
         ${canAct('cont_edit')?`<div class="bal-mode" role="group" aria-label="محاسبه مانده">
           <button type="button" class="sm ${autoModeOf(c)==='year'?'pri':''}" aria-pressed="${autoModeOf(c)==='year'}" onclick="setAutoMode('${c.id}','year')">مانده سالانه</button>
           <button type="button" class="sm ${autoModeOf(c)==='all'?'pri':''}" aria-pressed="${autoModeOf(c)==='all'}" onclick="setAutoMode('${c.id}','all')">مانده کلی</button>
@@ -1945,10 +1957,10 @@ function cd(){
       </div>
     </div>
     <div class=inst-pad>
-      ${tab!=='schedule'?'':(c.inst||[]).length?`<div class=inst-stack>${scheduleHtml(c)}</div>`:empty('هنوز ردیف پرداختی ثبت نشده است. پیش‌پرداخت، قسط یا سال جدید اضافه کنید.')}
+      ${tab!=='schedule'?'':`<div class=inst-stack>${scheduleHtml(c)}</div>`}
     </div>
   </section>
-  ${tab==='movements'?movementsPanel(c):tab==='files'?filesPanel('contract',c.id):tab==='history'?contractTimeline(c):tab==='handover'?facV(c):''}
+  ${tab==='files'?filesPanel('contract',c.id):tab==='history'?contractTimeline(c):tab==='handover'?facV(c):''}
  </div>`;
 }
 const gi=id=>{for(const c of S.contracts){const i=c.inst.find(x=>x.id==id);if(i)return[c,i]}};
@@ -1978,9 +1990,14 @@ function saveInstEdit(id){
   if(!title)return toast('شرح قسط را وارد کنید');
   if(!date&&(lump||$('#ie_date')?.value.trim()))return toast('سررسید معتبر نیست');
   const previousYear=instYearOf(c,i);
-  askConfirm({title:'تأیید ذخیره قسط',body:`<p>«${esc(title)}» به مبلغ <b>${money(amt)}</b> و سررسید <b>${F(date)}</b> ذخیره شود؟</p><p class=fd>${esc(moneyWordsHint(amt))}</p>`},()=>{
-    if(!(amt>0)){toast('مبلغ قسط باید مثبت باشد');return false}
-    if(deposit&&amt<collected(i)){toast('مبلغ توافقی کمتر از واریزهای ثبت‌شده است');return false}
+  if(!(amt>0))return toast('مبلغ قسط باید مثبت باشد');
+  if(amt<collected(i))return toast('مبلغ کمتر از واریزهای ثبت‌شده است');
+  const draft=structuredClone(c),changed=draft.inst.find(row=>row.id===id);
+  const old=changed.amt;
+  Object.assign(changed,{amt,date,title,kind});
+  if(amt!==old&&!changed.paid&&!lump&&!deposit)redist(draft,changed,old);
+  const warning=budgetWarning(c,payParts(c).gap-payParts(draft).gap);
+  askConfirm(warning||{title:'تأیید ذخیره قسط',body:`<p>«${esc(title)}» به مبلغ <b>${T(amt)}</b> ذخیره شود؟</p>`},()=>{
     const prev=i.amt,mode=autoModeOf(c);
     if(i.paid&&!i.parts)i.parts=receipts(c,i);i.amt=amt;i.date=date;i.kind=deposit?'deposit':lump?'lump':'';if(i.parts)i.paid=collected(i)>0&&collected(i)>=amt;
     if(lateRaw==='')delete i.latePctDaily;else i.latePctDaily=num(lateRaw);
@@ -2073,11 +2090,11 @@ function addDeposit(cid){
     {k:'title',l:'عنوان',r:1,d:depTitle,t:'select',o:[[depositDefault,depositDefault],['قرض‌الحسنه','قرض‌الحسنه']]},
     {k:'amt',l:'مبلغ (تومان)',t:'money',r:1},
     {k:'date',l:'سررسید پیش‌پرداخت (اختیاری)',j:1},
-  ],{},v=>{
+  ],{},async v=>{
     const date=normJ(v.date)||'';
     if(!(v.amt>0)){toast('مبلغ باید مثبت باشد');return false}
-    if(v.amt+payParts(c).down+payParts(c).cash>c.total){toast('مجموع پیش‌پرداخت و نقدی از قیمت قرارداد بیشتر است');return false}
     if((c.inst||[]).length>=500){toast('سقف تعداد ردیف‌ها پر است');return false}
+    if(!await confirmBudget(c,v.amt))return false;
     const row=blankInst({kind:'deposit',title:v.title||depTitle,amt:v.amt,date});
     c.inst.unshift(row);
     c.inst.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
@@ -2103,7 +2120,7 @@ function addInstToYear(cid,yearKey){
     {k:'date',l:'سررسید قسط (اختیاری)',j:1,clearable:true,d:suggestDateInYear(c,key)},
     {k:'latePctDaily',l:'جریمه دیرکرد روزانه (٪) — خالی = پیش‌فرض قرارداد',d:''},
     {k:'kind',l:'نوع',t:'select',d:'',o:[['','قسط عادی'],['lump','الباقی نقدی'],['deposit','پیش‌پرداخت']]},
-  ],{},v=>{
+  ],{},async v=>{
     const date=normJ(v.date);if(!date&&v.kind==='lump'){toast('سررسید تسویه نقدی را وارد کنید');return false}
     if(!(v.amt>0)){toast('مبلغ قسط باید مثبت باشد');return false}
     const kind=v.kind||'';
@@ -2112,6 +2129,7 @@ function addInstToYear(cid,yearKey){
     let title=v.title.trim();
     if(kind==='deposit')title=/پیش.پرداخت|قرض.الحسنه/.test(title)?title:(c.depositLabel||depositDefault);
     else if(kind==='lump')title=/الباقی|نقدی/.test(title)?title:'الباقی نقدی';
+    if(!await confirmBudget(c,v.amt))return false;
     const row=blankInst({title,amt:v.amt,date,kind:kind||'',...(kind?'':{year:key})});
     if(String(v.latePctDaily||'').trim()!=='')row.latePctDaily=num(v.latePctDaily);
     if(kind==='deposit'){c.inst.unshift(row);c.inst.sort((a,b)=>String(a.date).localeCompare(String(b.date)));if(c.ed){delete c.ed.c;delete c.ed.sched}}
@@ -2155,7 +2173,8 @@ function addYearPlan(cid){
       if(!normJ(d)||(anchor?!dateInYear(c,next,d):d>=addY(firstDate,1))){toast('تمام سررسیدها باید در بازه همان سال قرار بگیرند');return false}
       items.push(F(d)+' — '+money(i===n-1?budget-each*(n-1):each)+' تومان');
     }
-    const ok=await confirmUI({
+    const warning=budgetWarning(c,budget);
+    const ok=await confirmUI(warning||{
       title:'ثبت سال '+F(next),
       body:`<p><b>${F(n)}</b> قسط از <b>${F(firstDate)}</b> با فاصله <b>${F(step)}</b> ماه در <b>سال ${F(next)}</b> ثبت شود؟</p><p class=fd>جمع این سال: <b>${money(budget)}</b> تومان</p>`,
       items:items.slice(0,8).concat(items.length>8?['… و '+F(items.length-8)+' قسط دیگر']:[]),
@@ -2366,7 +2385,7 @@ function showLeadHist(id){
       <button type=button onclick="closeM()">بستن</button>
     </div>
   </div>`;
-  m.classList.add('on');
+  openM();
 }
 function leadPipeHtml(l,sel){
   return canAct('lead_write')?`<label class="stage-select">مرحله پیگیری<select onchange="pickLeadStage('${l.id}',Number(this.value))">${LS.map((name,i)=>`<option value="${i}" ${i===sel?'selected':''}>${esc(name)}</option>`).join('')}</select></label>`:'';
@@ -2776,7 +2795,7 @@ function userForm(title,init,ok){
    <label class=w>دسترسی‌های بخشی${permChecks(init.perms,init.role||'staff')}</label>
    ${init.id?`<label class=w style="display:flex;gap:8px;align-items:center"><input name=active type=checkbox style="width:auto" ${init.active!==false?'checked':''}> حساب فعال باشد</label>`:''}
   </div><div class=act><button type=button class=pri id=ok>ثبت</button><button type=button onclick="closeM()">انصراف</button></div></div>`;
-  m.classList.add('on');
+  openM();
   m.querySelector('[name=name]').value=init.name||'';
   m.querySelector('[name=username]').value=init.username||'';
   m.querySelector('[name=role]').value=init.role||'staff';
@@ -2792,7 +2811,7 @@ function userForm(title,init,ok){
     if(!init.id&&v.password.length<5){toast('رمز حداقل ۵ کاراکتر باشد');return false}
     if(init.id&&v.password&&v.password.length<5){toast('رمز حداقل ۵ کاراکتر باشد');return false}
     const btn=$('#ok');btn.disabled=true;
-    try{const r=await ok(v);if(r!==false)closeM()}finally{if($('#ok'))$('#ok').disabled=false}
+    try{const r=await ok(v);if(r!==false&&btn.isConnected)closeM()}finally{btn.disabled=false}
   };
 }
 function addUser(){userForm('کاربر جدید',{role:'staff',perms:LEGAL_OPTS.roleDefaults?.staff||[],unitIds:[]},async v=>{try{await api('/api/users',{method:'POST',body:JSON.stringify(v)});toast('کاربر ساخته شد');loadUsers();loadOrgUnits()}catch(e){if(e.message!=='auth')toast(e.message);return false}})}
@@ -2812,7 +2831,7 @@ function orgUnitForm(title,init,ok){
    <label class=w>اعضای واحد${memberChecks}</label>
    ${init.id&&init.code!=='legal'?`<label class=w style="display:flex;gap:8px;align-items:center"><input name=active type=checkbox style="width:auto" ${init.active!==false?'checked':''}> واحد فعال باشد</label>`:''}
   </div><div class=act><button type=button class=pri id=ok>ثبت</button><button type=button onclick="closeM()">انصراف</button></div></div>`;
-  m.classList.add('on');
+  openM();
   m.querySelector('[name=name]').value=init.name||'';
   m.querySelector('[name=code]').value=init.code||'';
   m.querySelector('[name=note]').value=init.note||'';
@@ -2821,7 +2840,7 @@ function orgUnitForm(title,init,ok){
     if(init.id&&init.code!=='legal')v.active=!!m.querySelector('[name=active]')?.checked;
     if(!v.name||!v.code){toast('نام و کد واحد را وارد کنید');return}
     const btn=$('#ok');btn.disabled=true;
-    try{const r=await ok(v);if(r!==false)closeM()}finally{if($('#ok'))$('#ok').disabled=false}
+    try{const r=await ok(v);if(r!==false&&btn.isConnected)closeM()}finally{btn.disabled=false}
   };
 }
 function addOrgUnit(){orgUnitForm('واحد سازمانی جدید',{},async v=>{try{await api('/api/units',{method:'POST',body:JSON.stringify(v)});toast('واحد ساخته شد');await loadOrgUnits();loadUsers()}catch(e){if(e.message!=='auth')toast(e.message);return false}})}
@@ -3112,7 +3131,7 @@ async function openTransferDialog(id){
    <label>گیرنده ارجاع<select name=assignedTo><option value="">صندوق مشترک واحد</option><option value="*">همه اعضای فعلی واحد</option></select></label>
    <label class=w>توضیح انتقال<textarea name=note rows=3 placeholder="دلیل ارجاع به واحد دیگر…"></textarea></label>
   </div><div class=act><button type=button class=pri id=ok>انتقال</button><button type=button onclick="closeM()">انصراف</button></div></div>`;
-  m.classList.add('on');
+  openM();
   const fill=()=>{
     const uid=m.querySelector('[name=unitId]').value;
     const members=DIR_USERS.filter(u=>(u.unitIds||[]).includes(uid));
@@ -3208,7 +3227,7 @@ function offerLocalImport(){
   const empty=!S.projects.length&&!S.customers.length&&!S.contracts.length&&!S.reservations.length&&!S.leads.length;
   if(!has||!empty)return;
   $('#modal').innerHTML='<div class=box><h3 style="margin-top:0">داده‌های نسخه قبلی پیدا شد</h3><p>در این مرورگر اطلاعات سامانه قدیمی ذخیره شده است. می‌توانید همان را به پایگاه داده سرور منتقل کنید.</p><div class=act><button type=button class=pri id=doImport>انتقال به سرور</button><button type=button id=skipImport>بعداً</button></div></div>';
-  $('#modal').classList.add('on');
+  openM();
   $('#skipImport').onclick=()=>{sessionStorage.setItem('skipLocalImport','1');closeM()};
   $('#doImport').onclick=()=>{
     const data=prepImport(old);

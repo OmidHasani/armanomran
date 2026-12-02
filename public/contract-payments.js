@@ -4,9 +4,20 @@ function movementSum(c,type){
 }
 function movementsPanel(c){
   const rows=[...(c.movements||[])].sort((a,b)=>b.date.localeCompare(a.date));
-  return `<section class="units-panel"><div class="u-head"><h3>پرداخت و واریز عمومی</h3>${canAct('pay_add')||canAct('pay_edit')?`<button class="btn-soft" onclick="addMovement('${c.id}')">＋ ثبت تراکنش</button>`:''}</div>
+  return `<details class="schedule-year" ${rows.length?'open':''}><summary><span class="sy-main"><span class="sy-badge">پرداخت و واریز عمومی</span></span><span class="sy-meta"><span class="sy-count">${F(rows.length)} تراکنش</span></span></summary>
     <div class="inst-pad"><div class="plan-status"><span>واریزی بابت قرارداد <b>${T(movementSum(c,'in'))}</b></span><span>پرداختی پروژه <b>${T(movementSum(c,'out'))}</b></span></div>
-    ${rows.length?tbl(['تاریخ','نوع','شرح','مبلغ','حساب','پیگیری',...(canAct('pay_edit')?['']:[])],rows.map(r=>`<tr><td>${F(r.date)}</td><td>${r.type==='in'?'واریز':'پرداخت'}</td><td>${esc(r.note)}</td><td>${T(r.amt)}</td><td>${esc(bankName(r.accountId)||'—')}</td><td>${esc(F(r.ref))}</td>${canAct('pay_edit')?`<td><button class="sm" onclick="addMovement('${c.id}','${r.id}')">ویرایش</button></td>`:''}</tr>`).join('')):'<p class="fd">هنوز تراکنش عمومی ثبت نشده است.</p>'}</div></section>`;
+    ${rows.length?tbl(['تاریخ','نوع','شرح','مبلغ','حساب','پیگیری',...(canAct('pay_edit')?['']:[])],rows.map(r=>`<tr><td>${F(r.date)}</td><td>${r.type==='in'?'واریز':'پرداخت'}</td><td>${esc(r.note)}</td><td>${T(r.amt)}</td><td>${esc(bankName(r.accountId)||'—')}</td><td>${esc(F(r.ref))}</td>${canAct('pay_edit')?`<td><button class="sm" onclick="addMovement('${c.id}','${r.id}')">ویرایش</button></td>`:''}</tr>`).join('')):'<p class="fd">هنوز تراکنش عمومی ثبت نشده است.</p>'}</div></details>`;
+}
+function budgetWarning(c,delta,base=c.total-payParts(c).gap){
+  const next=base+delta;
+  if(delta<=0||next<=c.total)return null;
+  return {warn:true,title:'جمع مبالغ از قیمت واحد بیشتر می‌شود',
+    body:`<dl class="budget-warning"><dt>قیمت کل واحد</dt><dd>${T(c.total)}</dd><dt>جمع فعلی</dt><dd>${T(base)}</dd><dt>افزایش</dt><dd>${T(delta)}</dd><dt>جمع پس از ثبت</dt><dd>${T(next)}</dd><dt>مبلغ مازاد</dt><dd><strong>${T(next-c.total)}</strong></dd></dl>`,
+    okLabel:'تأیید و ثبت با مبلغ مازاد',cancelLabel:'بازگشت به ویرایش'};
+}
+async function confirmBudget(c,delta){
+  const warning=budgetWarning(c,delta);
+  return !warning||await confirmUI(warning);
 }
 function addMovement(id,entryId){
   if(!canAct('pay_add')&&!canAct('pay_edit'))return;
@@ -23,6 +34,8 @@ function addMovement(id,entryId){
   ],prior||{},async v=>{
     if(!Number.isSafeInteger(v.amt)||v.amt<=0||v.amt>1e15||v.note.length>500||v.ref.length>80){toast('مبلغ، شرح و شماره پیگیری را بررسی کنید');return false}
     if(!assertPayRef(v.ref,{kind:'movement',contract:id,id:movementId}))return false;
+    const current=(c.movements||[]).find(m=>m.id===movementId);
+    if(!await confirmBudget(c,(v.type==='in'?v.amt:0)-(current?.type==='in'?current.amt:0)))return false;
     const entry={id:movementId,type:v.type,date:v.date,amt:v.amt,accountId:v.accountId,ref:v.ref,note:v.note};
     const existing=(c.movements||=[]).find(m=>m.id===movementId);
     if(existing)Object.assign(existing,entry);else c.movements.push(entry);
@@ -68,6 +81,7 @@ function addPeriod(cid){
   ],{},async v=>{
     if(addedRows)return finishInstAdd(addedRows[0],'دوره اقساط ذخیره شد');
     let p;try{p=monthlyPeriod(v,lastDue,capacity)}catch(e){toast(e.message);return false}
+    if(!await confirmBudget(c,p.total))return false;
     const rows=Array.from({length:p.n},(_,i)=>blankInst({title:'قسط '+F(existing.length+i+1),date:addM(p.first,i),amt:p.base+(i===p.n-1?p.total%p.n:0)}));
     pushInstRows(c,rows);addedRows=rows;
     return finishInstAdd(rows[0],F(p.n)+' قسط به برنامه اضافه شد');

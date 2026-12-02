@@ -148,10 +148,14 @@ async function updateAgreement(c,v,owners,price){
   }
   const [pid,unit]=v.unit.split('|');
   if((pid!==c.proj||unit!==c.unit)&&unitOf(pid,unit).st!=='free'){toast('واحد آزاد نیست');return false}
-  if(!await confirmUI({title:'ذخیره تغییرات قرارداد',body:'<p>'+esc(ownerText({...c,owners}))+'</p><b>'+T(price.total)+'</b>'}))return false;
+  const previousTotal=c.total-parts.gap,projectedTotal=copy.total-payParts(copy).gap;
+  const notice=projectedTotal>price.total&&price.total<c.total&&projectedTotal<=previousTotal?
+    {warn:true,title:'قیمت واحد کمتر از جمع مبالغ است',body:`<p>جمع برنامه پرداخت ${T(projectedTotal)} است. با قیمت جدید ${T(price.total)}، مبلغ مازاد ${T(projectedTotal-price.total)} می‌شود.</p>`,okLabel:'تأیید تغییر قیمت',cancelLabel:'بازگشت به ویرایش'}:
+    budgetWarning({...c,total:price.total},projectedTotal-previousTotal,previousTotal);
+  if(!await confirmUI(notice||{title:'ذخیره تغییرات قرارداد',body:'<p>'+esc(ownerText({...c,owners}))+'</p><b>'+T(price.total)+'</b>'}))return false;
   if(c.accountId!==v.accountId)copy.doc={...copy.doc,payBank:'',payName:'',payCard:'',payAcct:'',paySheba:'',...bankDoc(v.accountId)};
   Object.assign(c,copy,{owners,cust:v.cust,type:v.type,proj:pid,unit,date:v.date,dur:v.dur,note:v.note,latePctDaily:num(v.latePctDaily),total:price.total,installBudget:num(v.installBudget)||undefined,baseTotal:price.base,extraOn:price.extraOn,profitOn:price.profitOn,extraPct:price.extraPct,profitPct:price.profitPct,extraAmt:price.extraAmt,profitAmt:price.profitAmt,accountId:v.accountId,depositLabel:v.depositLabel});
-  delete c.ed;repairLinks();save();render();return true;
+  delete c.ed;repairLinks();render();return persistOk('قرارداد ذخیره شد');
 }
 function addR(pre={}){
   if(!canAct('res_write'))return toast('اجازه ثبت رزرو ندارید');

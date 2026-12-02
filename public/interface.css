@@ -154,3 +154,14 @@
   .schedule-gap { justify-content:space-between; padding:10px 14px; border:1px solid var(--line); background:#f3f7f5; border-radius:9px; }
   .initial-receipt summary { padding:8px 0; cursor:pointer; color:var(--acc-deep); }
 }
+
+#modal :is(.box,.drawer),.sheet-panel{position:relative}
+#modal :is(.box,.drawer)>h3,.sheet-head{padding-left:34px}
+#modal .dialog-close,.sheet .dialog-close,#cal .dialog-close{position:absolute;left:8px;top:8px;width:32px;height:32px;min-height:32px;padding:0;display:grid;place-items:center;line-height:1;font-size:21px;font-weight:400;color:#657573;background:transparent;border:0;box-shadow:none;cursor:pointer;z-index:2}
+.dialog-close:hover,.dialog-close:focus-visible{color:#193d36}
+.dialog-close:focus-visible{outline:2px solid currentColor}
+.budget-warning{display:grid;grid-template-columns:1fr auto;gap:.45rem 1rem;margin:0}
+.budget-warning dd{margin:0;font-variant-numeric:tabular-nums}
+.budget-warning strong{color:#95391d}
+
+#cal .cb{position:relative;padding-top:34px}

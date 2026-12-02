@@ -103,6 +103,9 @@ function openModal(html) {
   if (!m) return;
   if(m.hidden)modalOpener=document.activeElement;
   m.innerHTML = html;
+  const close=document.createElement('button');close.type='button';close.className='dialog-close';
+  close.textContent='×';close.setAttribute('aria-label','بستن پنجره');close.onclick=closeModal;
+  m.firstElementChild.append(close);
   m.hidden = false;
   m.classList.add('open');
   $('#shell').inert=true;

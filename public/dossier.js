@@ -73,6 +73,14 @@ function payEditor(id){
           : 'مازاد به نسبت مبلغ اقساط باز قابل‌تعدیل از آن‌ها کم می‌شود');
         else warnings.push('محاسبه مانده خاموش است؛ فقط مبلغ همین قسط به '+T(total)+' به‌روز می‌شود');
       }
+      if(total>i.amt){
+        const preview=structuredClone(c);
+        applyOverpay(preview,preview.inst.find(row=>row.id===i.id),total);
+        const change=payParts(c).gap-payParts(preview).gap;
+        if(budgetWarning(c,change))warnings.push('جمع برنامه پس از واریز '+T(c.total-payParts(preview).gap)+'، قیمت واحد '+T(c.total)+' و مبلغ مازاد '+T(-payParts(preview).gap)+' است.');
+      }
+      const receiptWarning=budgetWarning(c,total-collected(i),paidSum(c));
+      if(receiptWarning)warnings.push('جمع وصولی با این واریز به '+T(paidSum(c)+total-collected(i))+' می‌رسد؛ مازاد بر قیمت واحد '+T(paidSum(c)+total-collected(i)-c.total)+' است.');
       const removed=old.some(p=>!parts.some(x=>x.id===p.id));
       if(removed)warnings.push('برخی واریزهای قبلی از این قسط حذف می‌شوند');
       if(warnings.length){
@@ -91,9 +99,8 @@ function payEditor(id){
       const last=parts.at(-1);i.ref=last?.ref||'';i.pdate=last?.date||'';i.lateFee=sum(parts,p=>p.fee);
       i.lateDays=last&&i.date?Math.max(0,daysBetween(i.date,last.date)):0;i.lateCalc=calcLateFee(i.amt,instLatePct(c,i),i.lateDays);i.lateNote=last?.note||'';
       if(c.ed){delete c.ed['rc_'+id];delete c.ed.sched}
-      closeM();render();
-      if(typeof persistOk==='function')await persistOk('واریز در پایگاه داده ذخیره شد');
-      else save();
+      render();
+      if(await persistOk('واریز در پایگاه داده ذخیره شد')&&submit.isConnected)closeM();
     }catch(e){const error=m.querySelector('.payment-error');if(error)error.textContent=e.message;else toast(e.message)}finally{submit.disabled=false}
   };
 }
@@ -174,6 +181,7 @@ function editYear(cid,yearKey){
     if(!amounts&&!dates.some((d,i)=>d!==open[i].date)){toast('تغییری برای ذخیره وجود ندارد');return false}
     const anchor=scheduleAnchorOf(c)||(first?addY(dates[0]||first,1-Number(key)):'');
     if(!open.length||dates.some(d=>d&&(!normJ(d)||instYearKeyFromAnchor(anchor,d)!==key))){toast('سررسیدها باید در بازه همین سال باشند');return false}
+    if(amounts&&!await confirmBudget(c,sum(amounts,a=>a)-sum(open,i=>i.amt)))return false;
     if(anchor&&!c.scheduleAnchor)c.scheduleAnchor=anchor;
     open.forEach((row,i)=>{
       if(amounts)row.amt=amounts[i];
@@ -344,6 +352,7 @@ function scheduleHtml(c){
       actions:canEdit?`<button type="button" class="btn-soft sm" onclick="event.stopPropagation();addDeposit('${c.id}')"><span class=plus>+</span> پیش‌پرداخت دیگر</button>`:'',
     }));
   }
+  parts.push(movementsPanel(c));
   if(early.length){
     parts.push(scheduleBlock(c,{
       title:'قبل از شروع اقساط',

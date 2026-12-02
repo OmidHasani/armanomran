@@ -141,3 +141,16 @@ test('multi-year monthly periods append after existing installments and keep the
   assert.match(lines[1],/۱۷۴ قسط ماهانه/);
   assert.match(lines[1],/۱۴۲۰\/۰۶\/۱۰/);
 });
+
+test('budget confirmation triggers only when the change increases an overrun',()=>{
+  const text=fs.readFileSync(new URL('../public/contract-payments.js',import.meta.url),'utf8');
+  const box=vm.createContext({payParts:()=>({gap:10}),T:n=>String(n)});
+  vm.runInContext(text,box);
+  const c={total:100};
+  assert.equal(box.budgetWarning(c,10),null);
+  const warning=box.budgetWarning(c,15);
+  assert.equal(warning.warn,true);
+  assert.match(warning.body,/105/);
+  assert.match(warning.body,/<strong>5<\/strong>/);
+  assert.equal(box.budgetWarning(c,-5,120),null);
+});
