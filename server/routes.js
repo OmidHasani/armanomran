@@ -78,10 +78,15 @@ const loginLimit = rateLimit({
 });
 
 async function unitAccess(user){
-  const units=await MembershipUnit.find({_id:{$in:user.unitIds||[]},active:true}).select('perms dashKind').lean();
+  const uid=String(user._id);
+  const units=await MembershipUnit.find({_id:{$in:user.unitIds||[]},active:true}).select('perms dashKind headId').lean();
+  user.$locals=user.$locals||{};
   user.$locals.unitPerms=[...new Set(units.flatMap(u=>u.perms||[]))].filter(p=>p!=='admin');
   const kinds=units.map(u=>normalizeDashKind(u.dashKind)).filter(Boolean);
   user.$locals.dashKind=kinds.includes('legal')?'legal':kinds.includes('contracts')?'contracts':kinds.includes('manage')?'manage':'';
+  const headed=await MembershipUnit.find({headId:uid,active:{$ne:false}}).select('_id').lean();
+  user.$locals.headOfUnitIds=[...new Set(headed.map(u=>String(u._id)))];
+  user.$locals.isUnitHead=user.$locals.headOfUnitIds.length>0;
 }
 async function requireAuth(req, res, next) {
   try {
@@ -110,12 +115,14 @@ function requirePerm(key) {
 }
 
 function canRefer(user) {
-  return hasPerm(user, 'write') || hasPerm(user, 'admin') || hasPerm(user, 'legal') || hasPerm(user, 'inbox');
+  return hasPerm(user, 'write') || hasPerm(user, 'admin') || hasPerm(user, 'legal') || hasPerm(user, 'inbox')
+    || !!user.$locals?.isUnitHead || normalizeUnitIds(user.$locals?.headOfUnitIds).length > 0;
 }
 
 function canInbox(user) {
   return hasPerm(user, 'inbox') || hasPerm(user, 'legal') || hasPerm(user, 'admin')
-    || normalizeUnitIds(user.unitIds).length > 0;
+    || normalizeUnitIds(user.unitIds).length > 0
+    || !!user.$locals?.isUnitHead || normalizeUnitIds(user.$locals?.headOfUnitIds).length > 0;
 }
 
 api.get('/health', (req, res) => {

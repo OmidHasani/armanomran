@@ -508,8 +508,9 @@ const empty=t=>`<div class=empty>${t}</div>`,tbl=(h,r)=>`<div class=wrap><table>
 function remember(){try{sessionStorage.setItem('armanView',JSON.stringify(V))}catch(e){}}
 function go(n,id){setMenu(false);if(id&&['cd','rd','cv','ad','ld','wd'].includes(n))api('/api/view-event',{method:'POST',body:JSON.stringify({view:n,id})}).catch(()=>{});V={n,id};Q='';if(n!=='pd'){UNIT_EDIT=null;UNIT_DUP_HINT=null;UNIT_FILTER='all'}if(n!=='cd'){INST_EDIT=null;INST_FOCUS_ID=null;MOVEMENT_FOCUS=false}remember();if(n==='dash'){loadReferralSources();if(dashKind()==='legal'||can('legal'))loadLegal()}if(n==='admin'){loadUsers();loadOrgUnits()}if(n==='legal'||n==='ld')loadLegal();if(n==='inbox'||n==='wd'||n==='dash'&&canInbox())loadInbox();render();scrollTo(0,0)}
 const canSaveData=()=>can('admin')||can('acct')||can('write')||['cont_add','cont_edit','pay_add','pay_edit','cust_write','proj_write','res_write','lead_write'].some(canAct);
-const canInbox=()=>can('inbox')||can('legal')||can('admin')||(ME.unitIds||[]).length>0;
-const canRefer=()=>can('write')||can('admin')||can('legal')||can('inbox');
+const isUnitHead=()=>!!ME.isUnitHead||(ME.headOfUnitIds||[]).length>0||ORG_UNITS.some(u=>u.headId&&u.headId===ME.id);
+const canInbox=()=>can('inbox')||can('legal')||can('admin')||(ME.unitIds||[]).length>0||isUnitHead();
+const canRefer=()=>can('write')||can('admin')||can('legal')||can('inbox')||isUnitHead();
 function edKey(){return V.k==='rc'&&V.i?('rc_'+V.i):V.k}
 function openRc(cid,iid){V={n:'doc',id:cid,k:'rc',i:iid};remember();render();scrollTo(0,0)}
 function firstNav(){const labels={manage:'میز کار',legal:'میز کار حقوقی',contracts:'میز کار قراردادها'};const all=[['dash',labels[dashKind()]||'میز کار'],['lead','سرنخ‌ها و قیف فروش'],['proj','پروژه‌ها و واحدها'],['cust','مشتریان'],['cont','قراردادها'],['res','رزرونامه‌ها'],['acct','حسابداری'],['inbox','صندوق ارجاعات'],['brief','گزارش‌نویسی'],['legal','واحد حقوقی'],['rep','گزارش‌ها و پشتیبان']];const see=k=>k==='dash'?can('dash')||can('legal')||canInbox():k==='legal'?can('legal'):k==='inbox'?canInbox():k==='cont'?can('cont')||canAct('cont_add')||canAct('cont_edit'):k==='cust'?can('cust')||canAct('cust_write'):k==='proj'?can('proj')||canAct('proj_write'):k==='res'?can('res')||canAct('res_write'):k==='lead'?can('lead')||canAct('lead_write'):can(k);return all.filter(([k])=>see(k))}
@@ -2833,11 +2834,14 @@ async function delUser(id){
 }
 function orgUnitForm(title,init,ok){
   const m=$('#modal');init=init||{};
+  const activeUsers=USERS.filter(u=>u.active!==false);
   const memberSet=new Set(init.memberIds||[]);
-  const memberChecks=USERS.length?`<div class="checks w" id=memberBox>${USERS.filter(u=>u.active!==false).map(u=>`<label><input type=checkbox data-m="${u.id}" ${memberSet.has(u.id)?'checked':''}> ${esc(u.name)} <span class=fd>(${esc(u.username)})</span></label>`).join('')}</div>`:'<div class=fd>ابتدا کاربر بسازید.</div>';
+  const memberChecks=activeUsers.length?`<div class="checks w" id=memberBox>${activeUsers.map(u=>`<label><input type=checkbox data-m="${u.id}" ${memberSet.has(u.id)?'checked':''}> ${esc(u.name)} <span class=fd>(${esc(u.username)})</span></label>`).join('')}</div>`:'<div class=fd>ابتدا کاربر بسازید.</div>';
+  const headOpts=`<option value="">— بدون مدیر واحد —</option>`+activeUsers.map(u=>`<option value="${u.id}" ${init.headId===u.id?'selected':''}>${esc(u.name)} (${esc(u.username)})</option>`).join('');
   m.innerHTML=`<div class=box><h3 style="margin-top:0">${title}</h3><div class=grid>
    <label>نام واحد<input name=name placeholder="مثلاً امور قراردادها"></label>
    <label>کد انگلیسی<input name=code ${init.code==='legal'?'readonly':''} placeholder="contracts"></label>
+   <label class=w>مدیر واحد<select name=headId>${headOpts}</select><span class=fd>مدیر واحد می‌تواند ارجاع بدهد، پیگیری کند و به‌عنوان گیرنده دیده شود.</span></label>
    <label class=w>توضیح<textarea name=note rows=2></textarea></label>
    <label class=w>اعضای واحد${memberChecks}</label>
    ${init.id&&init.code!=='legal'?`<label class=w style="display:flex;gap:8px;align-items:center"><input name=active type=checkbox style="width:auto" ${init.active!==false?'checked':''}> واحد فعال باشد</label>`:''}
@@ -2847,7 +2851,10 @@ function orgUnitForm(title,init,ok){
   m.querySelector('[name=code]').value=init.code||'';
   m.querySelector('[name=note]').value=init.note||'';
   $('#ok').onclick=async()=>{
-    const v={name:m.querySelector('[name=name]').value.trim(),code:m.querySelector('[name=code]').value.trim().toLowerCase(),note:m.querySelector('[name=note]').value.trim(),memberIds:[...m.querySelectorAll('#memberBox [data-m]:checked')].map(e=>e.dataset.m)};
+    const headId=m.querySelector('[name=headId]').value;
+    const memberIds=[...m.querySelectorAll('#memberBox [data-m]:checked')].map(e=>e.dataset.m);
+    if(headId&&!memberIds.includes(headId))memberIds.push(headId);
+    const v={name:m.querySelector('[name=name]').value.trim(),code:m.querySelector('[name=code]').value.trim().toLowerCase(),note:m.querySelector('[name=note]').value.trim(),memberIds,headId};
     if(init.id&&init.code!=='legal')v.active=!!m.querySelector('[name=active]')?.checked;
     if(!v.name||!v.code){toast('نام و کد واحد را وارد کنید');return}
     const btn=$('#ok');btn.disabled=true;
@@ -2882,6 +2889,26 @@ async function uploadWorkAttachments(caseId,fileList){
   }
   return n;
 }
+function fillReferralAssignees(m){
+  const uid=m.querySelector('[name=unitId]').value;
+  const unit=ORG_UNITS.find(u=>u.id===uid);
+  const headId=unit?.headId||'';
+  const inUnit=u=>(u.unitIds||[]).includes(uid)||(unit?.memberIds||[]).includes(u.id);
+  const members=DIR_USERS.filter(inUnit);
+  const admins=DIR_USERS.filter(u=>u.role==='admin'&&!inUnit(u));
+  const seen=new Set();
+  const opts=['<option value="">صندوق مشترک واحد</option>','<option value="*">همه اعضای فعلی واحد</option>'];
+  const push=(u,label)=>{if(!u||seen.has(u.id))return;seen.add(u.id);opts.push(`<option value="${u.id}">${esc(label||u.name)}</option>`)};
+  if(headId){
+    const head=DIR_USERS.find(u=>u.id===headId)||members.find(u=>u.id===headId);
+    push(head,(head?.name||'مدیر واحد')+' — مدیر واحد');
+  }
+  for(const u of members.sort((a,b)=>a.name.localeCompare(b.name,'fa'))){
+    push(u,u.id===headId?`${u.name} — مدیر واحد`:u.role==='admin'?`${u.name} — مدیر سامانه`:u.name);
+  }
+  for(const u of admins.sort((a,b)=>a.name.localeCompare(b.name,'fa')))push(u,`${u.name} — مدیر سامانه`);
+  m.querySelector('[name=assignedTo]').innerHTML=opts.join('');
+}
 async function openReferDialog(pre){
   if(!canRefer())return toast('اجازه ارجاع ندارید');
   pre=pre||{};
@@ -2906,12 +2933,7 @@ async function openReferDialog(pre){
   openM();
   if(pre.title)m.querySelector('[name=title]').value=pre.title;
   if(pre.body)m.querySelector('[name=body]').value=pre.body;
-  const fillMembers=()=>{
-    const uid=m.querySelector('[name=unitId]').value;
-    const unit=ORG_UNITS.find(u=>u.id===uid);
-    const members=DIR_USERS.filter(u=>(u.unitIds||[]).includes(uid)||(unit?.memberIds||[]).includes(u.id));
-    m.querySelector('[name=assignedTo]').innerHTML=`<option value="">صندوق مشترک واحد</option><option value="*">همه اعضای فعلی واحد</option>`+members.map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('');
-  };
+  const fillMembers=()=>fillReferralAssignees(m);
   fillMembers();
   m.querySelector('[name=unitId]').onchange=fillMembers;
   $('#ok').onclick=async()=>{
@@ -3143,11 +3165,7 @@ async function openTransferDialog(id){
    <label class=w>توضیح انتقال<textarea name=note rows=3 placeholder="دلیل ارجاع به واحد دیگر…"></textarea></label>
   </div><div class=act><button type=button class=pri id=ok>انتقال</button><button type=button onclick="closeM()">انصراف</button></div></div>`;
   openM();
-  const fill=()=>{
-    const uid=m.querySelector('[name=unitId]').value;
-    const members=DIR_USERS.filter(u=>(u.unitIds||[]).includes(uid));
-    m.querySelector('[name=assignedTo]').innerHTML=`<option value="">صندوق مشترک واحد</option><option value="*">همه اعضای فعلی واحد</option>`+members.map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('');
-  };
+  const fill=()=>fillReferralAssignees(m);
   fill();m.querySelector('[name=unitId]').onchange=fill;
   $('#ok').onclick=async()=>{
     const body={unitId:m.querySelector('[name=unitId]').value,...referralDestination(m),note:m.querySelector('[name=note]').value.trim()};

@@ -110,6 +110,7 @@ export function publicUser(user) {
   const role = normalizeRole(user.role);
   const perms = normalizePerms(role, user.perms);
   const dashKind = normalizeDashKind(user.dashKind);
+  const headOfUnitIds = normalizeUnitIds(user.$locals?.headOfUnitIds);
   return {
     id: String(user._id),
     username: user.username,
@@ -120,6 +121,8 @@ export function publicUser(user) {
     phone: user.phone || '',
     perms: [...new Set([...perms, ...(user.$locals?.unitPerms || [])])],
     unitIds: normalizeUnitIds(user.unitIds),
+    headOfUnitIds,
+    isUnitHead: !!user.$locals?.isUnitHead || headOfUnitIds.length > 0,
     active: user.active !== false,
     dashKind,
     dash: resolveDashKind(user),

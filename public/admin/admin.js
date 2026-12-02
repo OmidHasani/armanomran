@@ -348,7 +348,7 @@ function unitsHtml() {
           <h4>${esc(u.name)}</h4>
           <span class="badge ${u.active === false ? 'bad' : 'ok'}">${u.active === false ? 'غیرفعال' : 'فعال'}</span>
         </div>
-        <div class="meta"><code>${esc(u.code)}</code> — ${fa((u.memberIds || []).length)} عضو${u.dashKind ? ` — ${esc(DASH_LABEL[u.dashKind] || u.dashKind)}` : ''}</div>
+        <div class="meta"><code>${esc(u.code)}</code> — ${fa((u.memberIds || []).length)} عضو${u.dashKind ? ` — ${esc(DASH_LABEL[u.dashKind] || u.dashKind)}` : ''}${u.headId ? ` — مدیر: ${esc(state.users.find((x) => x.id === u.headId)?.name || '—')}` : ''}</div>
         <div class="meta">${esc(u.note || 'بدون توضیح')}</div>
         <div class="actions">
           <button class="btn sm" data-uedit="${u.id}">ویرایش</button>
@@ -529,20 +529,25 @@ async function delUser(id) {
 function unitForm(init) {
   init = init || {};
   const editing = !!init.id;
+  const activeUsers = state.users.filter((u) => u.active !== false);
   const memberSet = new Set(init.memberIds || []);
-  const memberChecks = state.users.filter((u) => u.active !== false).length
-    ? `<div class="checks" id="memberBox">${state.users.filter((u) => u.active !== false).map((u) => `
+  const memberChecks = activeUsers.length
+    ? `<div class="checks" id="memberBox">${activeUsers.map((u) => `
         <label><input type="checkbox" data-m="${u.id}" ${memberSet.has(u.id) ? 'checked' : ''}> ${esc(u.name)} <span class="muted">(${esc(u.username)})</span></label>
       `).join('')}</div>`
     : '<div class="muted">ابتدا کاربر بسازید.</div>';
+  const headOpts = `<option value="">— بدون مدیر واحد —</option>` + activeUsers.map((u) => `
+    <option value="${u.id}" ${init.headId === u.id ? 'selected' : ''}>${esc(u.name)} (${esc(u.username)})</option>
+  `).join('');
 
   openModal(`
   <div class="drawer">
     <h3>${editing ? 'ویرایش واحد' : 'واحد سازمانی جدید'}</h3>
-    <p class="sub">اعضا را با تیک مشخص کنید؛ ارجاع‌ها به این واحد می‌روند.</p>
+    <p class="sub">اعضا و مدیر واحد را مشخص کنید؛ ارجاع‌ها به این واحد و مدیرش می‌روند.</p>
     <div class="form-grid">
       <div class="field"><label>نام واحد</label><input name="name" placeholder="مثلاً امور قراردادها" value="${esc(init.name || '')}"></div>
       <div class="field"><label>کد انگلیسی</label><input name="code" ${init.code === 'legal' ? 'readonly' : ''} placeholder="contracts" value="${esc(init.code || '')}"></div>
+      <div class="field span2"><label>مدیر واحد</label><select name="headId">${headOpts}</select><small class="hint">مدیر واحد می‌تواند ارجاع بدهد، پیگیری ثبت کند و در لیست گیرندگان دیده شود.</small></div>
       <div class="field span2"><label>توضیح</label><textarea name="note" rows="2">${esc(init.note || '')}</textarea></div>
       <div class="field span2"><label>میز کار اعضای این واحد</label>${dashSelect('dashKind', init.dashKind, 'بدون میز اختصاصی — هر عضو طبق نقش یا انتخاب خودش')}<small class="hint">اگر برای خود کاربر میز جدا انتخاب شده باشد، انتخاب کاربر مقدم است.</small></div>
       <div class="field span2"><label>دسترسی مشترک همه اعضای این واحد</label>${permChecks(init.perms, 'staff', { adminKey: false }).replace('id="permBox"', 'id="unitPerms"')}</div><div class="field span2"><label>اعضای واحد</label>${memberChecks}</div>
@@ -557,13 +562,17 @@ function unitForm(init) {
   bindPermBox(box);
   $('#cancel').onclick = closeModal;
   $('#ok').onclick = async () => {
+    const headId = box.querySelector('[name=headId]').value;
+    const memberIds = $$('#memberBox [data-m]:checked').map((e) => e.dataset.m);
+    if (headId && !memberIds.includes(headId)) memberIds.push(headId);
     const payload = {
       name: box.querySelector('[name=name]').value.trim(),
       code: box.querySelector('[name=code]').value.trim().toLowerCase(),
       note: box.querySelector('[name=note]').value.trim(),
       dashKind: box.querySelector('[name=dashKind]').value,
       perms: $$('#unitPerms [data-p]:checked').map((e) => e.dataset.p),
-      memberIds: $$('#memberBox [data-m]:checked').map((e) => e.dataset.m),
+      memberIds,
+      headId,
     };
     if (editing && init.code !== 'legal') payload.active = !!box.querySelector('[name=active]')?.checked;
     if (!payload.name || !payload.code) return toast('نام و کد واحد را وارد کنید');

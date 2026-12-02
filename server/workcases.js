@@ -166,6 +166,8 @@ export function canAccessCase(user, item, legalId = '') {
   if (!user || !item || item.removedAt) return false;
   if (user.role === 'admin' || hasPerm(user, 'admin')) return true;
   const uidStr = String(user._id);
+  const headed = new Set(normalizeUnitIds(user.$locals?.headOfUnitIds));
+  if (item.currentUnitId && headed.has(String(item.currentUnitId))) return true;
   if (item.assignedTo && String(item.assignedTo) === uidStr) return true;
   if (item.referredById && String(item.referredById) === uidStr) return true;
   if(item.audience?.length)return item.audience.includes(uidStr)&&normalizeUnitIds(user.unitIds).includes(String(item.currentUnitId));
@@ -185,10 +187,12 @@ async function accessFilter(user) {
   if (user.role === 'admin' || hasPerm(user, 'admin')) return {};
   const uidStr = String(user._id);
   const units = normalizeUnitIds(user.unitIds);
+  const headed = normalizeUnitIds(user.$locals?.headOfUnitIds);
   const or = [
     { assignedTo: uidStr },
     { referredById: uidStr },
   ];
+  if (headed.length) or.push({ currentUnitId: { $in: headed } });
   if(units.length)or.push({currentUnitId:{$in:units},audience:uidStr},{currentUnitId:{$in:units},'audience.0':{$exists:false},assignedTo:{$in:['',null]}});
   if (hasPerm(user, 'legal')) {
     const lid = await legalUnitId();
@@ -294,13 +298,13 @@ async function recipients(unit,body){
 async function resolveAssignee(unit, assignedTo) {
   if (!assignedTo) return { assignedTo: '', assignedName: '' };
   const id = String(assignedTo);
-  if (!unit.memberIds.includes(id) && unit.code !== 'legal') {
-    // still allow if user is member - check DB
-  }
   const user = await User.findById(id).lean();
   if (!user || user.active === false) throw new AppError('کاربر مقصد پیدا نشد', 404);
-  if (!normalizeUnitIds(user.unitIds).includes(unit.id) && !unit.memberIds.includes(id)) {
-    throw new AppError('این کاربر عضو واحد مقصد نیست');
+  const inUnit = normalizeUnitIds(user.unitIds).includes(unit.id) || (unit.memberIds || []).includes(id);
+  const isHead = String(unit.headId || '') === id;
+  const isManager = user.role === 'admin';
+  if (!inUnit && !isHead && !isManager) {
+    throw new AppError('این کاربر عضو واحد مقصد یا مدیر قابل‌ارجاع نیست');
   }
   return { assignedTo: id, assignedName: user.name || user.username };
 }
