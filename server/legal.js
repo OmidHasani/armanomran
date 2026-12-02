@@ -1,4 +1,4 @@
-import {received,outstanding} from './receipts.js';
+import {received,outstanding,contractReceived} from './receipts.js';
 import { Contract, Customer, LegalCase, Meta, Project, Reservation } from './models.js';
 import { AppError } from './validate.js';
 import { diffDays, uid } from './dates.js';
@@ -39,7 +39,7 @@ async function settings() {
 }
 
 function paidSum(contract) {
-  return (contract.inst || []).reduce((s,i)=>s+received(i),0);
+  return contractReceived(contract);
 }
 
 export async function getAdminSettings() {
@@ -75,7 +75,7 @@ export async function syncLegalReferrals(by = 'سامانه') {
   ]);
   const custMap = new Map(customers.map((c) => [String(c._id), c]));
   const projMap = new Map(projects.map((p) => [String(p._id), p]));
-  const existing = new Set((await LegalCase.find({}, { sourceKey: 1 }).lean()).map((c) => c.sourceKey));
+  const existing = new Set((await LegalCase.find({}, { sourceKey: 1,removedSource:1 }).lean()).map((c) => c.removedSource||c.sourceKey));
   const docs = [];
   const now = new Date();
   const systemUser = { name: by, _id: '' };
@@ -86,7 +86,7 @@ export async function syncLegalReferrals(by = 'سامانه') {
     const unit = (project?.units || []).find((u) => u.id === contract.unit) || {};
     const paid = paidSum(contract);
     for (const inst of contract.inst || []) {
-      if (inst.paid) continue;
+      if (inst.paid || !inst.date) continue;
       const d = diffDays(inst.date);
       if (d > -cfg.legalDays) continue;
       const sourceKey = `inst:${contract._id}:${inst.id}`;
@@ -222,7 +222,7 @@ export async function listLegalCases(query = {}, user = null) {
     return listWorkCases(user, { ...query, unitCode: 'legal' });
   }
   const legalUnit = await ensureLegalUnit();
-  const filter = { currentUnitId: legalUnit.id };
+  const filter = { currentUnitId: legalUnit.id,removedAt:null };
   if (query.status && CASE_STATUS.some((s) => s.k === query.status)) filter.status = query.status;
   const cases = await LegalCase.find(filter).sort({ priority: -1, overdueDays: -1, referredAt: -1 }).lean();
   return cases.map(serializeCase);

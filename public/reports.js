@@ -140,12 +140,12 @@ function briefV() {
     <header class="brief-head">
       <div>
         <h2>گزارش‌نویسی</h2>
-        <p class="brief-note">گزارش را خصوصی نگه دارید، یا برای همه، چند واحد، یا چند نفر از همان واحدها منتشر کنید. انتخاب انتشار برای گزارش بعدی‌تان می‌ماند تا خودتان عوضش کنید.</p>
+        <p class="brief-note">گزارش‌های خود و گزارش‌های منتشرشده برای شما.</p>
       </div>
       <button type="button" class="pri" onclick="openBriefNew()">گزارش جدید</button>
     </header>
     <div class="brief-tools">
-      <input class="sb brief-search" type="search" placeholder="جستجو در عنوان، متن، نویسنده یا واحد" value="${esc(briefQuery)}" oninput="searchBriefs(this.value)">
+      <input class="sb brief-search" type="search" aria-label="جستجوی گزارش‌ها" placeholder="جستجو در عنوان، متن، نویسنده یا واحد" value="${esc(briefQuery)}" oninput="searchBriefs(this.value)">
       <label class="brief-author">نویسنده
         <select id="briefAuthor" onchange="filterBriefAuthor(this.value)">${briefAuthorOptions()}</select>
       </label>

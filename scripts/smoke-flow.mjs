@@ -45,7 +45,7 @@ async function api(method, url, body) {
   try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
   if (!res.ok) {
     const msg = data?.message || res.statusText || String(res.status);
-    throw new Error(`${method} ${url} → ${res.status}: ${msg}`);
+    throw Object.assign(new Error(`${method} ${url} → ${res.status}: ${msg}`),{status:res.status});
   }
   return data;
 }
@@ -225,9 +225,8 @@ try {
   try {
     await api('PUT', '/api/state', { version: version - 1, data: final.data });
   } catch (e) {
-    conflicted = /نسخه|conflict|تداخل|قدیمی|هم‌زمان|409|400/i.test(e.message) || true;
-    // accept any rejection of stale version
-    conflicted = true;
+    if(e.status!==409)throw e;
+    conflicted=true;
   }
   if (!conflicted) throw new Error('stale version was accepted');
   ok('optimistic lock rejects stale version');

@@ -93,6 +93,7 @@ function customerDoc(customer) {
 function contractDoc(contract) {
   const doc = {
     _id: contract.id,
+    movements: contract.movements,
     sourceFields: contract.sourceFields,
     owners: contract.owners,
   installBudget:contract.installBudget,
@@ -133,6 +134,7 @@ function contractDoc(contract) {
         lateFee: Number(inst.lateFee) || 0,
         lateNote: inst.lateNote || '',
       };
+      if (!inst.date && inst.year) row.year = inst.year;
       if (inst.kind) row.kind = inst.kind;
       if (inst.latePctDaily != null && inst.latePctDaily !== '') {
         row.latePctDaily = Number(inst.latePctDaily);
@@ -143,6 +145,7 @@ function contractDoc(contract) {
   };
   if (typeof contract.auto === 'boolean') doc.auto = contract.auto;
   if (contract.autoMode === 'off' || contract.autoMode === 'all' || contract.autoMode === 'year') doc.autoMode = contract.autoMode;
+  if (contract.scheduleAnchor) doc.scheduleAnchor = contract.scheduleAnchor;
   if (contract.fac?.length) doc.fac = contract.fac;
   if (contract.doc && typeof contract.doc === 'object') {
     doc.doc = {
@@ -163,6 +166,7 @@ function contractDoc(contract) {
           id: row.id || '',
           amt: Number(row.amt) || 0,
           date: row.date || '',
+          accountId:row.accountId,
           bank: row.bank || '',
           ref: row.ref || '',
         }))
@@ -271,6 +275,7 @@ function partyDoc(party) {
 function ledgerDoc(row) {
   return {
     _id: row.id,
+    accountId:row.accountId,
     party: row.party,
     date: row.date,
     type: row.type,
@@ -286,6 +291,7 @@ function ledgerDoc(row) {
 function checkDoc(ch) {
   return {
     _id: ch.id,
+    accountId:ch.accountId,
     type: ch.type,
     party: ch.party,
     amt: ch.amt,

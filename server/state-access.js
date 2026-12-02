@@ -32,7 +32,13 @@ function assertPayChange(oldInst,nextInst,flags){
   const oldPay=paySlice(oldInst),nextPay=paySlice(nextInst);
   if(oldPay.paid&&!nextPay.paid)throw new AppError('اجازه برگشت پرداخت را ندارید',403);
   if(nextPay.parts.length<oldPay.parts.length)throw new AppError('اجازه حذف واریز را ندارید',403);
-  for(let i=0;i<oldPay.parts.length;i++)if(!equal(oldPay.parts[i],nextPay.parts[i]))throw new AppError('اجازه ویرایش واریز ثبت‌شده را ندارید',403);
+  if(oldPay.parts.length){
+    const byId=new Map(nextPay.parts.map(p=>[p.id,p]));
+    for(const [index,part] of oldPay.parts.entries()){
+      if(!equal(part,part.id?byId.get(part.id):nextPay.parts[index]))throw new AppError('اجازه ویرایش واریز ثبت‌شده را ندارید',403);
+    }
+    if(nextPay.parts.length>oldPay.parts.length)return; // Settlement fields are derived from receipts during validation.
+  }
   if(oldPay.ref&&oldPay.ref!==nextPay.ref)throw new AppError('اجازه ویرایش واریز ثبت‌شده را ندارید',403);
   if(oldPay.pdate&&oldPay.pdate!==nextPay.pdate)throw new AppError('اجازه ویرایش واریز ثبت‌شده را ندارید',403);
   if(oldPay.lateFee!==nextPay.lateFee||oldPay.lateNote!==nextPay.lateNote)throw new AppError('اجازه تغییر جریمه ثبت‌شده را ندارید',403);
@@ -57,7 +63,7 @@ function mergeInst(prevList,nextList,flags){
     seen.add(inst.id);
     if(!flags.edit&&INST_CORE.some(k=>!same(instCore(old)[k],instCore(inst)[k])))throw new AppError('اجازه ویرایش قرارداد را ندارید',403);
     assertPayChange(old,inst,flags);
-    out.push(flags.edit?inst:{...old,...paySlice(inst),parts:paySlice(inst).parts});
+    out.push(flags.edit?inst:{...old,...paySlice(inst),parts:inst.parts});
   }
   for(const old of prev){
     if(seen.has(old.id))continue;
@@ -79,6 +85,12 @@ function mergeContracts(user,submitted,prior){
   const out=[];
   for(const row of submitted||[]){
     const prev=prevBy.get(row.id);
+    const movements=row.movements??prev?.movements;
+    if(!equal(movements||[],prev?.movements||[])&&!flags.payEdit){
+      if(!flags.payAdd)throw new AppError('اجازه ثبت تراکنش ندارید',403);
+      const submittedById=new Map(movements.map(m=>[m.id,m]));
+      if((prev?.movements||[]).some(m=>!equal(m,submittedById.get(m.id))))throw new AppError('اجازه تغییر تراکنش ثبت‌شده ندارید',403);
+    }
     if(!prev){
       if(!flags.add)throw new AppError('اجازه ثبت قرارداد ندارید',403);
       const inst=(row.inst||[]).map(i=>flags.payAdd||flags.payEdit?i:clearPay(i));
@@ -87,7 +99,7 @@ function mergeContracts(user,submitted,prior){
     seen.add(row.id);
     if(!flags.edit&&coreChanged(prev,row))throw new AppError('اجازه ویرایش قرارداد را ندارید',403);
     const inst=mergeInst(prev.inst,Array.isArray(row.inst)?row.inst:prev.inst,flags);
-    out.push(flags.edit?{...row,inst}:{...prev,inst});
+    out.push(flags.edit?{...row,inst,...(movements?{movements}:{})}:{...prev,inst,...(movements?{movements}:{})});
   }
   for(const prev of prior||[]){
     if(!seen.has(prev.id)&&!flags.edit)throw new AppError('اجازه حذف قرارداد را ندارید',403);
@@ -134,12 +146,15 @@ export function scopedState(user,data){
     if(key==='projects'&&(aggregate||deals||hasPerm(user,'lead')||hasPerm(user,'cont_add')))
       view[key]=rows.map(r=>({...pick(r,['id','name','addr',...(showPrices?['accountId']:[]),...(hasPerm(user,'lead')?['vcName','vcPhone','vcNote']:[])]),units:(r.units||[]).map(u=>pick(u,unitKeys))}));
     if(!aggregate)continue;
-    if(key==='contracts')view[key]=rows.map(r=>({...pick(r,['id','no','proj','unit','cust','owners','date','total']),inst:r.inst.map(i=>({...pick(i,['id','title','amt','date','paid','kind']),...(i.parts?{parts:i.parts.map(p=>({amt:p.amt}))}:{})}))}));
+    if(key==='contracts')view[key]=rows.map(r=>({...pick(r,['id','no','proj','unit','cust','owners','date','total']),movements:(r.movements||[]).map(m=>pick(m,['type','amt'])),inst:r.inst.map(i=>({...pick(i,['id','title','amt','date','paid','kind']),...(i.parts?{parts:i.parts.map(p=>({amt:p.amt}))}:{})}))}));
     if(key==='reservations')view[key]=rows.map(r=>({...pick(r,['id','no','proj','unit','cust','st','need','deadline','date']),pays:r.pays.map(p=>({amt:p.amt})),...(r.cancel?{cancel:{...pick(r.cancel,['date','refund','fine']),h:(r.cancel.h||[]).map(()=>({}))}}:{})}));
     if(key==='leads')view[key]=rows.map(r=>({...pick(r,['id','name','proj','rep','stage','src','next']),h:(r.h||[]).map(h=>({s:h.s}))}));
   }
   if(!hasPerm(user,'cont')||!(hasPerm(user,'write')||hasPerm(user,'cont_add')||hasPerm(user,'cont_edit')))view.cfg.drafts=[];
-  const needsAccounts=hasPerm(user,'acct')||hasPerm(user,'proj')||hasPerm(user,'proj_write')||hasPerm(user,'cont_add')||hasPerm(user,'cont_edit')||(hasPerm(user,'write')&&hasPerm(user,'cont'));
+  if(hasPerm(user,'acct')&&!hasPerm(user,'cont')&&!['cont_edit','cont_add','pay_add','pay_edit'].some(k=>hasPerm(user,k))){
+    view.accountingMovements=data.contracts.flatMap(c=>(c.movements||[]).map(m=>({...m,no:c.no})));
+  }
+  const needsAccounts=hasPerm(user,'pay_add')||hasPerm(user,'pay_edit')||hasPerm(user,'res_write')||hasPerm(user,'acct')||hasPerm(user,'proj')||hasPerm(user,'proj_write')||hasPerm(user,'cont_add')||hasPerm(user,'cont_edit')||(hasPerm(user,'write')&&hasPerm(user,'cont'));
   if(!needsAccounts)view.cfg.accounts=[];
   return view;
 }
@@ -191,7 +206,7 @@ export function changes(before,after,user){
       if(!prev)add('ثبت',row,[]);
       else if(!equal(prev,row)){
         const fields=[...new Set([...Object.keys(prev),...Object.keys(row)])].filter(k=>!equal(prev[k],row[k]));
-        const names={owners:'سهم مالکیت',total:'مبلغ کل',inst:'جدول اقساط و واریزها',note:'یادداشت',units:'واحدهای پروژه',doc:'متن سند',ed:'ویرایش سند',log:'تاریخچه',pays:'پرداخت‌ها',cust:'مشتری',name:'نام',date:'تاریخ',unit:'واحد',proj:'پروژه',phone:'شماره تماس',nid:'کد ملی',stage:'مرحله فروش'};
+        const names={owners:'سهم مالکیت',total:'مبلغ کل',movements:'تراکنش عمومی',inst:'جدول اقساط و واریزها',note:'یادداشت',units:'واحدهای پروژه',doc:'متن سند',ed:'ویرایش سند',log:'تاریخچه',pays:'پرداخت‌ها',cust:'مشتری',name:'نام',date:'تاریخ',unit:'واحد',proj:'پروژه',phone:'شماره تماس',nid:'کد ملی',stage:'مرحله فروش'};
         const describe=k=>{
           if(k==='total'||k==='stage'||k==='date')return (names[k]||k)+' '+String(prev[k]??'—')+' ← '+String(row[k]??'—');
           if(k==='owners')return 'سهم مالکیت '+(row.owners||[{customer:row.cust,share:6000}]).map(o=>(after.customers.find(c=>c.id===o.customer)?.name||o.customer)+' '+o.share/1000+' دانگ').join('، ');

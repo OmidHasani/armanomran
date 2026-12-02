@@ -107,3 +107,35 @@ test('payment permission appends a receipt without changing the contract amount'
   altered.contracts[0].inst[0].parts = [{ amt: 1, ref: '22' }];
   assert.throws(() => mergeState(payer, altered, saved), /ویرایش واریز/);
 });
+
+test('shared inbox and sender notices have independent read receipts for each event',async()=>{
+  const {personalNotices}=await import('./workcases.js');
+  const c={id:'case',currentUnitId:'unit',referredById:'sender',timeline:[
+    {type:'follow',id:'second',byId:'agent'},
+    {type:'follow',id:'first',byId:'agent'},
+    {type:'create',id:'initial',byId:'sender'}]};
+  const sender={_id:'sender',unitIds:[]},agent={_id:'agent',unitIds:['unit']};
+  assert.deepEqual(personalNotices(c,sender,['sender:response-first']).map(x=>x.key),['response-second']);
+  assert.deepEqual(personalNotices(c,agent,['sender:incoming-initial']).map(x=>x.key),['incoming-initial']);
+  assert.deepEqual(personalNotices(c,agent,['agent:incoming-initial']),[]);
+});
+
+test('a payment operator can append a backdated receipt with another bank and cannot change the prior one',()=>{
+  const {body,prior}=submit(payer,()=>{});
+  const first={id:'receipt01',amt:400,ref:'11',date:'1405/02/10',accountId:'bank001'};
+  const next={id:'receipt02',amt:200,ref:'12',date:'1405/02/01',accountId:'bank002'};
+  Object.assign(prior.contracts[0].inst[0],{parts:[first],ref:first.ref,pdate:first.date});
+  Object.assign(body.contracts[0].inst[0],{parts:[next,{...first}],ref:first.ref,pdate:first.date});
+  assert.equal(mergeState(payer,body,prior).contracts[0].inst[0].parts.length,2);
+  body.contracts[0].inst[0].parts[1].accountId='bank002';
+  assert.throws(()=>mergeState(payer,body,prior),/ویرایش واریز/);
+});
+
+test('payment-only staff may append a general movement without altering an earlier one',()=>{
+  const {body,prior}=submit(payer,()=>{});
+  prior.contracts[0].movements=[{id:'pay1',amt:3}];
+  body.contracts[0].movements=[{id:'pay1',amt:3},{id:'pay2',amt:5}];
+  assert.equal(mergeState(payer,body,prior).contracts[0].movements.length,2);
+  body.contracts[0].movements[0].amt++;
+  assert.throws(()=>mergeState(payer,body,prior),/تراکنش/);
+});

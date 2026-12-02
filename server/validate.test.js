@@ -582,3 +582,36 @@ test('supports legacy sales and validates fractional ownership against the custo
   c.owners[1].customer='missing1';
   assert.throws(()=>validateState(raw),/خریداران/);
 });
+
+test('undated deposit stays unpaid until its individual receipts fill the agreed target',()=>{
+  const raw=contractWithReceipts();
+  raw.cfg.accounts=[{id:'bank001',bank:'بانک اول'},{id:'bank002',bank:'بانک دوم'}];
+  const row=raw.contracts[0].inst[0];
+  Object.assign(row,{kind:'deposit',title:'پیش‌پرداخت',date:'',parts:[],paid:false});
+  assert.equal(validateState(raw).contracts[0].inst[0].paid,false);
+  const payment={id:'part01',owner:'cust0001',amt:30000,date:'1405/01/20',ref:'123',accountId:'bank001'};
+  row.parts.push(payment);
+  assert.equal(validateState(raw).contracts[0].inst[0].paid,false);
+  row.parts.push({...payment,id:'part02',amt:70000,date:'1405/01/21',ref:'124',accountId:'bank002'});
+  const saved=validateState(raw).contracts[0].inst[0];
+  assert.equal(saved.paid,true);
+  assert.deepEqual(saved.parts.map(p=>p.accountId),['bank001','bank002']);
+  row.parts[1].amt++;
+  assert.throws(()=>validateState(raw),/بیشتر/);
+  row.parts[1].amt--;
+  row.parts[1].accountId='missing';
+  assert.throws(()=>validateState(raw),/حساب بانکی/);
+});
+
+test('contract movements validate account and tracking code independently of installments',()=>{
+  const data=contractWithReceipts(),c=data.contracts[0],inst=structuredClone(c.inst);
+  data.cfg.accounts=[{id:'bank001',bank:'بانک'}];
+  const entry={id:'entry001',date:'1405/02/01',type:'in',amt:99999,accountId:'bank001',ref:'80001',note:'واریز عمومی'};
+  c.movements=[entry,{...entry,id:'entry002',type:'out',ref:'80002'}];
+  assert.deepEqual(validateState(data).contracts[0].movements,c.movements);
+  assert.deepEqual(c.inst,inst);
+  c.movements[1].ref='۸۰۰۰۱';
+  assert.throws(()=>validateState(data),/تکراری/);
+  c.movements[1].ref='80002';c.movements[1].accountId='missing';
+  assert.throws(()=>validateState(data),/حساب بانکی/);
+});

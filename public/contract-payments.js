@@ -1,0 +1,95 @@
+// مبالغ عمومی از برنامه تعهدات و سررسیدها مستقل‌اند.
+function movementSum(c,type){
+  return (c.movements||[]).reduce((total,row)=>total+(row.type===type?row.amt:0),0);
+}
+function movementsPanel(c){
+  const rows=[...(c.movements||[])].sort((a,b)=>b.date.localeCompare(a.date));
+  return `<section class="units-panel"><div class="u-head"><h3>پرداخت و واریز عمومی</h3>${canAct('pay_add')||canAct('pay_edit')?`<button class="btn-soft" onclick="addMovement('${c.id}')">＋ ثبت تراکنش</button>`:''}</div>
+    <div class="inst-pad"><div class="plan-status"><span>واریزی بابت قرارداد <b>${T(movementSum(c,'in'))}</b></span><span>پرداختی پروژه <b>${T(movementSum(c,'out'))}</b></span></div>
+    ${rows.length?tbl(['تاریخ','نوع','شرح','مبلغ','حساب','پیگیری',...(canAct('pay_edit')?['']:[])],rows.map(r=>`<tr><td>${F(r.date)}</td><td>${r.type==='in'?'واریز':'پرداخت'}</td><td>${esc(r.note)}</td><td>${T(r.amt)}</td><td>${esc(bankName(r.accountId)||'—')}</td><td>${esc(F(r.ref))}</td>${canAct('pay_edit')?`<td><button class="sm" onclick="addMovement('${c.id}','${r.id}')">ویرایش</button></td>`:''}</tr>`).join('')):'<p class="fd">هنوز تراکنش عمومی ثبت نشده است.</p>'}</div></section>`;
+}
+function addMovement(id,entryId){
+  if(!canAct('pay_add')&&!canAct('pay_edit'))return;
+  const c=S.contracts.find(c=>c.id===id);if(!c)return;
+  const prior=entryId&&c.movements?.find(m=>m.id===entryId);
+  if(entryId&&(!prior||!canAct('pay_edit')))return;
+  const movementId=prior?.id||uid();
+  form(prior?'ویرایش تراکنش عمومی':'ثبت تراکنش عمومی',[
+    {k:'type',l:'نوع تراکنش',t:'select',o:[['in','واریز مشتری بابت مبلغ قرارداد'],['out','پرداخت از حساب پروژه']]},
+    {k:'amt',l:'مبلغ (تومان)',t:'money',r:1},{k:'date',l:'تاریخ تراکنش',j:1,r:1,d:todayJ()},
+    {...bankField('حساب بانکی پروژه'),d:c.accountId||proj(c.proj)?.accountId||''},
+    {k:'ref',l:'شماره پیگیری',r:1},{k:'note',l:'بابت',w:1,r:1},
+    {t:'html',html:'<p class="fd">واریز مشتری از مانده قرارداد کم می‌شود. پرداخت پروژه فقط در جمع پرداختی‌ها ثبت می‌شود.</p>'}
+  ],prior||{},async v=>{
+    if(!Number.isSafeInteger(v.amt)||v.amt<=0||v.amt>1e15||v.note.length>500||v.ref.length>80){toast('مبلغ، شرح و شماره پیگیری را بررسی کنید');return false}
+    if(!assertPayRef(v.ref,{kind:'movement',contract:id,id:movementId}))return false;
+    const entry={id:movementId,type:v.type,date:v.date,amt:v.amt,accountId:v.accountId,ref:v.ref,note:v.note};
+    const existing=(c.movements||=[]).find(m=>m.id===movementId);
+    if(existing)Object.assign(existing,entry);else c.movements.push(entry);
+    render();return persistOk('تراکنش عمومی ذخیره شد');
+  });
+}
+
+// تعداد از بازه شمسی نیز قابل استخراج است. تاریخ‌ها همواره از اولین ماه محاسبه می‌شوند.
+function monthlyPeriod(v,lastDue,capacity){
+  const first=normJ(v.first),end=normJ(v.end);
+  const hasCount=String(v.count??'').trim()!=='';
+  const count=Number(N(v.count||''));
+  if(hasCount&&(!Number.isInteger(count)||count<=0))throw Error('تعداد ماه‌ها باید عدد صحیح مثبت باشد.');
+  if(!first||lastDue&&first<=lastDue)throw Error('اولین سررسید باید پس از آخرین قسط موجود باشد.');
+  const [y,m]=pj(first),[ey,em]=pj(end||first);
+  const n=count||((ey-y)*12+em-m+1);
+  if(!Number.isInteger(n)||n<1||n>capacity||(!count&&!end))throw Error('تعداد یا آخرین سررسید را در ظرفیت باقی‌مانده جدول وارد کنید.');
+  const last=addM(first,n-1);
+  if(!normJ(last)||end&&end!==last)throw Error('آخرین سررسید با تعداد و روز اقساط ماهانه هم‌خوانی ندارد.');
+  const each=num(v.each),budget=num(v.budget);
+  if(Boolean(each)===Boolean(budget))throw Error('مبلغ هر ماه یا جمع دوره را وارد کنید؛ فقط یکی لازم است.');
+  const total=each?each*n:budget,base=Math.floor(total/n);
+  if(!Number.isSafeInteger(total)||base<1||total-base*(n-1)>1e15)throw Error('مبلغ دوره معتبر نیست.');
+  return {first,last,n,total,base};
+}
+function addPeriod(cid){
+  if(!canAct('cont_edit'))return;
+  const c=S.contracts.find(c=>c.id===cid);if(!c)return;
+  const existing=c.inst.filter(isScheduleYearRow),lastDue=existing.map(i=>normJ(i.date)).sort().at(-1);
+  const capacity=500-c.inst.length;
+  const sync=m=>{
+    const hint=m.querySelector('[data-period-preview]');if(!hint)return;
+    const values=Object.fromEntries(['first','end','count','each','budget'].map(k=>[k,m.querySelector('[name='+k+']')?.value]));
+    try{const p=monthlyPeriod(values,lastDue,capacity);hint.textContent=F(p.n)+' قسط از '+F(p.first)+' تا '+F(p.last)+'، جمع '+T(p.total)+'، هر ماه '+T(p.base)+(p.total%p.n?' و قسط آخر '+T(p.base+p.total%p.n):'')}catch(e){hint.textContent=e.message}
+  };
+  let addedRows;
+  form('افزودن دوره ماهانه',[
+    {k:'first',l:'اولین سررسید',j:1,r:1,d:addM(lastDue||c.date,1),on:sync},
+    {k:'end',l:'آخرین سررسید (در صورت تعیین بازه)',j:1,clearable:true,on:sync},
+    {k:'count',l:'تعداد ماه‌ها',t:'fa',on:sync},
+    {k:'each',l:'مبلغ هر ماه (تومان)',t:'money',on:sync},{k:'budget',l:'یا جمع دوره (تومان)',t:'money',on:sync},
+    {t:'html',html:'<p class="fd" aria-live="polite" data-period-preview></p>'}
+  ],{},async v=>{
+    if(addedRows)return finishInstAdd(addedRows[0],'دوره اقساط ذخیره شد');
+    let p;try{p=monthlyPeriod(v,lastDue,capacity)}catch(e){toast(e.message);return false}
+    const rows=Array.from({length:p.n},(_,i)=>blankInst({title:'قسط '+F(existing.length+i+1),date:addM(p.first,i),amt:p.base+(i===p.n-1?p.total%p.n:0)}));
+    pushInstRows(c,rows);addedRows=rows;
+    return finishInstAdd(rows[0],F(p.n)+' قسط به برنامه اضافه شد');
+  });
+}
+function installmentClauses(c){
+  const rows=c.inst.filter(isScheduleYearRow).slice().sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  const anchor=scheduleAnchorOf(c),groups=[];
+  for(const row of rows){
+    const g=groups.at(-1),d=normJ(row.date),year=d?instYearKeyFromAnchor(anchor,d):instYearOf(c,row);
+    if(g&&g.amt===row.amt&&(d&&g.first&&addM(g.first,g.count)===d||!d&&!g.first&&year===g.year)){
+      g.count++;g.last=d;g.lastYear=year;
+    }else groups.push({first:d,last:d,count:1,amt:row.amt,year,lastYear:year});
+  }
+  const paragraphs=[];
+  for(const g of groups){
+    const label=groups.length>1&&Number(g.year)>0?'سال '+F(g.year)+(g.year!==g.lastYear?' تا '+F(g.lastYear):'')+'، ':'';
+    const when=g.first?'، '+(g.count===1?'سررسید '+F(g.first):'از '+F(g.first)+' تا '+F(g.last)):'، تاریخ سررسید تعیین نشده است';
+    const term='مبلغ '+TW(g.count*g.amt)+(g.count===1?' در یک قسط':' در '+F(g.count)+(g.first?' قسط ماهانه':' قسط')+'، هر قسط '+TW(g.amt))+when+'.';
+    const previous=paragraphs.at(-1);
+    if(previous&&g.year===g.lastYear&&previous.year===g.year)previous.text+=' '+term;
+    else paragraphs.push({year:g.year===g.lastYear?g.year:null,text:label+term});
+  }
+  return paragraphs.map(p=>p.text);
+}

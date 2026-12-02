@@ -90,6 +90,7 @@ function dealTools(pre,record,kind){
   project.disabled=locked;customer.disabled=locked||!!record?.transfers?.length||!!record?.pays?.length||!!record?.inst?.some(i=>collected(i));
   project.onchange=()=>{fill('');if(field('accountId'))field('accountId').value=proj(project.value)?.accountId||'';unit.onchange?.()};
   if(isContract){
+    modal.dataset.generalReceived=record?movementSum(record,'in'):0;
     modal.dataset.paidInstallments=record?sum(payParts(record).instRows.filter(i=>collected(i)),i=>i.amt):0;
     let owners=record?ownerList(record):[{customer:customer.value,share:6000}];
     if(pre.shares){try{owners=JSON.parse(pre.shares)}catch{}}
@@ -131,19 +132,19 @@ function editC(id){
 }
 async function updateAgreement(c,v,owners,price){
   const copy=JSON.parse(JSON.stringify(c)),parts=payParts(c),regs=parts.instRows.filter(i=>!collected(i));
-  const dep=c.inst.find(i=>i.kind==='deposit'||/پیش.پرداخت|قرض.الحسنه/.test(i.title));
   const lump=c.inst.find(i=>i.kind==='lump'||isLumpInst(i));
   const paidReg=sum(parts.instRows.filter(i=>collected(i)),i=>i.amt);
-  const count=num(v.count),pool=(num(v.installBudget)||price.total-num(v.down)-num(v.cash))-paidReg;
+  const count=num(v.count),pool=(num(v.installBudget)||price.total-num(v.down)-num(v.cash)-parts.general)-paidReg;
   if(pool<0||count<0||!Number.isInteger(count)||count>pool||count+parts.instRows.filter(i=>collected(i)).length+Number(!!num(v.down))+Number(!!num(v.cash))>500||
-    (dep&&collected(dep)&&dep.amt!==num(v.down))||(lump&&collected(lump)&&lump.amt!==num(v.cash))){
+    (num(v.down)<parts.downReceived)||(lump&&collected(lump)&&parts.cash!==num(v.cash))){
     toast('مبلغ، تعداد اقساط و ردیف‌های دارای واریز را بررسی کنید');return false;
   }
   if(c.transfers?.length&&v.date>c.transfers[0].date){toast('تاریخ قرارداد بعد از انتقال است');return false}
   const step=regs.length>1?(pj(regs[1].date)[0]-pj(regs[0].date)[0])*12+pj(regs[1].date)[1]-pj(regs[0].date)[1]:1;
   if(num(v.installBudget)!==num(c.installBudget)||price.total!==c.total||num(v.down)!==parts.down||num(v.cash)!==parts.cash||count!==regs.length||
     (regs.length&&(v.first!==regs[0].date||num(v.step)!==Math.max(1,step)))||(lump&&v.cashDate!==lump.date)){
-    if(!applyPayBreakdown(copy,v))return false;
+    const keepSchedule=num(v.installBudget)===num(c.installBudget)&&count===regs.length&&(!regs.length||(v.first===regs[0].date&&num(v.step)===Math.max(1,step)));
+    if(!applyPayBreakdown(copy,v,keepSchedule))return false;
   }
   const [pid,unit]=v.unit.split('|');
   if((pid!==c.proj||unit!==c.unit)&&unitOf(pid,unit).st!=='free'){toast('واحد آزاد نیست');return false}
@@ -164,7 +165,7 @@ function addR(pre={}){
     {k:'total',l:'قیمت کل واحد (تومان)',t:'money'},{k:'need',l:'پیش‌پرداخت توافق‌شده (تومان)',t:'money'},
     {k:'plannedCash',l:'تسویه نقدی توافق‌شده (اختیاری)',t:'money'},{k:'plannedInstallments',l:'سهم اقساط توافق‌شده (اختیاری)',t:'money'},
     {k:'fine',l:'کسری انصراف (تومان)',t:'money',d:RF()},{k:'deadline',l:'مهلت تکمیل وجه',j:1,r:1,d:addD(todayJ(),RD())},
-    ...(!r?[section('واریز اولیه (اختیاری)'),{k:'amt',l:'مبلغ واریزی (تومان)',t:'money'},{k:'pdate',l:'تاریخ واریز',j:1,d:todayJ()},...PF.map(f=>({...f,r:0}))]:[]),
+    ...(!r?[section('واریز اولیه (اختیاری)'),{k:'amt',l:'مبلغ واریزی (تومان)',t:'money'},{k:'pdate',l:'تاریخ واریز',j:1,d:todayJ()},...paymentFields().map(f=>({...f,r:0}))]:[]),
     section('ثبت و تأیید'),{k:'by',l:'ثبت‌کننده',d:actor(),r:1},{k:'appr',l:'تأییدکننده',r:1}
   ],init,v=>{
     const [pid,unit]=v.unit.split('|');
@@ -208,20 +209,121 @@ function filterInventory(){
 function ownershipPrint(c){
   return ownerList(c).length>1?'<p class="art"><b>خریداران و سهم هر یک از شش دانگ واحد</b></p>'+ownerList(c).map(o=>'<p class="art">'+esc(cust(o.customer).name)+'، کد ملی '+esc(F(cust(o.customer).nid))+'، '+F(o.share/1000)+' دانگ</p>').join(''):'';
 }
+const pendingRead=new Set();
+let lastAlerts=new Set(),audioAlarm,noticeUser='';
+function unreadTotal(){return WORK.reduce((count,c)=>count+(c.notices?.length||0),0)}
+function paintReferralBadges(){
+  const count=unreadTotal();
+  if(!count)document.getElementById('referral-live')?.classList.remove('visible');
+  for(const badge of document.querySelectorAll('.notice-count')){
+    badge.hidden=!count;badge.textContent=F(count);badge.setAttribute('aria-label',F(count)+' اعلان خوانده‌نشده');
+  }
+}
+function inboxAlerts(){
+  const count=unreadTotal();
+  return count?'<section class="unread-panel"><h3>'+F(count)+' اعلان خوانده‌نشده</h3>'+assignedPreview()+'</section>':'';
+}
+function soundEnabled(){return localStorage.getItem('crm-referral-sound:'+meId())!=='off'}
+async function enableAlarm(){
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(!Audio)return false;
+  audioAlarm||=new Audio();await audioAlarm.resume();
+  return audioAlarm.state==='running';
+}
+function ringAlarm(){
+  if(audioAlarm?.state!=='running')return;
+  const tone=audioAlarm.createOscillator(),gain=audioAlarm.createGain(),now=audioAlarm.currentTime;
+  tone.frequency.value=740;gain.gain.setValueAtTime(.09,now);gain.gain.exponentialRampToValueAtTime(.001,now+.24);
+  tone.connect(gain);gain.connect(audioAlarm.destination);tone.start();tone.stop(now+.24);
+}
+async function toggleReferralSound(btn){
+  let enabled=!soundEnabled();
+  if(enabled){try{enabled=await enableAlarm()}catch{enabled=false}if(!enabled)return toast('مرورگر اجازه پخش صدا را نداد');ringAlarm()}
+  localStorage.setItem('crm-referral-sound:'+meId(),enabled?'on':'off');
+  btn.textContent=enabled?'صدای اعلان روشن':'فعال کردن صدای اعلان';btn.setAttribute('aria-pressed',String(enabled));
+}
+document.addEventListener('pointerdown',()=>{if(meId()&&soundEnabled()&&audioAlarm?.state!=='running')enableAlarm().catch(()=>{})});
+function updateReferralAlerts(){
+  const alerts=WORK.flatMap(c=>(c.notices||[]).map(n=>({key:c.id+':'+n.key,title:c.title,kind:n.kind})));
+  if(noticeUser!==meId()){lastAlerts.clear();noticeUser=meId()}
+  const fresh=alerts.filter(n=>!lastAlerts.has(n.key));
+  lastAlerts=new Set(alerts.map(n=>n.key));
+  if(fresh.length){
+    if(soundEnabled())ringAlarm();
+    const latest=fresh[0];
+    const live=document.getElementById('referral-live');
+    if(live){
+      live.textContent=(latest.kind==='incoming'?'ارجاع جدید: ':'پیگیری جدید: ')+(latest.title||'ارجاع');
+      live.classList.add('visible');clearTimeout(live.timer);live.timer=setTimeout(()=>live.classList.remove('visible'),5500);
+    }
+  }
+  paintReferralBadges();
+  const panel=document.getElementById('inboxAlerts');if(panel)panel.innerHTML=inboxAlerts();
+}
+async function markDisplayedReferral(){
+  if(document.hidden||document.querySelector('#modal.on,.sheet.on'))return;
+  const panel=document.querySelector('[data-case-id]');if(!panel)return;
+  const c=WORK.find(c=>c.id===panel.dataset.caseId);if(!c)return;
+  const displayed=new Set(Array.from(panel.querySelectorAll('[data-event-id]'),el=>el.dataset.eventId));
+  for(const n of [...(c.notices||[])]){
+    if(n.eventId&&!displayed.has(n.eventId))continue;
+    const token=c.id+':'+n.key;
+    if(pendingRead.has(token))continue;
+    pendingRead.add(token);
+    try{
+      await api('/api/workcases/'+c.id+'/seen',{method:'POST',body:JSON.stringify({key:n.key})});
+      const current=WORK.find(x=>x.id===c.id);
+      if(current)current.notices=(current.notices||[]).filter(x=>x.key!==n.key);
+      updateReferralAlerts();
+    }catch(e){if(e.message!=='auth')console.warn('ثبت مشاهده ارجاع انجام نشد')}
+    finally{pendingRead.delete(token)}
+  }
+}
+function noticeCard({c,n}) {
+  const title=esc(c.title||kindLabel(c.kind));
+  return `<article data-open-card class="referral-notice" data-case="${esc(c.id)}">
+    <div class="notice-kind">${n.kind==='incoming'?'ارجاع جدید':'پیگیری جدید'}</div>
+    <button type="button" class="notice-title" data-card-primary onclick="go('wd',this.parentElement.dataset.case)">${title}</button>
+    ${n.excerpt?`<p class="notice-excerpt">${esc(n.excerpt)}</p>`:''}
+    <footer>${n.by?`<span class="notice-author">${uiIcon('cust')}${esc(n.by)}</span>`:''}
+      <button type="button" class="notice-seen" data-key="${esc(n.key)}" onclick="seeNotice(this,this.closest('article').dataset.case,this.dataset.key)" aria-label="ثبت مشاهده برای ${title}"><span aria-hidden="true">✓</span> مشاهده کردم</button>
+    </footer>
+  </article>`;
+}
 function assignedPreview(){
   const notices=WORK.flatMap(c=>(c.notices||[]).map(n=>({c,n}))).sort((a,b)=>String(b.n.at).localeCompare(String(a.n.at)));
-  if(!notices.length)return '<p class="notice-empty">ارجاع تازه‌ای برای بررسی ندارید.</p>';
-  return '<div class="notice-scroll">'+notices.map(({c,n})=>`<article data-open-card class="notice-row"><div><small>${n.kind==='incoming'?'در انتظار بررسی شما':'پیگیری تازه برای ارجاع شما'}</small><button data-card-primary class="row-title" onclick="go('wd','${c.id}')">${esc(c.title||kindLabel(c.kind))}</button>${n.by?`<small>${esc(n.by)}</small>`:''}</div><button class="sm" onclick="seeNotice(this,'${c.id}','${esc(n.key)}')">✓ مشاهده کردم</button></article>`).join('')+'</div>';
+  if(!notices.length)return '<p class="referral-clear">'+uiIcon('inbox')+'ارجاع تازه‌ای برای بررسی ندارید.</p>';
+  const first=notices.slice(0,3).map(noticeCard).join('');
+  const remaining=notices.slice(3);
+  const more=remaining.length?`<details class="other-notices" ${V.showOlderNotices?'open':''} ontoggle="V.showOlderNotices=this.open"><summary>${F(remaining.length)} اعلان دیگر</summary>${remaining.map(noticeCard).join('')}</details>`:'';
+  return '<div class="notice-list">'+first+more+'</div>';
 }
 async function seeNotice(button,id,key){
+  const host=button.closest('#assignedPreview,#inboxAlerts');
+  const index=host?Array.from(host.querySelectorAll('.notice-seen')).indexOf(button):0;
   button.disabled=true;
-  try{await api('/api/workcases/'+id+'/seen',{method:'POST',body:JSON.stringify({key})});const c=WORK.find(c=>c.id===id);if(c)c.notices=(c.notices||[]).filter(n=>n.key!==key);refreshCaseCounts()}
-  catch(e){button.disabled=false;if(e.message!=='auth')toast(e.message)}
+  try{
+    await api('/api/workcases/'+id+'/seen',{method:'POST',body:JSON.stringify({key})});
+    const item=WORK.find(c=>c.id===id);
+    if(item)item.notices=(item.notices||[]).filter(n=>n.key!==key);
+    const restoreFocus=document.activeElement===button||document.activeElement===document.body;
+    updateReferralAlerts();
+    refreshCaseCounts();
+    if(restoreFocus&&host?.isConnected){
+      const visible=Array.from(host.querySelectorAll('.notice-seen')).filter(el=>el.getClientRects().length);
+      visible[Math.min(index,visible.length-1)]?.focus({preventScroll:true});
+    }
+    toast('مشاهدهٔ ارجاع ثبت شد');
+  }catch(e){button.disabled=false;if(e.message!=='auth')toast(e.message)}
 }
 function referralCard(c,view){
   const follow=lastFollowOf(c),recipient=c.assignedName||c.currentUnitName;
-  return `<article data-open-card class="ref-ticket mini-row" dir="rtl"><div class="mini-main"><button data-card-primary class="row-title" onclick="go('${view}','${c.id}')">${esc(c.title||c.customer?.name||kindLabel(c.kind))}</button>${c.priority==='high'?'<small class="badge warn">فوری</small>':''}</div>
-    <div class="row-meta">${[c.customer?.name,recipient&&'گیرنده '+recipient,follow?.next&&'موعد '+F(follow.next)].filter(Boolean).map(v=>'<span>'+esc(v)+'</span>').join('')}</div></article>`;
+  const excerpt=follow?.note||c.body;
+  return `<article data-open-card class="ref-ticket mini-row ${c.notices?.length?'ref-unread':''}" dir="rtl">
+    <div class="mini-main"><button data-card-primary class="row-title" onclick="go('${view}','${c.id}')">${esc(c.title||c.customer?.name||kindLabel(c.kind))}</button>
+    ${c.notices?.length?'<small class="unread-label">دیده‌نشده</small>':''}${c.priority==='high'?'<small class="badge warn">فوری</small>':''}</div>
+    ${excerpt?`<p class="ref-excerpt">${follow?.note?'<b>آخرین پیگیری</b> ':''}${esc(excerpt)}</p>`:''}
+    <div class="row-meta">${[c.customer?.name,c.referredBy&&'فرستنده '+c.referredBy,recipient&&'گیرنده '+recipient,follow?.next&&'موعد '+F(follow.next)].filter(Boolean).map(v=>'<span>'+esc(v)+'</span>').join('')}</div></article>`;
 }
 function queueKey(x){
   return x.pid?'inst:'+x.cid+':'+x.pid:x.rid?'res:'+x.rid:'text:lead:'+x.lid+':'+x.date;
@@ -236,7 +338,15 @@ function compactQueue(title,items){
   const cases=new Map([...LEGAL,...WORK].map(c=>[c.sourceKey,c]));
   return '<section class="queue-group"><header><h4>'+esc(title)+'</h4><small>'+F(items.length)+' مورد</small></header>'+items.map(x=>{
     const key=queueKey(x),linked=cases.get(key),days=x.d<0?F(-x.d)+' روز تأخیر':x.d===0?'امروز':F(x.d)+' روز مانده';
-    return `<article data-open-card class="due-ticket" data-s="${esc(N([x.who,x.desc,x.ph,x.k].join(' ')))}"><header><div><small>${esc(x.k)}</small><h4>${esc(F(x.who))}</h4></div>${linked||referredSources.has(key)?'<span class="badge ok">ارجاع شده</span>':''}</header><p>${esc(F(x.desc))}</p><dl><div><dt>موعد پیگیری</dt><dd>${F(x.date)} <span class="badge ${x.d<0?'bad':'warn'}">${days}</span></dd></div>${x.amt==null?'':`<div><dt>${x.k==='لغو رزرو'?'قابل استرداد':'مانده قابل پرداخت'}</dt><dd>${T(x.amt)}</dd></div>`}</dl><footer><button data-card-primary onclick="${x.go}">پرونده</button>${x.pid&&canAct('pay_add')?`<button onclick="pay('${x.pid}')">ثبت پرداخت</button>`:''}${linked?`<button onclick="go('${canInbox()?'wd':'ld'}','${linked.id}')">پیگیری ارجاع</button>`:canRefer()&&!referredSources.has(key)?`<button onclick="referDue('${esc(key)}')">ارجاع</button>`:''}</footer></article>`;
+    const timing=x.d<0?'late':x.d===0?'today':'upcoming';
+    const referred=linked||referredSources.has(key);
+    return `<article data-open-card class="due-ticket followup-ticket" data-s="${esc(N([x.who,x.desc,x.ph,x.k].join(' ')))}">
+      <header><div class="ticket-identity"><h4>${esc(F(x.who))}</h4><small>${esc(x.k)}</small></div>
+        <div class="ticket-states"><span class="timing-${timing}">${days}</span>${referred?'<span class="ticket-referred">ارجاع شده</span>':''}</div></header>
+      ${x.desc?`<p class="ticket-description">${esc(F(x.desc))}</p>`:''}
+      <div class="ticket-bottom"><dl><div><dt>موعد پیگیری</dt><dd><bdi dir="ltr">${F(x.date)}</bdi></dd></div>
+      ${x.amt==null?'':`<div><dt>${x.k==='لغو رزرو'?'قابل استرداد':'مانده قابل پرداخت'}</dt><dd>${T(x.amt)}</dd></div>`}</dl>
+      <footer><button data-card-primary onclick="${x.go}">پرونده</button>${x.pid&&canAct('pay_add')?`<button onclick="pay('${x.pid}')">ثبت پرداخت</button>`:''}${linked?`<button onclick="go('${canInbox()?'wd':'ld'}','${linked.id}')">پیگیری ارجاع</button>`:canRefer()&&!referredSources.has(key)?`<button onclick="referDue('${esc(key)}')">ارجاع</button>`:''}</footer></div></article>`;
   }).join('')+'</section>';
 }
 let referredSources=new Set();
@@ -305,9 +415,15 @@ function agreementCard(c){
     <footer><small>${next?'نزدیک‌ترین سررسید — '+F(next.date):remaining?'در انتظار تعیین سررسید':'تسویه شده'}</small><button class="sm" onclick="go('cd','${c.id}')">مشاهده قرارداد ‹</button></footer>
   </article>`;
 }
-setInterval(()=>{
-  if(!document.hidden&&!$('#shell').hidden&&V.n==='dash'&&!$('#modal.on')){loadReferralSources();if(canInbox())loadInbox()}
-},45000);
+let pollBusy=false;
+async function pollReferrals(){
+  if(pollBusy||$('#shell').hidden||!canInbox())return;
+  pollBusy=true;
+  try{await loadInbox(true);if(!document.hidden)await markDisplayedReferral()}finally{pollBusy=false}
+}
+setInterval(pollReferrals,15000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollReferrals()});
+setInterval(()=>{if(!document.hidden&&V.n==='dash'&&!$('#shell').hidden)loadReferralSources()},45000);
 
 let pipeline;
 function stagePipeline(view,cols,items){
@@ -337,7 +453,8 @@ function flowBody(){
   const rows=groups.get(stage)||[],pages=Math.max(1,Math.ceil(rows.length/20));
   pipeline.page=Math.max(0,Math.min(pipeline.page,pages-1));
   const page=rows.slice(20*pipeline.page,20*(pipeline.page+1));
-  return `<nav class="flow-rail" aria-label="مراحل">${cols.map(c=>`<button data-stage="${c.k}" aria-pressed="${stage===String(c.k)}" onclick="changeFlow('${c.k}')" ${lead?'ondragover="leadDragOver(event)" ondragleave="leadDragLeave(event)" ondrop="leadDrop(event)"':''}><span>${esc(c.l)}</span><b>${F(groups.get(String(c.k)).length)}</b></button>`).join('')}</nav><section class="flow-stage"><header><h3>${esc(cols.find(c=>String(c.k)===stage)?.l||'')}</h3><span>${F(rows.length)} ${lead?'سرنخ':'ارجاع'}</span></header><div class="flow-cards">${page.map(r=>lead?leadCardHtml(r):referralCard(r,view)).join('')||empty('موردی در این مرحله پیدا نشد.')}</div>${pages>1?`<footer class="page-controls"><button ${pipeline.page?'':'disabled'} onclick="changeFlow(null,null,-1)">قبلی</button><span>${F(pipeline.page+1)} از ${F(pages)}</span><button ${pipeline.page+1<pages?'':'disabled'} onclick="changeFlow(null,null,1)">بعدی</button></footer>`:''}</section>`;
+  const stageSelector=`<label class="mobile-stage">مرحله <select onchange="changeFlow(this.value);document.querySelector('.mobile-stage select').focus()">${cols.map(c=>`<option value="${esc(c.k)}" ${stage===String(c.k)?'selected':''}>${esc(c.l)} (${F(groups.get(String(c.k)).length)})</option>`).join('')}</select></label>`;
+  return `${stageSelector}<nav class="flow-rail" aria-label="مراحل">${cols.map(c=>`<button data-stage="${c.k}" aria-pressed="${stage===String(c.k)}" onclick="changeFlow('${c.k}')" ${lead?'ondragover="leadDragOver(event)" ondragleave="leadDragLeave(event)" ondrop="leadDrop(event)"':''}><span>${esc(c.l)}</span><b>${F(groups.get(String(c.k)).length)}</b></button>`).join('')}</nav><section class="flow-stage"><header><h3>${esc(cols.find(c=>String(c.k)===stage)?.l||'')}</h3><span>${F(rows.length)} ${lead?'سرنخ':'ارجاع'}</span></header><div class="flow-cards">${page.map(r=>lead?leadCardHtml(r):referralCard(r,view)).join('')||empty('موردی در این مرحله پیدا نشد.')}</div>${pages>1?`<footer class="page-controls"><button ${pipeline.page?'':'disabled'} onclick="changeFlow(null,null,-1)">قبلی</button><span>${F(pipeline.page+1)} از ${F(pages)}</span><button ${pipeline.page+1<pages?'':'disabled'} onclick="changeFlow(null,null,1)">بعدی</button></footer>`:''}</section>`;
 }
 let sourceRequest=0;
 async function loadReferralSources(){

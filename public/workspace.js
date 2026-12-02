@@ -27,7 +27,7 @@ function workspaceNav(nav, active) {
   return groups.map(([title,keys])=>{
     const links=keys.map(key=>nav.find(([k])=>k===key)).filter(Boolean);
     if(!links.length)return '';
-    return `<div class="nav-group"><span>${title}</span>${links.map(([key,label])=>`<button type="button" class="nav ${active===key?'on':''}" ${active===key?'aria-current="page"':''} onclick="go('${key}')">${uiIcon(key)}${label}</button>`).join('')}</div>`;
+    return `<div class="nav-group"><span>${title}</span>${links.map(([key,label])=>`<button type="button" class="nav ${active===key?'on':''}" ${active===key?'aria-current="page"':''} onclick="go('${key}')">${uiIcon(key)}${label}${key==='inbox'||key==='dash'?'<b class="notice-count" hidden></b>':''}</button>`).join('')}</div>`;
   }).join('');
 }
 function metric(label,value,unit,icon,tone) {
@@ -62,7 +62,8 @@ function refreshCaseCounts() {
   }
   const inbox=document.querySelector('#openInbox'),legal=document.querySelector('#openLegal');
   if(inbox)inbox.textContent=F(inboxScoped(WORK,'tome').filter(c=>c.status!=='done').length);
-  const mine=document.getElementById('assignedPreview');if(mine)mine.innerHTML=assignedPreview();
+  const mine=document.getElementById('assignedPreview');
+  if(mine){const html=assignedPreview();if(mine.lastPreview!==html){mine.innerHTML=html;mine.lastPreview=html}}
   if(legal)legal.textContent=F(openCount(LEGAL_STATS));
 }
 function deskDate(){
@@ -109,7 +110,7 @@ function contractsDash(){
       ${canAct('cust_write')?`<button type="button" class="desk-action" onclick="go('cust')"><i>${uiIcon('cust')}</i><b>مشتریان قرارداد</b><span>ثبت خریدار و باز کردن پرونده</span></button>`:''}
     </div>
     <div class="desk-grid"><section class="ws-panel"><header><h3>آخرین قراردادها</h3><button onclick="go('cont')">همه ‹</button></header>${recent.length?`<div class="follow-list">${recent.map(c=>`<button type="button" class="follow-item" onclick="go('cd','${c.id}')"><span><b>${esc(c.no)}</b><small>${esc(cust(c.cust).name)} — ${esc(unitTxt(c.proj,c.unit))}</small></span><em>${F(c.date)}</em></button>`).join('')}</div>`:'<div class="queue-empty">'+uiIcon('cont')+'<strong>هنوز قراردادی ثبت نشده</strong><span>اولین قرارداد را از دکمه بالا بسازید.</span></div>'}</section>
-    <div class="desk-rail"><section class="ws-panel"><header><h3>نیازمند تکمیل</h3></header>${bare.length?bare.slice(0,5).map(c=>`<button class="rail-link" onclick="go('cd','${c.id}')">${uiIcon('clock')}${esc(c.no)} <b>بدون قسط</b> ‹</button>`).join(''):'<p class="desk-note">قرارداد بدون برنامه اقساط ندارید.</p>'}${late.length?`<p class="desk-note">${F(late.length)} قرارداد قسط سررسیدشده دارد. پیگیری مالی فقط اگر اجازه ثبت پرداخت داشته باشید ممکن است.</p>`:''}</section></div></div>`;
+    <div class="desk-rail">${canInbox()?'<section class="ws-panel"><header><h3>ارجاع‌های نیازمند مشاهده</h3></header><div id="assignedPreview">'+assignedPreview()+'</div></section>':''}<section class="ws-panel"><header><h3>نیازمند تکمیل</h3></header>${bare.length?bare.slice(0,5).map(c=>`<button class="rail-link" onclick="go('cd','${c.id}')">${uiIcon('clock')}${esc(c.no)} <b>بدون قسط</b> ‹</button>`).join(''):'<p class="desk-note">قرارداد بدون برنامه اقساط ندارید.</p>'}${late.length?`<p class="desk-note">${F(late.length)} قرارداد قسط سررسیدشده دارد. پیگیری مالی فقط اگر اجازه ثبت پرداخت داشته باشید ممکن است.</p>`:''}</section></div></div>`;
 }
 function manageDash() {
   const units=S.projects.flatMap(p=>p.units||[]);
@@ -168,8 +169,8 @@ function customerRow(person,index,contractCounts) {
     ${canAct('cust_write')?`<button class="x" onclick="delCu(${current})">حذف مشتری</button>`:''}</div></details>`:'';
   return `<article data-open-card class="person-row" data-s="${esc(N([person.name,person.father,person.nid,person.phone].join(' ')))}">
     <div class="person-title"><span class="avatar" aria-hidden="true">${esc((person.name||'').trim()[0]||'')}</span>
-      <div><strong>${esc(person.name)}</strong><small>کد ملی ${esc(F(person.nid||'—'))}</small></div></div>
-    <div class="person-contact"><a class="ph" href="tel:${esc(N(person.phone))}">${esc(F(person.phone))}</a><small>نام پدر — ${esc(person.father||'—')}</small></div>
+      <div><strong>${esc(person.name)}</strong>${person.nid?`<small>کد ملی ${esc(F(person.nid))}</small>`:''}</div></div>
+    <div class="person-contact">${person.phone?`<a class="ph" dir="ltr" href="tel:${esc(N(person.phone))}">${esc(F(person.phone))}</a>`:''}${person.father?`<small>نام پدر: ${esc(person.father)}</small>`:''}</div>
     <span>${F(contractCounts.get(person.id)||0)} قرارداد</span>
     <div class="person-actions"><button data-card-primary onclick="go('cv',${current})">پرونده مشتری ‹</button>${actions}</div>
     </article>`;

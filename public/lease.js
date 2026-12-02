@@ -262,7 +262,7 @@ ${art9}
       box.innerHTML = init.qarzPays.map((row, i) => `<div class="qarz-row" data-i="${i}">
       <label>مبلغ (تومان)<input data-k="amt" inputmode="numeric" value="${esc(row.amt ? money(row.amt) : '')}"></label>
       <label>تاریخ واریز<input data-k="date" readonly style="cursor:pointer" value="${row.date ? F(row.date) : ''}" placeholder="انتخاب از تقویم"></label>
-      <label>بانک<input data-k="bank" value="${esc(row.bank || '')}"></label>
+      <label>حساب دریافت وجه<select data-k="accountId">${bankOptions(row.accountId||'')}</select></label><label>بانک مبدأ<input data-k="bank" value="${esc(row.bank || '')}"></label>
       <label>شماره پیگیری<input data-k="ref" value="${esc(row.ref || '')}"></label>
       <button type="button" class="sm x" data-del="${i}">حذف</button>
     </div>`).join('');
@@ -288,7 +288,7 @@ ${art9}
           id: init.qarzPays[+row.dataset.i]?.id || uid(),
           amt: num(g('amt')),
           date: normJ(g('date')) || '',
-          bank: g('bank'),
+          accountId:g('accountId'),bank: g('bank'),
           ref: g('ref'),
         };
       });
@@ -417,7 +417,7 @@ ${art9}
         id: r.id || uid(),
         amt: Number(r.amt) || 0,
         date: r.date || '',
-        bank: r.bank || '',
+        accountId:r.accountId,bank: r.bank || '',
         ref: r.ref || '',
       }));
       const refs=new Set();

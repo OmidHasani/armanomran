@@ -17,6 +17,7 @@ const PERM_DEFS = [
   { k: 'inbox', l: 'صندوق ارجاعات', g: 'view' },
   { k: 'brief', l: 'گزارش‌نویسی', g: 'view' },
   { k: 'cont_add', l: 'ثبت قرارداد', g: 'act' },
+  { k: 'work_delete', l: 'حذف ارجاع‌های قابل مشاهده', g: 'act' },
   { k: 'cont_edit', l: 'ویرایش و حذف قرارداد', g: 'act' },
   { k: 'pay_add', l: 'ثبت پرداخت و واریز', g: 'act' },
   { k: 'pay_edit', l: 'ویرایش و حذف پرداخت', g: 'act' },
@@ -30,7 +31,7 @@ const PERM_DEFS = [
 const ACTION_KEYS = PERM_DEFS.filter((p) => p.g === 'act').map((p) => p.k);
 const ROLE_DEFAULTS = {
   admin: PERM_DEFS.map((p) => p.k),
-  staff: ['dash', 'lead', 'proj', 'cust', 'cont', 'res', 'acct', 'rep', 'inbox', 'write', ...ACTION_KEYS],
+  staff: ['dash', 'lead', 'proj', 'cust', 'cont', 'res', 'acct', 'rep', 'inbox', 'write', ...ACTION_KEYS.filter(k=>k!=='work_delete')],
   legal: ['dash', 'cust', 'cont', 'legal', 'inbox'],
 };
 
@@ -85,6 +86,7 @@ function toast(msg) {
     el.hidden = true;
   }, 2800);
 }
+let modalOpener;
 function closeModal() {
   const m = $('#modal');
   if (!m) return;
@@ -92,13 +94,20 @@ function closeModal() {
   m.hidden = true;
   m.innerHTML = '';
   document.body.style.overflow = '';
+  $('#shell').inert=false;
+  if(modalOpener?.isConnected)modalOpener.focus();
+  modalOpener=null;
 }
 function openModal(html) {
   const m = $('#modal');
   if (!m) return;
+  if(m.hidden)modalOpener=document.activeElement;
   m.innerHTML = html;
   m.hidden = false;
   m.classList.add('open');
+  $('#shell').inert=true;
+  const heading=m.querySelector('h3');
+  if(heading){heading.id='adminDialogTitle';m.setAttribute('aria-labelledby',heading.id);heading.tabIndex=-1;heading.focus()}
   document.body.style.overflow = 'hidden';
   m.onclick = (e) => { if (e.target === m) closeModal(); };
 }
@@ -169,7 +178,7 @@ function showShell() {
 
 function renderNav() {
   $('#nav').innerHTML = NAV.map((n) => (
-    `<button type="button" data-tab="${n.id}" class="${state.tab === n.id ? 'on' : ''}">${esc(n.label)}</button>`
+    `<button type="button" data-tab="${n.id}" ${state.tab===n.id?'aria-current="page"':''} class="${state.tab === n.id ? 'on' : ''}">${esc(n.label)}</button>`
   )).join('');
   $$('#nav [data-tab]').forEach((btn) => {
     btn.onclick = () => {

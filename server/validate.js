@@ -141,11 +141,12 @@ const optionalPct = z.preprocess((value) => {
 }, z.number().finite().min(0).max(100).optional());
 
 const instSchema = z.object({
-  parts: z.array(z.object({id, amt:z.number().int().positive().max(1e15), date:jdate, ref:text(80), owner:id, name:text(200), fee:asNumber().default(0), note:text(1000)})).max(200).optional(),
+  year: z.coerce.string().regex(/^[1-9]\d{0,2}$/).optional(),
+  parts: z.array(z.object({id, reservePayId:text(80).optional(), accountId:text(32).optional(), amt:z.number().int().positive().max(1e15), date:jdate, ref:text(80), owner:id, name:text(200), fee:asNumber().default(0), note:text(1000)})).max(200).optional(),
   id,
   title: z.string().trim().max(200).default(''),
   amt: asNumber(),
-  date: jdate,
+  date: jdateOrEmpty.default(''),
   paid: z.boolean(),
   pdate: jdateOrEmpty.default(''),
   ref: z.string().trim().max(80).default(''),
@@ -158,6 +159,7 @@ const instSchema = z.object({
 });
 
 const qarzPaySchema = z.object({
+  accountId:text(32).optional(),
   id: z.string().trim().max(32).default(''),
   amt: asNumber(),
   date: jdateOrEmpty.default(''),
@@ -195,7 +197,12 @@ const contractDocFields = z.object({
   delayExtraDays: text(40),
 });
 
+const movementSchema = z.object({
+  id, type:z.enum(['in','out']), date:jdate, amt:z.number().int().positive().max(1e15),
+  ref:z.string().trim().min(1).max(80), accountId:text(32), note:z.string().trim().min(1).max(500)
+});
 const contractSchema = z.object({
+  movements:z.array(movementSchema).max(10000).optional(),
   sourceFields: z.record(z.string().regex(/^[a-zA-Z0-9_-]{1,140}$/),text(1000)).optional(),
   installBudget:asNumber().optional(),
   owners: z.array(z.object({customer:id,share:z.number().int().min(1).max(6000)})).min(1).max(100).optional(),
@@ -207,7 +214,7 @@ const contractSchema = z.object({
   accountId: text(32).optional(),
   id,
   no: docNo,
-  type: z.enum(['lease', 'partner', 'invest']),
+  type: z.enum(['lease', 'partner', 'invest', 'sale']),
   cust: id,
   proj: id,
   unit: id,
@@ -225,6 +232,7 @@ const contractSchema = z.object({
   latePctDaily: asNumber(100).default(0).optional(),
   auto: z.boolean().optional(),
   autoMode: z.enum(['off', 'all', 'year']).optional(),
+  scheduleAnchor: jdateOrEmpty.default(''),
   inst: z.array(instSchema).max(500).default([]),
   fac: z.array(z.object({
     t: z.string().trim().max(80),
@@ -237,6 +245,7 @@ const contractSchema = z.object({
 });
 
 const paySchema = z.object({
+  accountId:text(32).optional(),
   id: docNo,
   amt: asNumber(),
   date: jdate,
@@ -348,6 +357,7 @@ const partySchema = z.object({
 });
 
 const ledgerSchema = z.object({
+  accountId:text(32).optional(),
   id,
   party: id,
   date: jdate,
@@ -361,6 +371,7 @@ const ledgerSchema = z.object({
 });
 
 const checkSchema = z.object({
+  accountId:text(32).optional(),
   id,
   type: z.enum(['in', 'out']),
   party: id,
@@ -518,9 +529,10 @@ export function validateState(raw) {
   assertUnique(banks,'شناسه حساب بانکی');
   assertUnique(data.cfg.drafts||[],'شناسه پیش‌نویس');
   const bankIds=new Set(banks.map(a=>a.id));
-  for(const item of [...data.projects,...data.contracts]){
+  const checkBank=item=>{
     if(item.accountId&&!bankIds.has(item.accountId))throw new AppError('حساب بانکی انتخاب‌شده پیدا نشد');
-  }
+  };
+  for(const items of [data.projects,data.contracts,data.ledger,data.checks])items.forEach(checkBank);
   const refs = new Map();
 
   const rememberRef = (ref, source) => {
@@ -532,6 +544,11 @@ export function validateState(raw) {
 
   for (const contract of data.contracts) {
     if (!customerIds.has(contract.cust)) throw new AppError(`قرارداد ${contract.no} به مشتری ناموجود وصل است`);
+    assertUnique(contract.movements||[],'شناسه تراکنش عمومی');
+    for(const row of contract.movements||[]){
+      checkBank(row);
+      rememberRef(row.ref,contract.no+' / تراکنش عمومی');
+    }
     if(contract.installBudget>contract.total)throw new AppError('سهم اقساط از مبلغ کل بیشتر است');
     if(contract.owners){
       const ids = new Set(contract.owners.map(o=>o.customer));
@@ -550,6 +567,7 @@ export function validateState(raw) {
     }
     if(lastOwner&&lastOwner!==contract.cust)throw new AppError('خریدار فعلی با آخرین انتقال قرارداد مغایرت دارد');
     for (const inst of contract.inst) {
+      if(!inst.date&&inst.kind==='lump')throw new AppError('تاریخ سررسید قسط معتبر نیست');
       if (instIds.has(inst.id)) throw new AppError('شناسه قسط تکراری است');
       instIds.add(inst.id);
       const label = contract.no + ' / ' + inst.title;
@@ -557,10 +575,12 @@ export function validateState(raw) {
         assertUnique(inst.parts, 'شناسه دریافت');
         let amount=0;
         for (const part of inst.parts) {
+          checkBank(part);
           if (!customerIds.has(part.owner)) throw new AppError('مشتری پرداخت نامعتبر است');
           rememberRef(part.ref, label+' / '+part.date+' / '+part.amt);
           amount+=part.amt;
         }
+        if((inst.kind==='deposit'||/پیش.پرداخت|قرض.الحسنه/.test(inst.title))&&amount>inst.amt)throw new AppError('مجموع واریزهای پیش‌پرداخت از مبلغ توافقی بیشتر است');
         inst.paid=amount>0 && amount>=inst.amt;
         const last=inst.parts.at(-1);
         inst.pdate=last?.date||'';
@@ -569,7 +589,7 @@ export function validateState(raw) {
       } else if(inst.paid) rememberRef(inst.ref,label);
 
     }
-    for(const pay of contract.doc?.qarzPays||[]) rememberRef(pay.ref,contract.no+" / ودیعه "+pay.date);
+    for(const pay of contract.doc?.qarzPays||[]){checkBank(pay);rememberRef(pay.ref,contract.no+" / ودیعه "+pay.date)}
     contract.ed = cleanEd(contract.ed);
   }
 
@@ -582,6 +602,7 @@ export function validateState(raw) {
       throw new AppError(`رزرو ${reservation.no} به واحد ناموجود وصل است`);
     }
     for (const pay of reservation.pays) {
+      checkBank(pay);
       if (payIds.has(pay.id)) throw new AppError('شناسه پرداخت رزرو تکراری است');
       payIds.add(pay.id);
       rememberRef(pay.ref,reservation.no+" / "+pay.date+" / "+pay.amt);

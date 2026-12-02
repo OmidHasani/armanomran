@@ -8,7 +8,7 @@ function paymentMap(c){
   for(const i of c.inst||[]){
     const parts=i.parts||(i.paid?[{id:i.id,date:i.pdate||i.date,amt:i.amt,ref:i.ref,owner:c.cust,fee:i.lateFee}]:[]);
     for(const p of parts){
-      result.set(i.id+'/'+p.id,[i.title,p.date,p.amt+' تومان',p.ref||'بدون پیگیری',p.name||p.owner||'',p.fee?'جریمه '+p.fee:'',p.note||''].filter(Boolean).join(' · '));
+      result.set(i.id+'/'+p.id,[i.title,p.date,p.amt+' تومان',p.ref||'بدون پیگیری',p.name||p.owner||'',p.fee?'جریمه '+p.fee:'',p.accountId?'حساب '+p.accountId:'',p.note||''].filter(Boolean).join(' · '));
     }
   }
   return result;

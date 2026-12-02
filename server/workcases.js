@@ -1,4 +1,4 @@
-import {received,outstanding} from './receipts.js';
+import {received,outstanding,contractReceived} from './receipts.js';
 import { Check, Contract, Customer, Ledger, LegalCase, Meta, Project, Reservation, User } from './models.js';
 import { hasPerm, normalizeUnitIds } from './perms.js';
 import { ensureLegalUnit, getUnitByCode, getUnitById, listUnits } from './units.js';
@@ -123,6 +123,7 @@ function followsFromTimeline(timeline = []) {
       h: e.h,
       by: e.by,
       byId: e.byId,
+      title:e.title,
       actions: e.actions || [],
       subjects: e.subjects || [],
       result: e.result || '',
@@ -162,7 +163,7 @@ export async function legalUnitId() {
 }
 
 export function canAccessCase(user, item, legalId = '') {
-  if (!user || !item) return false;
+  if (!user || !item || item.removedAt) return false;
   if (user.role === 'admin' || hasPerm(user, 'admin')) return true;
   const uidStr = String(user._id);
   if (item.assignedTo && String(item.assignedTo) === uidStr) return true;
@@ -236,6 +237,7 @@ export async function migrateWorkCases() {
           actions: f.actions || [],
           subjects: f.subjects || [],
           result: f.result || '',
+          title:f.title,
           note: f.note || '',
           next: f.next || '',
           fromUnitId: '',
@@ -304,22 +306,26 @@ async function resolveAssignee(unit, assignedTo) {
 }
 
 function paidSum(contract) {
-  return (contract.inst || []).reduce((s,i)=>s+received(i),0);
+  return contractReceived(contract);
 }
 
-function personalNotices(c,user,seen=[]){
+export function personalNotices(c,user,seen=[]){
   const id=String(user._id),events=c.timeline||[];
   const routing=events.find(e=>['assign','transfer','create'].includes(e.type));
-  const routeIndex=routing?events.indexOf(routing):events.length;
-  const ownFollow=events.slice(0,routeIndex).some(e=>e.type==='follow'&&e.byId===id);
-  const follow=events.find(e=>e.type==='follow'&&e.byId!==id)||(c.follows||[]).find(e=>e.byId!==id);
+  const direct=String(c.assignedTo||'')===id;
+  const shared=!c.assignedTo&&!c.audience?.length&&normalizeUnitIds(user.unitIds).includes(String(c.currentUnitId));
+  const recipient=direct||shared||c.audience?.includes(id);
+  const follows=events.filter(e=>e.type==='follow');
+  if(!follows.length)follows.push(...(c.follows||[]));
   const result=[];
   function add(kind,event){
     const key=kind+'-'+(event?.id||c.id);
-    if(!seen.includes(id+':'+key))result.push({kind,key,at:event?.createdAt||c.referredAt,by:event?.by||c.referredBy});
+    if(!seen.includes(id+':'+key))result.push({kind,key,at:event?.createdAt||c.referredAt,eventId:event?.id,excerpt:(event?.note||c.body||'').slice(0,200),by:event?.by||c.referredBy});
   }
-  if(c.status!=='done'&&!ownFollow&&(String(c.assignedTo||'')===id||c.audience?.includes(id)))add('incoming',routing);
-  if(String(c.referredById||'')===id&&follow)add('response',follow);
+  if(recipient&&String(routing?.byId||c.referredById)!==id)add('incoming',routing);
+  if(String(c.referredById||'')===id){
+    for(const follow of follows)if(follow.byId!==id)add('response',follow);
+  }
   return result;
 }
 
@@ -331,7 +337,7 @@ export async function seeWorkNotice(id,key,user){
 }
 
 export async function listWorkCases(user, query = {}) {
-  const filter = { ...(await accessFilter(user)) };
+  const filter = { ...(await accessFilter(user)), removedAt:null };
   if (query.status && CASE_STATUS.some((s) => s.k === query.status)) filter.status = query.status;
   if (query.unitId) {
     if (user.role !== 'admin' && !hasPerm(user, 'admin')) {
@@ -363,7 +369,7 @@ export async function getWorkCase(id, user) {
 }
 
 export async function workStats(user, query = {}) {
-  const filter = { ...(await accessFilter(user)) };
+  const filter = { ...(await accessFilter(user)), removedAt:null };
   if (query.unitId) filter.currentUnitId = String(query.unitId);
   if (query.unitCode) {
     const unit = await getUnitByCode(query.unitCode);
@@ -640,7 +646,10 @@ export async function addWorkFollowUp(id, body, user) {
   if (!actions.length && !subjects.length && !note) throw new AppError('حداقل یک اقدام، موضوع یا توضیح ثبت کنید');
   if (note.length > 4000) throw new AppError('توضیح پیگیری خیلی طولانی است');
   const next = String(body?.next || '').trim();
+  const title=String(body?.title||'').trim();
+  if(title.length>160)throw new AppError('عنوان پیگیری بیش از ۱۶۰ نویسه است');
   const follow = makeTimelineEvent('follow', user, {
+    title,
     actions, subjects, result, note, next,
   });
   item.timeline = item.timeline || [];
@@ -648,6 +657,7 @@ export async function addWorkFollowUp(id, body, user) {
   item.follows = item.follows || [];
   item.follows.push({
     id: follow.id,
+    title,
     d: follow.d,
     h: follow.h,
     by: follow.by,
@@ -748,10 +758,12 @@ export async function deleteWorkCase(id, user) {
   const item = await LegalCase.findById(id);
   if (!item) throw new AppError('ارجاع پیدا نشد', 404);
   const lid = hasPerm(user, 'legal') ? await legalUnitId() : '';
-  const allowed = user.role === 'admin' || hasPerm(user, 'admin') || hasPerm(user, 'write')
-    || canAccessCase(user, item, lid);
+  if(item.removedAt)throw new AppError('ارجاع پیدا نشد',404);
+  const allowed = hasPerm(user,'admin') || (canAccessCase(user,item,lid) && (hasPerm(user,'work_delete') || actorId(user)===String(item.referredById)));
   if (!allowed) throw new AppError('اجازه حذف این ارجاع را ندارید', 403);
-  await item.deleteOne();
+  if(/^(inst|res):/.test(item.sourceKey)){
+    await LegalCase.updateOne({_id:id,removedAt:null},{$set:{removedSource:item.sourceKey,sourceKey:'removed:'+id,removedAt:new Date(),status:'done'}});
+  }else await item.deleteOne();
   return { ok: true, id: String(id) };
 }
 

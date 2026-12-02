@@ -62,11 +62,12 @@ customerSchema.index({ nid: 1 }, { unique: true });
 customerSchema.index({ phone: 1 });
 
 const instSchema = new Schema({
+  year: String,
   parts: Schema.Types.Mixed,
   id: { type: String, required: true },
   title: { type: String, default: '' },
   amt: { type: Number, required: true },
-  date: { type: String, required: true },
+  date: { type: String, default: '' },
   paid: { type: Boolean, default: false },
   pdate: { type: String, default: '' },
   ref: { type: String, default: '' },
@@ -85,6 +86,7 @@ const facSchema = new Schema({
 }, { _id: false });
 
 const qarzPaySchema = new Schema({
+  accountId:String,
   id: { type: String, default: '' },
   amt: { type: Number, default: 0 },
   date: { type: String, default: '' },
@@ -123,6 +125,7 @@ const contractDocSchema = new Schema({
 }, { _id: false });
 
 const contractSchema = new Schema({
+  movements:{type:[Schema.Types.Mixed],default:undefined},
   sourceFields: Schema.Types.Mixed,
   installBudget:Number,
   owners: {type:[new Schema({customer:String,share:Number},{_id:false})],default:undefined},
@@ -133,7 +136,7 @@ const contractSchema = new Schema({
   accountId: Schema.Types.Mixed,
   _id: String,
   no: { type: String, required: true },
-  type: { type: String, enum: ['lease', 'partner', 'invest'], required: true },
+  type: { type: String, enum: ['lease', 'partner', 'invest', 'sale'], required: true },
   cust: { type: String, required: true },
   proj: { type: String, required: true },
   unit: { type: String, required: true },
@@ -151,6 +154,7 @@ const contractSchema = new Schema({
   latePctDaily: { type: Number, default: 0 },
   auto: Boolean,
   autoMode: { type: String, enum: ['off', 'all', 'year'] },
+  scheduleAnchor: { type: String, default: '' },
   inst: { type: [instSchema], default: [] },
   fac: { type: [facSchema], default: undefined },
   hand: { type: String, default: '' },
@@ -164,6 +168,7 @@ contractSchema.index({ cust: 1 });
 contractSchema.index({ proj: 1, unit: 1 });
 
 const paySchema = new Schema({
+  accountId:String,
   id: { type: String, required: true },
   amt: { type: Number, required: true },
   date: { type: String, required: true },
@@ -320,6 +325,7 @@ const timelineSchema = new Schema({
   h: { type: String, required: true },
   by: { type: String, default: '' },
   byId: { type: String, default: '' },
+  title: {type:String,maxlength:160},
   actions: { type: [String], default: [] },
   subjects: { type: [String], default: [] },
   result: { type: String, default: '' },
@@ -342,6 +348,7 @@ const followSchema = new Schema({
   h: { type: String, required: true },
   by: { type: String, default: '' },
   byId: { type: String, default: '' },
+  title: {type:String,maxlength:160},
   actions: { type: [String], default: [] },
   subjects: { type: [String], default: [] },
   result: { type: String, default: '' },
@@ -351,6 +358,8 @@ const followSchema = new Schema({
 }, { _id: false });
 
 const legalCaseSchema = new Schema({
+  removedSource: String,
+  removedAt: Date,
   seenNotices: {type:[String],default:undefined,select:false},
   audience:{type:[String],default:undefined},
   _id: String,
@@ -431,6 +440,7 @@ partySchema.index({ kind: 1 });
 partySchema.index({ custId: 1 });
 
 const ledgerSchema = new Schema({
+  accountId:String,
   _id: String,
   party: { type: String, required: true, index: true },
   date: { type: String, required: true },
@@ -448,6 +458,7 @@ ledgerSchema.index({ party: 1, date: 1 });
 ledgerSchema.index({ checkId: 1 });
 
 const checkSchema = new Schema({
+  accountId:String,
   _id: String,
   type: { type: String, enum: ['in', 'out'], required: true },
   party: { type: String, required: true, index: true },

@@ -7,8 +7,10 @@
 <title>CRM هلدینگ آرمان</title>
 <link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/styles.css?v=44">
-<link rel="stylesheet" href="/workspace.css?v=59">
+<link rel="stylesheet" href="/workspace.css?v=60">
 <link rel="stylesheet" href="/transactions.css?v=54">
+<link rel="stylesheet" href="/record-layout.css?v=2">
+<link rel="stylesheet" href="/interface.css?v=2">
 </head>
 <body>
 <div id="boot" class="boot">در حال بارگذاری سامانه…</div>
@@ -17,7 +19,7 @@
     <img class="identity" src="/favicon.svg" alt=""><h1>ورود به فضای کار آرمان<small>با حساب سازمانی خود وارد شوید.</small></h1>
     <label>نام کاربری<input name="username" autocomplete="username" required autofocus></label>
     <label>رمز عبور<input name="password" type="password" autocomplete="current-password" required></label>
-    <p id="loginErr" class="login-err" hidden></p>
+    <p role="alert" id="loginErr" class="login-err" hidden></p>
     <button class="pri" type="submit">ورود</button>
   </form></div>
 </div>
@@ -30,21 +32,23 @@
   <main id="main"></main>
 </div>
 <div id="modal"></div>
+<div id="referral-live" class="sr-notice" role="status" aria-live="polite"></div>
 <div id="toast" role="status"></div>
-<script src="/workspace.js?v=58"></script>
-<script src="/dossier.js?v=56"></script>
+<script src="/workspace.js?v=59"></script>
+<script src="/dossier.js?v=62"></script>
 <script src="/vendor/jszip.js"></script>
 <script src="/vendor/docx.js"></script>
-<script src="/source-forms.js"></script>
+<script src="/source-forms.js?v=3"></script>
 <link rel="stylesheet" href="/source-forms.css">
-<script src="/app.js?v=60"></script>
-<script src="/reports.js?v=2"></script>
+<script src="/contract-payments.js?v=1"></script>
+<script src="/app.js?v=70"></script>
+<script src="/reports.js?v=3"></script>
 <script src="/legal-ui.js?v=24"></script>
-<script src="/lease.js?v=25"></script>
+<script src="/lease.js?v=26"></script>
 <script src="/invest.js?v=25"></script>
 <script src="/reserve.js?v=23"></script>
-<script src="/acct.js?v=31"></script>
-<script src="/transactions.js?v=57"></script>
+<script src="/acct.js?v=33"></script>
+<script src="/transactions.js?v=62"></script>
 <script src="/presence.js"></script>
 </body>
 </html>

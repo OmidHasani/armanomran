@@ -223,7 +223,9 @@
 
   function filteredAllLedger() {
     const bounds = rangeBounds(ACCT_RANGE, ACCT_FROM, ACCT_TO);
-    let rows = (S.ledger || [])
+    const movements=S.accountingMovements||S.contracts.flatMap(c=>(c.movements||[]).map(row=>({...row,no:c.no})));
+    const general=movements.map(row=>({...row,source:'contract',desc:'قرارداد '+row.no+' — '+row.note}));
+    let rows = [...(S.ledger||[]),...general]
       .filter((r) => inRange(r.date, bounds.from, bounds.to))
       .slice()
       .sort((a, b) => (a.date > b.date ? -1 : a.date < b.date ? 1 : 0));
@@ -254,13 +256,13 @@
   }
 
   function ledgerDescHtml(r) {
-    const base = esc(r.desc || '—');
+    const base = esc([r.desc,bankName(r.accountId)].filter(Boolean).join(' — ')||'—');
     if (!isCheckRow(r)) return base;
     return `${base}<div class="acct-check-tag">(چک)</div>`;
   }
 
   function ledgerDescPrint(r) {
-    const base = r.desc || '—';
+    const base = [r.desc,bankName(r.accountId)].filter(Boolean).join(' — ')||'—';
     return isCheckRow(r) ? `${base} (چک)` : base;
   }
 
@@ -291,6 +293,7 @@
       desc: checkLedgerDesc(ch),
       ref: ch.sayad || ch.serial || '',
       by: ch.by || '',
+      accountId:ch.accountId,
       source: 'check',
       checkId: ch.id,
     };
@@ -364,7 +367,7 @@
         const actions = [
           p ? `<button class=sm onclick="go('ad','${p.id}')">پرونده</button>` : '',
           canAcctWrite() && isCheckRow(r) ? `<button class=sm onclick="editCheck('${r.checkId}')">چک</button>` : '',
-          canAcctWrite() ? `<button class="sm btn-ghost danger" onclick="delLedger('${r.id}')">حذف</button>` : '',
+          canAcctWrite() && r.source!=='contract' ? `<button class="sm btn-ghost danger" onclick="delLedger('${r.id}')">حذف</button>` : '',
         ].filter(Boolean).join(' ');
         return `<tr data-s="${esc(N((p?.name || '') + (r.desc || '') + (r.ref || '')))}">
           <td>${F(r.date)}</td>
@@ -372,7 +375,7 @@
           <td>${r.type === 'in' ? 'دریافتی' : 'پرداختی'}</td>
           <td>${money(r.amt)}</td>
           <td style="white-space:normal;text-align:right">${ledgerDescHtml(r)}</td>
-          <td>${r.ref ? F(r.ref) : '—'}</td>
+          <td>${r.ref ? esc(F(r.ref)) : '—'}</td>
           <td>${actions}</td>
         </tr>`;
       }).join(''),
@@ -598,6 +601,7 @@
       { k: 'amt', l: 'مبلغ (تومان)', t: 'money', r: 1 },
       { k: 'date', l: 'تاریخ', d: todayJ(), j: 1, r: 1 },
       { k: 'desc', l: 'شرح', t: 'area', w: 1, r: 1 },
+      bankField('حساب بانکی شرکت'),
       { k: 'ref', l: 'شماره پیگیری / فیش' },
       { k: 'by', l: 'ثبت‌کننده', r: 1, d: S.me || ME.name || '' },
     ], { type: pre.type || 'in', party: pre.party || parties[0][0] }, (v) => {
@@ -619,6 +623,7 @@
           desc: v.desc || '',
           ref: v.ref || '',
           by: v.by || '',
+          accountId:v.accountId,
           source: 'manual',
           checkId: '',
         });
@@ -674,6 +679,7 @@
     const fields = [];
     if (includeType) fields.push({ k: 'type', l: 'نوع چک', t: 'select', o: [['in', 'چک دریافتی'], ['out', 'چک پرداختی']], r: 1 });
     fields.push(
+      bankField('حساب بانکی شرکت'),
       { k: 'party', l: 'طرف حساب (مشتری یا شخص)', t: 'search', o: parties, r: 1, w: 1 },
       { k: 'amt', l: 'مبلغ چک (تومان)', t: 'money', r: 1 },
       { k: 'regDate', l: 'تاریخ دریافت / پرداخت (ثبت)', d: todayJ(), j: 1, r: 1 },
@@ -708,6 +714,7 @@
       checkDate: v.checkDate || '',
       dueDate: v.dueDate || '',
       regDate: v.regDate,
+      accountId:v.accountId,
       bank: v.bank || '',
       branch: v.branch || '',
       sayad: v.sayad || '',
@@ -773,7 +780,8 @@
           checkDate: v.checkDate || '',
           dueDate: v.dueDate || '',
           regDate: v.regDate,
-          bank: v.bank || '',
+          accountId:v.accountId,
+      bank: v.bank || '',
           branch: v.branch || '',
           sayad: v.sayad || '',
           serial: v.serial || '',
@@ -924,7 +932,7 @@
             <td style="white-space:normal;text-align:right">${ledgerDescHtml(r)}</td>
             <td>${bc.deb}</td>
             <td>${bc.cre}</td>
-            <td>${r.ref ? F(r.ref) : '—'}</td>
+            <td>${r.ref ? esc(F(r.ref)) : '—'}</td>
             <td>${esc(r.by || '—')}</td>
             <td>${actions}</td>
           </tr>`;
@@ -951,7 +959,7 @@
       <td style="text-align:right;white-space:normal">${esc(ledgerDescPrint(r))}</td>
       <td>${bc.deb}</td>
       <td>${bc.cre}</td>
-      <td>${r.ref ? F(r.ref) : '—'}</td>
+      <td>${r.ref ? esc(F(r.ref)) : '—'}</td>
       <td>${esc(r.by || '—')}</td>
     </tr>`;
     }).join('');

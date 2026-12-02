@@ -3,7 +3,7 @@
   const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
   const blank = '................';
   const labels = {
-    delayFine:'خسارت روزانه',delayDays:'تأخیر در تحویل به ازای هر روز',partyPerson:'نام و عنوان طرف قرارداد',name:'نام مشتری',person:'نام و عنوان طرف قرارداد',nid:'کد ملی',phone:'شماره همراه',floor:'طبقه',unitNo:'شماره واحد',
+    chequeNo:'شماره قرارداد در بند چک‌ها',rentTotal:'کل مال‌الاجاره',priceSummary:'تفکیک قیمت و برنامه پرداخت',reserveBalance:'وصولی و مانده رزرو',depositStatement:'وضعیت پرداخت اولیه',saleCondition:'مشخصات و وضعیت تکمیل واحد',deedTerms:'شرایط پرداخت و انتقال سند',deedFine:'تعهد پرداخت در دفترخانه',attendance:'شرایط حضور در دفترخانه',saleRefund:'شرایط استرداد وجه',delayFine:'خسارت روزانه',delayDays:'تأخیر در تحویل به ازای هر روز',partyPerson:'نام و عنوان طرف قرارداد',name:'نام مشتری',person:'نام و عنوان طرف قرارداد',nid:'کد ملی',phone:'شماره همراه',floor:'طبقه',unitNo:'شماره واحد',
     loc:'نشانی ملک',total:'مبلغ کل',holder:'نام صاحب حساب',bank:'بانک مقصد',iban:'شبا',card:'شماره کارت',acct:'شماره حساب',
     payAmount:'مبلغ پرداخت',payDate:'تاریخ پرداخت',fromBank:'بانک مبدأ',ref:'شماره پیگیری',schedule:'مبالغ و سررسیدهای رزرو',
     remaining:'مانده رزرو',deadline:'مهلت رزرو',fee:'هزینه انصراف',refund:'مهلت استرداد',support:'تلفن پشتیبانی',
@@ -17,23 +17,23 @@
     refundCount:'تعداد اقساط استرداد',coolDays:'مهلت فسخ',payer:'نام پرداخت‌کننده',groupTotal:'جمع اقساط',each:'مبلغ هر قسط',
     count:'تعداد اقساط',first:'اولین سررسید',day:'روز پرداخت',lumpDate:'سررسید تسویه',lumpAmount:'مبلغ تسویه'
   };
-  const date = s => normJ(s || '') ? F(normJ(s).split('/').reverse().join('/')) : s || '';
-  const amount = n => n == null || n === '' || !Number.isFinite(+n) || +n < 0 ? '' : words(+n)+' تومان';
+  const date = s => normJ(s || '') ? F(normJ(s)) : s || '';
+  const amount = n => n == null || n === '' || !Number.isFinite(+n) || +n < 0 ? '' : TW(+n);
   const totalOf = rows => rows.reduce((n,r)=>n+Number(r.amt||0),0);
   const kindOf = () => V.k==='res'?'res':V.k==='c'?docObj()?.type:'';
-  const mapped = () => ['res','partner','lease','invest'].includes(kindOf());
+  const mapped = () => ['res','partner','lease','invest','sale'].includes(kindOf());
   function model(r,k) {
     const d=r.doc||{}, p=proj(r.proj)||{}, u=unitOf(r.proj,r.unit), c=cust(r.cust);
     const accountId=r.accountId||p.accountId;
-    const bank=accountId?bankDoc(accountId):d;
+    const bank=accountId?{...d,...bankDoc(accountId)}:d;
     const face = c.name==='—'?'':c.name;
     const title=d.title||'';
     const person=[title,face].filter(Boolean).join(' ');
     const start=d.start||r.date, duration=parseInt(N(r.dur||''),10);
-    const v={name:face,person,father:c.father,nid:c.nid,phone:d.phone||c.phone,addr:d.addr||c.addr,birth:date(d.birth),
-      no:r.no,date:date(r.date),area:d.area||u.area||'',block:d.block||u.block,unitNo:d.unitNo||u.no,floor:d.floor||u.floor,
+    const v={name:face,person,father:c.father,nid:c.nid,phone:c.phone||d.phone,addr:c.addr||d.addr,birth:date(d.birth),
+      no:r.no,date:date(r.date),area:u.area||d.area||'',block:u.block||d.block,unitNo:(u.no!=='—'&&u.no)||d.unitNo,floor:u.floor||d.floor,
       loc:(k==='invest'&&d.landAddr)||d.loc||p.addr,post:d.postal,start:date(start),end:date(d.end||(normJ(start)&&duration>0?addM(start,duration):'')),
-      dur:r.dur&&String(r.dur).replace(/\s*ماه\s*$/,''),handDate:date(d.handDate||r.hand),total:amount(r.total),city:'اصفهان',
+      dur:r.dur&&String(r.dur).replace(/\s*ماه\s*$/,''),handDate:date(r.hand||d.handDate||u.handDate),total:amount(r.total),city:'اصفهان',chequeNo:d.chequeNo||[date(r.date),r.no].filter(Boolean).join(' - '),
       bank:bank.payBank,holder:bank.payName,iban:bank.paySheba,card:bank.payCard,acct:bank.payAcct,
       depositLabel:r.depositLabel||'قرض الحسنه',refundCount:d.qarzRefundCount||'۸',coolDays:d.coolDays?String(d.coolDays).replace(/\s*روز$/,'')+' روز':'سی روز'};
     if(k==='invest'){
@@ -41,69 +41,119 @@
       v.delayFine=amount(d.delayFineDaily??150000);
       v.delayDays=d.delayExtraDays ? String(d.delayExtraDays).replace(/\s*روز$/,'')+' روز' : 'پانزده روز';
     }
-    const groups={partyPerson:[],ownerIndex:[],groupIndex:[],lumpIndex:[],payAmount:[]};
+    const groups={partyPerson:[],ownerIndex:[]};
     const row=(id,caption,values)=>({id,caption,values});
-    if(k==='lease'||k==='invest'){
-      const parties=ownerList(r).map(o=>cust(o.customer));
+    if(['lease','invest','sale'].includes(k)){
+      const owners=ownerList(r), parties=owners.map(o=>cust(o.customer));
       v.name=parties.map(a=>a.name).join(' و ');
       v.person=parties.map(a=>[a.id===r.cust?title:'',a.name].filter(Boolean).join(' ')).join(' و ');
       parties.forEach((a,i)=>{
         const primary=a.id===r.cust;
         groups.partyPerson.push(row('o'+a.id,'طرف قرارداد '+F(i+1),{
-          partyPerson:[primary?title:'',a.name].filter(Boolean).join(' '),father:a.father,nid:a.nid,
-          phone:(primary&&d.phone)||a.phone,addr:(primary&&d.addr)||a.addr,
+          partyPerson:[primary?title:'',a.name].filter(Boolean).join(' ')+(owners.length>1?' (سهم '+F(owners[i].share/1000)+' دانگ)':''),father:a.father,nid:a.nid,
+          phone:a.phone||(primary?d.phone:''),addr:a.addr||(primary?d.addr:''),
           birth:primary?v.birth:'',post:primary?d.postal:''}));
       });
     }
     if(k==='partner'){
       ownerList(r).forEach((o,i)=>{
         const a=cust(o.customer);
-        groups.ownerIndex.push(row('o'+o.customer,'مالک '+F(i+1),{ownerIndex:F(i+1),person:[o.customer===r.cust?title:'',a.name].filter(Boolean).join(' '),father:a.father,nid:a.nid,addr:a.addr,phone:a.phone}));
+        groups.ownerIndex.push(row('o'+o.customer,'مالک '+F(i+1),{ownerIndex:F(i+1),person:[o.customer===r.cust?title:'',a.name].filter(Boolean).join(' ')+(ownerList(r).length>1?' (سهم '+F(o.share/1000)+' دانگ)':''),father:a.father,nid:a.nid,addr:a.addr,phone:a.phone}));
       });
     }
-    let pays=[];
-    if(k==='res'){
-      pays=r.pays||[];
-      const plan=(d.schedule||[]).filter(s=>s.amt||s.date);
-      const total=d.total||u.total||u.totalRaw;
-      Object.assign(v,{total:amount(total),remaining:total?amount(total-totalOf(pays)-totalOf(plan)):'',
-        schedule:plan.map(s=>(amount(s.amt)||blank)+' را حداکثر تا تاریخ '+(date(s.date)||blank)).join(' و مبلغ '),
-        deadline:date(r.deadline),fee:amount(r.fine??S.cfg.fine),refund:words(Number(d.refundMonths)||3)+' ماه',support:d.supportPhone||'۰۹۱۳۳۲۰۶۶۲۵'});
+    const notes=[];
+    const paymentLines=groups.paymentLine=[], receiptLines=groups.receiptLine=[];
+    groups.depositReceipt=[];groups.depositDue=[];
+    function line(list,key,description){
+      list.push(row(key+list.length,'',{[key]:description}));
     }
-    if(k==='lease'||k==='invest'){
-      const scheduled=[], lumps=[];
-      for(const i of [...(r.inst||[])].sort((a,b)=>a.date.localeCompare(b.date))){
-        const dep=i.kind==='deposit'||/پیش.پرداخت|قرض.الحسنه/.test(i.title||'');
-        const lump=isLumpInst(i);
-        const parts=receipts(r,i);
-        if(k==='lease'){
-          if(dep){pays.push(...parts);continue}
-          (lump?lumps:scheduled).push(i);
-        } else {
-          pays.push(...parts);
-          const rest=i.amt-totalOf(parts);
-          if(rest>0)(lump||dep?lumps:scheduled).push({...i,amt:rest});
+    const obligation=text=>line(paymentLines,'paymentLine',text);
+    function receipt(x,label,deposit=false){
+      const details=[x.payer||x.name, x.accountId&&'حساب دریافت '+bankName(x.accountId), x.acct&&'حساب مبدأ '+F(x.acct),
+        (x.bank||d.fromBank)&&'بانک مبدأ '+(x.bank||d.fromBank), x.ref&&'شماره پیگیری '+F(x.ref)].filter(Boolean);
+      line(deposit?groups.depositReceipt:receiptLines,deposit?'depositReceipt':'receiptLine','وصول بابت '+label+'، '+amount(x.amt)+' در تاریخ '+(date(x.date)||blank)+(details.length?'، '+details.join('، '):'')+'؛ ثبت شد.');
+    }
+    const describe=(pairs)=>pairs.filter(([,n])=>n>0).map(([label,n])=>label+' '+amount(n)).join('، ');
+    if(k==='res'){
+      const paid=totalOf(r.pays||[]), total=num(d.total)||unitSaleTotal(u);
+      const planned=totalOf(d.schedule||[]);
+      v.total=amount(total);
+      const split=describe([['پیش‌پرداخت توافق‌شده',r.need],['سهم نقدی',r.plannedCash],['سهم اقساط',r.plannedInstallments]]);
+      v.priceSummary=split?'توافق پرداخت: '+split+'.':'';
+      for(const x of r.pays||[])receipt(x,'رزرو');
+      for(const s of d.schedule||[]){
+        if(s.amt||s.date)obligation('پرداخت برنامه‌ریزی‌شده: '+(amount(s.amt)||blank)+' تا تاریخ '+(date(s.date)||blank)+'.');
+      }
+      const net=total-paid;
+      v.reserveBalance='جمع واریزهای ثبت‌شده '+amount(paid)+' است. '+
+        (net>=0?'مانده قیمت واحد پس از این واریزها '+amount(net):'مازاد واریزی نسبت به قیمت واحد '+amount(-net))+' است.'+
+        (planned>0&&net>=planned?' پس از اجرای پرداخت‌های زمان‌بندی‌شده، مانده قیمت واحد '+amount(net-planned)+' خواهد بود.':'')+
+        (r.need>0?' مانده پیش‌پرداخت توافق‌شده '+amount(Math.max(0,r.need-paid))+' است.':'');
+      if(!total){
+        v.total='';
+        v.reserveBalance='جمع واریزهای ثبت‌شده '+amount(paid)+' است. قیمت واحد برای محاسبه مانده ثبت نشده است.';
+        notes.push('قیمت کل واحد مشخص نشده است.');
+      }
+      if(total&&(net<0||planned+paid>total))notes.push('جمع وجوه و برنامه پرداخت را با قیمت واحد تطبیق دهید.');
+      Object.assign(v,{deadline:date(r.deadline),fee:amount(r.fine??S.cfg.fine),refund:words(num(d.refundMonths)||3)+' ماه',support:d.supportPhone||'۰۹۱۳۳۲۰۶۶۲۵'});
+    }else{
+      const items=(r.inst||[]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+      const isDeposit=i=>i.kind==='deposit'||(!i.kind&&/پیش.پرداخت|قرض.الحسنه/.test(i.title||''));
+      const deposits=items.filter(isDeposit), down=totalOf(deposits);
+      const cash=totalOf(items.filter(i=>!isDeposit(i)&&isLumpInst(i)));
+      const regular=items.filter(i=>!isDeposit(i)&&!isLumpInst(i));
+      const scheduled=totalOf(regular);
+      const legacy=k==='lease'&&!deposits.length;
+      const older=(d.qarzPays||[]).filter(x=>num(x.amt)>0);
+      const legacyDeposit=legacy?(num(d.qarzTotal)||totalOf(older)):0;
+      const rent=num(r.total)-down-legacyDeposit;
+      const general=movementSum(r,'in');
+      const budget=Math.max(0,rent-cash-general);
+      v.rentTotal=amount(rent);
+      const label=r.depositLabel||(legacy?'قرض‌الحسنه':'پیش‌پرداخت');
+      v.depositLabel=label;
+      const split=describe([[label,down||legacyDeposit],['اقساط',scheduled],['تسویه نقدی',cash],['واریز عمومی بابت قرارداد',general]]);
+      v.priceSummary='قیمت کل '+amount(num(r.total))+(split?'؛ '+split:'')+'.';
+      let received=0, paidTotal=movementSum(r,'in');
+      const linked=r.reservationId&&S.reservations.find(x=>x.id===r.reservationId);
+      for(const i of items){
+        const dep=isDeposit(i);
+        let parts=receipts(r,i);
+        if(dep&&linked&&!Array.isArray(i.parts)&&i.paid&&!i.ref&&totalOf(linked.pays||[])===i.amt)parts=linked.pays;
+        for(const x of parts){
+          paidTotal+=num(x.amt);
+          if(dep)received+=num(x.amt);
+          if(dep||isLumpInst(i))receipt(x.reservePayId?{...x,ref:receiptReference(r,x)}:x,dep?label:(i.title||'قسط'),dep&&k==='lease');
         }
       }
-      if(k==='lease'){
-        const refs=new Set(pays.map(p=>p.ref).filter(Boolean));
-        for(const x of d.qarzPays||[])if(!x.ref||!refs.has(x.ref))pays.push(x);
-        v.depositTotal=amount(pays.length?totalOf(pays):d.qarzTotal||undefined);
+      if(legacy){
+        for(const x of older)receipt(x,label,true);
+        received=totalOf(older);paidTotal+=received;
+      }else if(k==='lease'&&older.some(x=>!x.ref||!deposits.some(i=>receipts(r,i).some(y=>y.ref&&N(y.ref)===N(x.ref)&&num(y.amt)===num(x.amt))))){
+        notes.push('اطلاعات قدیمی ودیعه با ردیف‌های مالی یکی نیست. متن از واریزهای پرونده ساخته شده است.');
       }
-      const runs=[];
-      for(const i of scheduled){
-        const g=runs.at(-1);
-        if(g&&g.amt===i.amt&&addM(g.last,1)===i.date&&pj(g.first)[2]===pj(i.date)[2]){g.count++;g.last=i.date}
-        else runs.push({amt:i.amt,first:i.date,last:i.date,count:1});
+      const outstanding=num(r.total)-paidTotal;
+      v.priceSummary+=' جمع وصولی '+amount(paidTotal)+'، '+(outstanding>=0?'مانده پرداخت':'مازاد واریزی')+' '+amount(Math.abs(outstanding))+'.';
+      v.depositStatement=down||legacyDeposit?'مبلغ توافق‌شده بابت '+label+' '+amount(down||legacyDeposit)+' است. مبلغ وصول‌شده '+amount(received)+' است.':'برای این قرارداد مبلغی بابت '+label+' ثبت نشده است.';
+      for(const i of items){
+        const dep=isDeposit(i);
+        if(!dep&&!isLumpInst(i))continue;
+        const description=(dep?label:(i.title||'تسویه نقدی'))+' به مبلغ '+amount(i.amt)+(i.date?' با سررسید '+date(i.date):'')+'.';
+        if(dep&&k==='lease')line(groups.depositDue,'depositDue',description);
+        else obligation(description);
       }
-      let index=k==='invest'?pays.length:0;
-      for(const g of runs)groups.groupIndex.push(row('g'+index,'اقساط',{groupIndex:F(++index),groupTotal:amount(g.amt*g.count),each:amount(g.amt),count:F(g.count),day:F(pj(g.first)[2]),first:date(g.first)}));
-      for(const l of lumps)groups.lumpIndex.push(row('l'+l.id,'تسویه',{lumpIndex:F(++index),lumpAmount:amount(l.amt),lumpDate:date(l.date)}));
+      installmentClauses(r).forEach(obligation);
+      if(budget&&!regular.length)obligation('سهم اقساط '+amount(budget)+' است. تعداد و سررسید اقساط در پرونده ثبت نشده است.');
+      if(rent<0)notes.push('مبلغ پرداخت اولیه از قیمت کل پرونده بیشتر است.');
+      const gap=rent-cash-general-scheduled;
+      if(gap){
+        const message=(gap>0?'مانده سهم اقساط برای زمان‌بندی: ':'مازاد برنامه پرداخت بر قیمت کل: ')+amount(Math.abs(gap))+'.';
+        notes.push(message);
+      }
     }
-    pays.forEach((x,i)=>groups.payAmount.push(row('p'+Array.from(String(x.id||x.ref||i), ch=>ch.codePointAt(0).toString(36)).join('_'),'پرداخت '+F(i+1),{payIndex:F(i+1),payAmount:amount(x.amt),payDate:date(x.date),fromBank:x.bank||d.fromBank,ref:x.ref,payer:x.payer||x.name||person})));
-    return {v,groups};
+    return {v,groups,notes};
   }
-  const titles={res:'رزرونامه',partner:'مشارکت در ساخت',invest:'سرمایه‌گذاری در ساخت',lease:'اجاره به شرط تملیک'};
+  const titles={sale:'فروش قطعی',res:'رزرونامه',partner:'مشارکت در ساخت',invest:'سرمایه‌گذاری در ساخت',lease:'اجاره به شرط تملیک'};
   const cache=new Map();
   async function populate(r,k,raw=false){
     if(!cache.has(k)){
@@ -111,9 +161,10 @@
       if(!response.ok)throw Error('قالب Word در دسترس نیست');
       cache.set(k,await response.arrayBuffer());
     }
-    const zip=await JSZip.loadAsync(cache.get(k)), {v,groups}=model(r,k);
+    const zip=await JSZip.loadAsync(cache.get(k)), {v,groups,notes}=model(r,k);
+    const clauses=new Map();
     const fields=new Map(),overrides=r.sourceFields||{};
-    const calculated=new Set(['total','remaining','payAmount','payDate','ref','count','each','groupTotal','first','day','lumpAmount','lumpDate','fee','deadline','depositTotal','schedule','date','no']);
+    const calculated=new Set(['paymentLine','receiptLine','priceSummary','reserveBalance','depositStatement','rentTotal','depositLabel','dur','area','unitNo','block','floor','phone','addr','acct','card','bank','iban','holder','name','person','partyPerson','nid','father','total','remaining','payAmount','payDate','ref','count','each','groupTotal','first','day','lumpAmount','lumpDate','fee','deadline','depositTotal','schedule','date','no']);
     const token=/\{\{(\w+)\}\}/g;
     const filled=new WeakSet();
     function fill(el,values,scope){
@@ -123,17 +174,34 @@
         t.textContent=t.textContent.replace(token,(_,key)=>{
           const local=scope&&Object.hasOwn(values,key), id=local?scope.id+'_'+key:key;
           const val=local?values[key]:v[key];
-          const locked=calculated.has(key)&&val!=null&&val!=='';
+          const locked=['total','rentTotal','depositStatement','reserveBalance','priceSummary','date','no','deadline','fee'].includes(key)||
+            (calculated.has(key)&&val!=null&&val!=='');
           const result=!locked&&Object.hasOwn(overrides,id)?overrides[id]:val;
-          if(labels[key])fields.set(id,{key,id,locked,label:(local?scope.caption+' · ':'')+labels[key],base:val??'',value:result??''});
-          return raw||result==null||result===''?blank:String(result);
+          if(labels[key]&&(result||key!=='priceSummary'))fields.set(id,{key,id,locked,label:(local?scope.caption+' · ':'')+labels[key],base:val??'',value:result??''});
+          if(raw){
+            const hint={paymentLine:'مبلغ و سررسید تعهد',receiptLine:'شرح واریز، مبلغ، تاریخ و شماره پیگیری',depositReceipt:'رسید پرداخت اولیه',depositDue:'مبلغ و سررسید پرداخت اولیه',reserveBalance:'وصولی و مانده رزرو',priceSummary:'تفکیک مبالغ',depositStatement:'مبلغ توافق‌شده و وصول‌شده'};
+            return hint[key]?hint[key]+' '+blank:blank;
+          }
+          return result==null||result===''?blank:String(result);
         });
       }
     }
     for(const path of Object.keys(zip.files).filter(n=>/^word\/(document|header\d+|footer\d+)\.xml$/.test(n))){
       const xml=new DOMParser().parseFromString(await zip.file(path).async('string'),'application/xml');
-      for(const para of Array.from(xml.getElementsByTagNameNS(W,'p'))){
+      for(const [index,para] of Array.from(xml.getElementsByTagNameNS(W,'p')).entries()){
+        const runs=Array.from(para.getElementsByTagNameNS(W,'t'));
+        const original=runs.map(t=>t.textContent).join('').trim();
+        if(!raw&&path==='word/document.xml'&&!original.includes('{{')&&original.length>=35&&original.length<=1000&&
+           !para.getElementsByTagNameNS(W,'p').length&&!para.getElementsByTagNameNS(W,'br').length){
+          const id='clause_'+k+'_'+index, value=overrides[id]||original;
+          clauses.set(id,{original,value});
+          if(value!==original){
+            runs[0].textContent=value;
+            for(const t of runs.slice(1))t.textContent='';
+          }
+        }
         const marker=Object.keys(groups).find(key=>para.textContent.includes('{{'+key+'}}'));
+        if(!raw&&para.textContent.trim()==='{{priceSummary}}'&&!v.priceSummary){para.remove();continue}
         if(!marker)continue;
         const rows=raw?[rowBlank()]:groups[marker];
         for(const entry of rows){
@@ -145,7 +213,7 @@
       fill(xml,{},null);
       zip.file(path,new XMLSerializer().serializeToString(xml));
     }
-    return {blob:await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),fields};
+    return {blob:await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),fields,notes,clauses};
   }
   function rowBlank(){return {id:'',caption:'',values:{}}}
   const view=()=>`<section class="source-form"><header class="source-toolbar"><div><button data-action="back">بازگشت به پرونده</button><h2>${titles[kindOf()]}</h2></div><div><button data-action="raw">فرم خام Word</button><button data-action="print" disabled>چاپ</button><button class="pri" data-action="word" disabled>دانلود Word</button></div></header><details class="source-editor"><summary>اطلاعات درج‌شده در سند</summary><form></form></details><p role="status" class="source-status">در حال آماده‌سازی سند…</p><div class="source-preview" dir="ltr"></div></section>`;
@@ -159,22 +227,35 @@
     }
     btn('raw').onclick=async()=>{try{download((await populate(r,k,true)).blob,true)}catch{toast('دریافت فرم خام انجام نشد')}};
     try{
-      const {blob,fields}=await populate(r,k);
+      const {blob,fields,notes,clauses}=await populate(r,k);
       if(!host.isConnected)return;
       const missing=[...fields.values()].filter(f=>!String(f.value).trim());
       status.textContent=missing.length?F(missing.length)+' فیلد خالی است. محل آن‌ها در سند با نقطه‌چین مشخص شده است.':'اطلاعات سند جای‌گذاری شد.';
-      const write=k==='res'?canAct('res_write'):canAct('cont_edit');
+      status.textContent=[...notes,status.textContent].join(' ');
+      const write=k==='res'?(r.st==='active'&&canAct('res_write')):canAct('cont_edit');
       const config={res:window.editReserveDoc,lease:window.editLeaseDoc,invest:window.editInvestDoc}[k];
-      form.innerHTML=(write&&config?'<button type="button" data-config>مشخصات تکمیلی و برنامه پرداخت</button>':'')+'<div class="source-grid">'+[...fields.values()].map(f=>`<label>${esc(f.label)}<input data-id="${esc(f.id)}" maxlength="1000" value="${esc(String(f.value))}" ${write&&!f.locked?'':'readonly'}></label>`).join('')+'</div>'+(write?'<button class="pri">ذخیره اطلاعات سند</button>':'');
+      form.innerHTML=(write?'<button type="button" data-agreement>ویرایش اطلاعات پرونده و مبالغ</button>':'')+(write&&config?'<button type="button" data-config>مشخصات تکمیلی و برنامه پرداخت</button>':'')+'<div class="source-grid">'+[...fields.values()].map(f=>`<label>${esc(f.label)}<input data-id="${esc(f.id)}" maxlength="1000" value="${esc(String(f.value))}" ${write&&!f.locked?'':'readonly'}></label>`).join('')+'</div>'+(write?'<button class="pri">ذخیره اطلاعات سند</button>':'');
+      if(write&&clauses.size){
+        const body=document.createElement('details');
+        body.className='source-clauses';
+        body.innerHTML='<summary>ویرایش بندهای ثابت همین سند</summary>'+[...clauses].map(([id,c])=>
+          '<label>'+esc(c.original.slice(0,65))+'…<textarea rows="3" maxlength="1000" data-clause="'+id+'">'+esc(c.value)+'</textarea></label>').join('');
+        form.insertBefore(body,form.lastElementChild);
+      }
+      if(write)form.querySelector('[data-agreement]').onclick=()=>k==='res'?addR({editId:r.id}):editC(r.id);
       if(write&&config)form.querySelector('[data-config]').onclick=()=>config(r.id);
-      form.onsubmit=e=>{
+      form.onsubmit=async e=>{
         e.preventDefault();if(!write)return;
         const next={...r.sourceFields};
         for(const input of form.querySelectorAll('input')){
           const f=fields.get(input.dataset.id), value=input.value.trim();
           if(!value||value===String(f.base))delete next[f.id];else next[f.id]=value;
         }
-        r.sourceFields=next;save();render();
+        for(const input of form.querySelectorAll('[data-clause]')){
+          const id=input.dataset.clause,value=input.value.trim();
+          if(!value||value===clauses.get(id).original)delete next[id];else next[id]=value;
+        }
+        r.sourceFields=next;if(await persistOk('اطلاعات سند ذخیره شد'))render();
       };
       btn('word').disabled=false;btn('word').onclick=()=>download(blob,false);
       await docx.renderAsync(blob,preview,preview,{className:'source-page',useBase64URL:true,ignoreLastRenderedPageBreak:false});

@@ -23,6 +23,7 @@ export const PERM_DEFS = [
   { k: 'inbox', l: 'صندوق ارجاعات و پیگیری سازمانی', g: 'view' },
   { k: 'brief', l: 'گزارش‌نویسی', g: 'view' },
   { k: 'cont_add', l: 'ثبت قرارداد', g: 'act' },
+  { k: 'work_delete', l: 'حذف ارجاع‌های قابل مشاهده', g: 'act' },
   { k: 'cont_edit', l: 'ویرایش و حذف قرارداد', g: 'act' },
   { k: 'pay_add', l: 'ثبت پرداخت و واریز', g: 'act' },
   { k: 'pay_edit', l: 'ویرایش و حذف پرداخت', g: 'act' },
@@ -38,7 +39,7 @@ export const ACTION_KEYS = PERM_DEFS.filter((p) => p.g === 'act').map((p) => p.k
 
 export const ROLE_DEFAULTS = {
   admin: PERM_DEFS.map((p) => p.k),
-  staff: ['dash', 'lead', 'proj', 'cust', 'cont', 'res', 'acct', 'rep', 'inbox', 'write', ...ACTION_KEYS],
+  staff: ['dash', 'lead', 'proj', 'cust', 'cont', 'res', 'acct', 'rep', 'inbox', 'write', ...ACTION_KEYS.filter(k=>k!=='work_delete')],
   legal: ['dash', 'cust', 'cont', 'legal', 'inbox'],
 };
 
