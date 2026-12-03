@@ -224,7 +224,7 @@
   function filteredAllLedger() {
     const bounds = rangeBounds(ACCT_RANGE, ACCT_FROM, ACCT_TO);
     const movements=S.accountingMovements||S.contracts.flatMap(c=>(c.movements||[]).map(row=>({...row,no:c.no})));
-    const general=movements.map(row=>({...row,source:'contract',desc:'قرارداد '+row.no+' — '+row.note}));
+    const general=movements.filter(row=>!row.paymentCheck).map(row=>({...row,source:'contract',desc:'قرارداد '+row.no+' — '+row.note}));
     let rows = [...(S.ledger||[]),...general]
       .filter((r) => inRange(r.date, bounds.from, bounds.to))
       .slice()
@@ -419,6 +419,7 @@
   }
 
   function checksV() {
+    const uses=new Map(paymentCheckUses().map(u=>[u.check,u]));
     ensureAcctState();
     const rep = filteredChecks();
     const typeBtns = [['all', 'همه'], ['in', 'دریافتی'], ['out', 'پرداختی']].map(([k, l]) =>
@@ -452,7 +453,7 @@
           <td>${c.checkDate ? F(c.checkDate) : '—'}</td>
           <td>${c.dueDate ? F(c.dueDate) : '—'}</td>
           <td>${esc(c.bank || '—')}</td>
-          <td>${F(c.sayad || c.serial || '—')}</td>
+          <td>${esc(F(c.sayad || c.serial || '—'))}${checkUsageCell(uses.get(c.id))}</td>
           <td>${esc(checkStatusLabel(c.status))}</td>
           <td>${canAcctWrite() ? `<button class=sm onclick="editCheck('${c.id}')">ویرایش</button> <button class="sm btn-ghost danger" onclick="delCheck('${c.id}')">حذف</button>` : ''}</td>
         </tr>`;
@@ -646,6 +647,7 @@
     const row = (S.ledger || []).find((r) => r.id === id);
     if (!row) return;
     if (isCheckRow(row)) {
+      if(paymentCheckUses().some(r=>r.check===row.checkId))return toast('این چک به یک پرداخت متصل است.');
       askConfirm({
         title: 'حذف ردیف چک',
         body: '<p>این ردیف از یک چک آمده است. با حذف، خود چک هم حذف می‌شود. ادامه می‌دهید؟</p>',
@@ -770,6 +772,7 @@
       if (!(v.amt > 0)) { toast('مبلغ معتبر نیست'); return false; }
       const party = resolvePartyRef(v.party);
       if (!party) { toast('طرف حساب معتبر نیست'); return false; }
+      if(paymentCheckUses().some(r=>r.check===id)&&(ch.amt!==v.amt||party.id!==ch.party||ch.type!==v.type)){toast('برای تغییر مبلغ، شخص یا جهت چک، ابتدا اتصال آن به پرداخت را ویرایش کنید.');return false}
       const trackRef = String(v.sayad || v.serial || '').trim();
       if (typeof assertPayRef === 'function' && !assertPayRef(trackRef, ch.ledgerId ? { kind: 'ledger', id: ch.ledgerId } : null)) return false;
       askConfirm({ title: 'تأیید ذخیره چک', body: `<p>تغییرات چک به مبلغ <b>${money(v.amt)}</b> ذخیره شود؟</p>` }, async () => {
@@ -805,6 +808,7 @@
   }
 
   function delCheck(id) {
+    if(paymentCheckUses().some(r=>r.check===id))return toast('ابتدا اتصال چک را در پرداخت مربوط به آن ویرایش کنید.');
     if (!canAcctWrite()) return toast('اجازه حذف ندارید');
     const ch = checkOf(id);
     if (!ch) return;
@@ -1024,6 +1028,7 @@
   }
 
   function checksReportDoc() {
+    const uses=new Map(paymentCheckUses().map(u=>[u.check,u]));
     const rep = filteredChecks();
     const rows = rep.rows.map((c, i) => {
       const p = partyOf(c.party);
@@ -1036,7 +1041,7 @@
         <td>${c.checkDate ? F(c.checkDate) : '—'}</td>
         <td>${c.dueDate ? F(c.dueDate) : '—'}</td>
         <td>${esc(c.bank || '—')}</td>
-        <td>${F(c.sayad || c.serial || '—')}</td>
+        <td>${esc(F(c.sayad || c.serial || '—'))}${checkUsageCell(uses.get(c.id))}</td>
         <td>${esc(checkStatusLabel(c.status))}</td>
         <td style="text-align:right;white-space:normal">${esc(c.desc || '—')}</td>
       </tr>`;

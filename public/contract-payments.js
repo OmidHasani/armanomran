@@ -33,6 +33,7 @@ function addMovement(id,entryId){
   if(entryId&&(!prior||!canAct('pay_edit')))return;
   const movementId=prior?.id||uid();
   form(prior?'ویرایش تراکنش عمومی':'ثبت تراکنش عمومی',[
+    checkField(m=>ownerOn(c,normJ(m.querySelector('[name=date]').value)),{current:prior?.paymentCheck,type:m=>m.querySelector('[name=type]').value}),
     {k:'type',l:'نوع تراکنش',t:'select',o:[['in','واریز مشتری بابت مبلغ قرارداد'],['out','پرداخت از حساب پروژه']]},
     {k:'amt',l:'مبلغ (تومان)',t:'money',r:1},{k:'date',l:'تاریخ تراکنش',j:1,r:1,d:todayJ()},
     {...bankField('حساب بانکی پروژه'),d:c.accountId||proj(c.proj)?.accountId||''},
@@ -43,7 +44,7 @@ function addMovement(id,entryId){
     if(!assertPayRef(v.ref,{kind:'movement',contract:id,id:movementId}))return false;
     const current=(c.movements||[]).find(m=>m.id===movementId);
     if(!await confirmBudget(c,(v.type==='in'?v.amt:0)-(current?.type==='in'?current.amt:0)))return false;
-    const entry={id:movementId,type:v.type,date:v.date,amt:v.amt,accountId:v.accountId,ref:v.ref,note:v.note};
+    const entry={paymentCheck:v.paymentCheck,id:movementId,type:v.type,date:v.date,amt:v.amt,accountId:v.accountId,ref:v.ref,note:v.note};
     const existing=(c.movements||=[]).find(m=>m.id===movementId);
     if(existing)Object.assign(existing,entry);else c.movements.push(entry);
     V.tab='schedule';MOVEMENT_FOCUS=true;

@@ -32,7 +32,7 @@
     const start=d.start||r.date, duration=parseInt(N(r.dur||''),10);
     const v={name:face,person,father:c.father,nid:c.nid,phone:c.phone||d.phone,addr:c.addr||d.addr,birth:date(d.birth),
       no:r.no,date:date(r.date),area:u.area||d.area||'',block:u.block||d.block,unitNo:(u.no!=='—'&&u.no)||d.unitNo,floor:u.floor||d.floor,
-      loc:(k==='invest'&&d.landAddr)||d.loc||p.addr,post:d.postal,start:date(start),end:date(d.end||(normJ(start)&&duration>0?addM(start,duration):'')),
+      loc:(k==='invest'&&d.landAddr)||d.loc||p.addr,post:c.postal||d.postal,start:date(start),end:date(d.end||(normJ(start)&&duration>0?addM(start,duration):'')),
       dur:r.dur&&String(r.dur).replace(/\s*ماه\s*$/,''),handDate:date(r.hand||d.handDate||u.handDate),total:amount(r.total),city:'اصفهان',chequeNo:d.chequeNo||[date(r.date),r.no].filter(Boolean).join(' - '),
       bank:bank.payBank,holder:bank.payName,iban:bank.paySheba,card:bank.payCard,acct:bank.payAcct,
       depositLabel:r.depositLabel||'قرض الحسنه',refundCount:d.qarzRefundCount||'۸',coolDays:d.coolDays?String(d.coolDays).replace(/\s*روز$/,'')+' روز':'سی روز'};
@@ -52,7 +52,7 @@
         groups.partyPerson.push(row('o'+a.id,'طرف قرارداد '+F(i+1),{
           partyPerson:[primary?title:'',a.name].filter(Boolean).join(' ')+(owners.length>1?' (سهم '+F(owners[i].share/1000)+' دانگ)':''),father:a.father,nid:a.nid,
           phone:a.phone||(primary?d.phone:''),addr:a.addr||(primary?d.addr:''),
-          birth:primary?v.birth:'',post:primary?d.postal:''}));
+          birth:primary?v.birth:'',post:a.postal||(primary?d.postal:'')}));
       });
     }
     if(k==='partner'){
@@ -69,7 +69,7 @@
     }
     const obligation=text=>line(paymentLines,'paymentLine',text);
     function receipt(x,label,deposit=false){
-      const details=[x.payer||x.name, x.accountId&&'حساب دریافت '+bankName(x.accountId), x.acct&&'حساب مبدأ '+F(x.acct),
+      const details=[x.paymentCheck&&chequeLabel(paymentCheckList().find(c=>c.id===x.paymentCheck)||{id:x.paymentCheck}),x.payer||x.name, x.accountId&&'حساب دریافت '+bankName(x.accountId), x.acct&&'حساب مبدأ '+F(x.acct),
         (x.bank||d.fromBank)&&'بانک مبدأ '+(x.bank||d.fromBank), x.ref&&'شماره پیگیری '+F(x.ref)].filter(Boolean);
       line(deposit?groups.depositReceipt:receiptLines,deposit?'depositReceipt':'receiptLine','وصول بابت '+label+'، '+amount(x.amt)+' در تاریخ '+(date(x.date)||blank)+(details.length?'، '+details.join('، '):'')+'؛ ثبت شد.');
     }
@@ -155,6 +155,52 @@
   }
   const titles={sale:'فروش قطعی',res:'رزرونامه',partner:'مشارکت در ساخت',invest:'سرمایه‌گذاری در ساخت',lease:'اجاره به شرط تملیک'};
   const cache=new Map();
+  function formatPage(xml,body){
+    const elements=(root,name)=>Array.from(root.getElementsByTagNameNS(W,name));
+    function property(parent,name,first=false){
+      let node=Array.from(parent.children).find(el=>el.namespaceURI===W&&el.localName===name);
+      if(!node){
+        node=xml.createElementNS(W,'w:'+name);
+        parent.insertBefore(node,first?parent.firstChild:null);
+      }
+      return node;
+    }
+    const value=(el,v)=>el.setAttributeNS(W,'w:val',v);
+    for(const size of elements(xml,'pgSz')){
+      size.setAttributeNS(W,'w:w','11906');size.setAttributeNS(W,'w:h','16838');
+      size.removeAttributeNS(W,'orient');size.setAttributeNS(W,'w:code','9');
+    }
+    if(body)for(const p of elements(xml,'p')){
+      const text=elements(p,'t').map(t=>t.textContent).join('').trim();
+      if(text.length<48||p.closest('tc')||elements(p,'tab').length)continue;
+      const props=property(p,'pPr',true),jc=property(props,'jc');
+      if(['center','left'].includes(jc.getAttributeNS(W,'val')))continue;
+      value(property(props,'bidi'),'1');value(jc,'both');
+    }
+    const datePattern=/([0-9۰-۹٠-٩]{4}\/[0-9۰-۹٠-٩]{1,2}\/[0-9۰-۹٠-٩]{1,2})/g;
+    for(const t of elements(xml,'t')){
+      const parts=t.textContent.split(datePattern);
+      if(parts.length<2)continue;
+      const run=t.parentNode;
+      if(run.localName!=='r')continue;
+      const tail=run.cloneNode(false),props=Array.from(run.children).find(el=>el.localName==='rPr');
+      if(props)tail.append(props.cloneNode(true));
+      while(t.nextSibling)tail.append(t.nextSibling);
+      const fragment=xml.createDocumentFragment();
+      parts.forEach((part,index)=>{
+        if(!part)return;
+        const copy=run.cloneNode(false),text=t.cloneNode(false);
+        if(props)copy.append(props.cloneNode(true));
+        if(index%2)value(property(property(copy,'rPr',true),'rtl'),'0');
+        text.textContent=index%2?'\u202a'+part+'\u202c':part;
+        text.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
+        copy.append(text);fragment.append(copy);
+      });
+      if(Array.from(tail.children).some(n=>n.localName!=='rPr'))fragment.append(tail);
+      run.after(fragment);t.remove();
+      if(!Array.from(run.children).some(n=>n.localName!=='rPr'))run.remove();
+    }
+  }
   async function populate(r,k,raw=false){
     if(!cache.has(k)){
       const response=await fetch('/templates/'+k+'.docx');
@@ -211,6 +257,7 @@
         para.remove();
       }
       fill(xml,{},null);
+      formatPage(xml,path==='word/document.xml');
       zip.file(path,new XMLSerializer().serializeToString(xml));
     }
     return {blob:await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),fields,notes,clauses};

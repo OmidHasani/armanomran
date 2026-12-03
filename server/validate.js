@@ -1,3 +1,4 @@
+import {validateChecks} from './payment-checks.js';
 import sanitizeHtml from 'sanitize-html';
 import { z } from 'zod';
 
@@ -118,6 +119,7 @@ const KYC_KEYS = [
 const customerSchema = z.object({
   id,
   name: z.string().trim().min(1).max(200),
+  postal: z.string().trim().transform(normalizeDigits).pipe(z.string().regex(/^(?:[0-9]{10})?$/,'کد پستی باید ده رقم باشد')).optional(),
   father: text(200),
   nid: z.string().trim().min(1).max(30),
   bc: text(30),
@@ -140,9 +142,10 @@ const optionalPct = z.preprocess((value) => {
   return value;
 }, z.number().finite().min(0).max(100).optional());
 
+const paymentCheck = id.optional();
 const instSchema = z.object({
   year: z.coerce.string().regex(/^[1-9]\d{0,2}$/).optional(),
-  parts: z.array(z.object({id, reservePayId:text(80).optional(), accountId:text(32).optional(), amt:z.number().int().positive().max(1e15), date:jdate, ref:text(80), owner:id, name:text(200), fee:asNumber().default(0), note:text(1000)})).max(200).optional(),
+  parts: z.array(z.object({id, paymentCheck, reservePayId:text(80).optional(), accountId:text(32).optional(), amt:z.number().int().positive().max(1e15), date:jdate, ref:text(80), owner:id, name:text(200), fee:asNumber().default(0), note:text(1000)})).max(200).optional(),
   id,
   title: z.string().trim().max(200).default(''),
   amt: asNumber(),
@@ -198,6 +201,7 @@ const contractDocFields = z.object({
 });
 
 const movementSchema = z.object({
+  paymentCheck,
   id, type:z.enum(['in','out']), date:jdate, amt:z.number().int().positive().max(1e15),
   ref:z.string().trim().min(1).max(80), accountId:text(32), note:z.string().trim().min(1).max(500)
 });
@@ -245,12 +249,13 @@ const contractSchema = z.object({
 });
 
 const paySchema = z.object({
+  paymentCheck,
   accountId:text(32).optional(),
   id: docNo,
   amt: asNumber(),
   date: jdate,
   ref: z.string().trim().min(1).max(80),
-  acct: z.string().trim().min(1).max(40),
+  acct: z.string().trim().max(40),
   payer: z.string().trim().min(1).max(200),
   tp: z.boolean().default(false),
   rel: text(200),
@@ -576,6 +581,11 @@ export function validateState(raw) {
         let amount=0;
         for (const part of inst.parts) {
           checkBank(part);
+          if(part.paymentCheck){
+            const holder=contract.transfers?.find(t=>part.date<t.date)?.from||contract.cust;
+            if(part.reservePayId||!(part.owner===holder||contract.owners?.some(o=>o.customer===part.owner)))
+              throw new AppError('پرداخت‌کننده چک با خریدار قرارداد مطابقت ندارد');
+          }
           if (!customerIds.has(part.owner)) throw new AppError('مشتری پرداخت نامعتبر است');
           rememberRef(part.ref, label+' / '+part.date+' / '+part.amt);
           amount+=part.amt;
@@ -603,6 +613,7 @@ export function validateState(raw) {
     }
     for (const pay of reservation.pays) {
       checkBank(pay);
+      if(!pay.acct&&!pay.paymentCheck)throw new AppError('شماره حساب پرداخت رزرو لازم است');
       if (payIds.has(pay.id)) throw new AppError('شناسه پرداخت رزرو تکراری است');
       payIds.add(pay.id);
       rememberRef(pay.ref,reservation.no+" / "+pay.date+" / "+pay.amt);
@@ -692,5 +703,6 @@ export function validateState(raw) {
     }
   }
 
+  validateChecks(data,AppError);
   return data;
 }

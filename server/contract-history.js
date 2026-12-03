@@ -8,19 +8,21 @@ function paymentMap(c){
   for(const i of c.inst||[]){
     const parts=i.parts||(i.paid?[{id:i.id,date:i.pdate||i.date,amt:i.amt,ref:i.ref,owner:c.cust,fee:i.lateFee}]:[]);
     for(const p of parts){
-      result.set(i.id+'/'+p.id,[i.title,p.date,p.amt+' تومان',p.ref||'بدون پیگیری',p.name||p.owner||'',p.fee?'جریمه '+p.fee:'',p.accountId?'حساب '+p.accountId:'',p.note||''].filter(Boolean).join(' · '));
+      result.set(i.id+'/'+p.id,[i.title,p.date,p.amt+' تومان',p.ref||'بدون پیگیری',p.name||p.owner||'',p.fee?'جریمه '+p.fee:'',p.accountId?'حساب '+p.accountId:'',p.paymentCheck?'چک '+p.paymentCheck:'',p.note||''].filter(Boolean).join(' · '));
     }
   }
+  for(const p of c.movements||[])result.set('movement/'+p.id,[p.type,p.note,p.date,p.amt+' تومان',p.ref,p.paymentCheck?'چک '+p.paymentCheck:''].filter(Boolean).join(' · '));
   return result;
 }
 export async function recordFinancialChanges(contracts,session,user,version){
-  const existing=await Contract.find({},{cust:1,inst:1,no:1,total:1,transfers:1}).session(session).lean();
+  const existing=await Contract.find({},{cust:1,movements:1,inst:1,no:1,total:1,transfers:1}).session(session).lean();
   const prior=new Map(existing.map(c=>[String(c._id),c]));
   const events=[];
   for(const c of contracts){
     const previous=prior.get(c.id);
     const changes=[];
     if(!previous)changes.push('ثبت قرارداد '+c.no);
+    if(previous&&previous.no!==c.no)changes.push('تغییر شماره قرارداد از '+previous.no+' به '+c.no);
     if(previous&&previous.total!==c.total)changes.push('مبلغ قرارداد از '+previous.total+' به '+c.total+' تومان');
     if(previous&&previous.cust!==c.cust){
       const t=c.transfers?.at(-1);

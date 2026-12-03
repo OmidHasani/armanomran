@@ -130,7 +130,20 @@ function editC(id){
   addC({...c,editId:id,unit:c.proj+'|'+c.unit,extraOn:consistent&&c.extraOn,profitOn:consistent&&c.profitOn,base:consistent?(c.baseTotal||c.total):c.total,down:parts.down,cash:parts.cash,
     cashDate:c.inst.find(i=>i.kind==='lump'||isLumpInst(i))?.date||addM(c.date,12),count:regs.length,first:first?.date||addM(c.date,1),step:Math.max(1,gap)});
 }
+function validContractNumber(c,no){
+  if(!/^[\u0600-\u06FFa-zA-Z0-9_\-/\s]{1,40}$/.test(no)||S.contracts.some(x=>x.id!==c.id&&refKey(x.no)===refKey(no))){toast('شماره قرارداد نامعتبر یا تکراری است');return false}
+  return true;
+}
+function editContractNumber(id){
+  const c=S.contracts.find(c=>c.id===id);
+  if(!c||!canAct('cont_edit'))return;
+  form('تغییر شماره قرارداد',[{k:'no',l:'شماره قرارداد',r:1}],c,async v=>{
+    if(!validContractNumber(c,v.no))return false;
+    c.no=v.no;render();return persistOk('شماره قرارداد ذخیره شد');
+  });
+}
 async function updateAgreement(c,v,owners,price){
+  if(!validContractNumber(c,v.no))return false;
   const copy=JSON.parse(JSON.stringify(c)),parts=payParts(c),regs=parts.instRows.filter(i=>!collected(i));
   const lump=c.inst.find(i=>i.kind==='lump'||isLumpInst(i));
   const paidReg=sum(parts.instRows.filter(i=>collected(i)),i=>i.amt);
@@ -154,7 +167,7 @@ async function updateAgreement(c,v,owners,price){
     budgetWarning({...c,total:price.total},projectedTotal-previousTotal,previousTotal);
   if(!await confirmUI(notice||{title:'ذخیره تغییرات قرارداد',body:'<p>'+esc(ownerText({...c,owners}))+'</p><b>'+T(price.total)+'</b>'}))return false;
   if(c.accountId!==v.accountId)copy.doc={...copy.doc,payBank:'',payName:'',payCard:'',payAcct:'',paySheba:'',...bankDoc(v.accountId)};
-  Object.assign(c,copy,{owners,cust:v.cust,type:v.type,proj:pid,unit,date:v.date,dur:v.dur,note:v.note,latePctDaily:num(v.latePctDaily),total:price.total,installBudget:num(v.installBudget)||undefined,baseTotal:price.base,extraOn:price.extraOn,profitOn:price.profitOn,extraPct:price.extraPct,profitPct:price.profitPct,extraAmt:price.extraAmt,profitAmt:price.profitAmt,accountId:v.accountId,depositLabel:v.depositLabel});
+  Object.assign(c,copy,{no:v.no,owners,cust:v.cust,type:v.type,proj:pid,unit,date:v.date,dur:v.dur,note:v.note,latePctDaily:num(v.latePctDaily),total:price.total,installBudget:num(v.installBudget)||undefined,baseTotal:price.base,extraOn:price.extraOn,profitOn:price.profitOn,extraPct:price.extraPct,profitPct:price.profitPct,extraAmt:price.extraAmt,profitAmt:price.profitAmt,accountId:v.accountId,depositLabel:v.depositLabel});
   delete c.ed;repairLinks();render();return persistOk('قرارداد ذخیره شد');
 }
 function addR(pre={}){
@@ -176,7 +189,7 @@ function addR(pre={}){
     if((!r||r.unit!==unit||r.proj!==pid)&&unitOf(pid,unit).st!=='free'){toast('واحد آزاد نیست');return false}
     if([v.total,v.need,v.fine,v.amt,v.plannedCash,v.plannedInstallments].some(x=>x<0)){toast('مبلغ منفی معتبر نیست');return false}
     if(v.deadline<v.date||((v.need+v.plannedCash+v.plannedInstallments)>v.total&&v.total)){toast('مهلت رزرو یا مبلغ پیش‌پرداخت را بررسی کنید');return false}
-    if(v.amt&&(!v.ref||!v.acct||!v.pdate)){toast('برای واریز، تاریخ، حساب مبدأ و شماره پیگیری لازم است');return false}
+    if(v.amt&&(!v.ref||!v.acct&&!v.paymentCheck||!v.pdate)){toast('برای واریز، تاریخ، حساب مبدأ و شماره پیگیری لازم است');return false}
     const pay=v.amt?mkPay({...v,date:v.pdate,payer:v.payer||cust(v.cust).name},cust(v.cust)):null;
     if(v.amt&&!pay)return false;
     const row=r||{id:uid(),no:nextReserveNo(v.date),st:'active',log:[],pays:pay?[pay]:[]};

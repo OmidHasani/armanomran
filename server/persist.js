@@ -1,6 +1,7 @@
 import {Activity} from './activity.js';
 import {changes,mergeState} from './state-access.js';
 import {DossierFile} from './files.js';
+import {allocations} from './payment-checks.js';
 import {recordFinancialChanges} from './contract-history.js';
 import mongoose from 'mongoose';
 import { Check, Contract, Customer, Lead, Ledger, Meta, Party, Project, Reservation } from './models.js';
@@ -79,6 +80,7 @@ function customerDoc(customer) {
   const doc = {
     _id: customer.id,
     name: customer.name,
+    postal: customer.postal,
     father: customer.father || '',
     nid: customer.nid,
     bc: customer.bc || '',
@@ -364,6 +366,9 @@ export async function saveState(user, version, raw, afterPersist) {
   const prior=await loadState();
   if(prior.version!==version){const err=new AppError('نسخه داده تغییر کرده است. صفحه را تازه‌سازی کنید.',409);err.version=prior.version;throw err}
   const data = validateState(mergeState(user,raw,prior.data));
+  const previousChecks=new Set(allocations(prior.data).map(r=>r.check));
+  const eligible=new Set(data.checks.filter(c=>['pending','cleared'].includes(c.status)).map(c=>c.id));
+  if(allocations(data).some(r=>!eligible.has(r.check)&&!previousChecks.has(r.check)))throw new AppError('این چک با وضعیت فعلی قابل تخصیص نیست');
   const cn = Math.max(data.cn || 0, maxTrailing(data.contracts, (contract) => contract.no), 1000);
   const rn = Math.max(data.rn || 0, maxTrailing(data.reservations, (reservation) => reservation.no), 1000);
   const pn = Math.max(

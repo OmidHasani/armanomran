@@ -408,6 +408,17 @@ api.get('/referral-sources', requireAuth, wrap(async (req,res)=>{
   res.json(await LegalCase.distinct('sourceKey',{sourceKey:/^(inst:|res:|text:lead:)/}));
 }));
 
+const Reminder=mongoose.model('FollowReminder',new mongoose.Schema({_id:String,user:{type:String,index:true},key:String,until:Number},{versionKey:false}));
+api.get('/follow-reminders',requireAuth,wrap(async(req,res)=>{
+  res.json(await Reminder.find({user:String(req.user._id),until:{$gt:Date.now()}}).distinct('key'));
+}));
+api.post('/follow-reminders',requireAuth,wrap(async(req,res)=>{
+  const {key,action}=req.body||{};
+  if(typeof key!=='string'||key.length>190||! /^(?:lead\|[a-z0-9]+|case\|[a-z0-9]+\|[a-z0-9_-]*)\|[0-9]{4}\/[0-9]{2}\/[0-9]{2}$/i.test(key)||!['snooze','ack'].includes(action))throw new AppError('یادآوری نامعتبر است');
+  const user=String(req.user._id);
+  await Reminder.updateOne({_id:user+'|'+key},{$setOnInsert:{user,key},$max:{until:action==='ack'?Number.MAX_SAFE_INTEGER:Date.now()+1800000}},{upsert:true});
+  res.json({ok:true});
+}));
 api.get('/workcases', requireAuth, wrap(async (req, res) => {
   if (!canInbox(req.user)) throw new AppError('به صندوق ارجاعات دسترسی ندارید', 403);
   res.json({

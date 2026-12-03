@@ -1,3 +1,4 @@
+import {allocations} from './payment-checks.js';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {hasPerm, resolveDashKind} from './perms.js';
 import {AppError,validateState} from './validate.js';
@@ -142,7 +143,7 @@ export function scopedState(user,data){
     const rows=data[key];
     view[key]=[];
     if(key==='customers'&&(aggregate||deals||hasPerm(user,'acct')||hasPerm(user,'lead')))
-      view[key]=rows.map(r=>pick(r,deals?['id','name','nid','phone','father','addr']:['id','name']));
+      view[key]=rows.map(r=>pick(r,deals?['id','name','nid','phone','father','addr','postal']:['id','name']));
     if(key==='projects'&&(aggregate||deals||hasPerm(user,'lead')||hasPerm(user,'cont_add')))
       view[key]=rows.map(r=>({...pick(r,['id','name','addr',...(showPrices?['accountId']:[]),...(hasPerm(user,'lead')?['vcName','vcPhone','vcNote']:[])]),units:(r.units||[]).map(u=>pick(u,unitKeys))}));
     if(!aggregate)continue;
@@ -153,6 +154,11 @@ export function scopedState(user,data){
   if(!hasPerm(user,'cont')||!(hasPerm(user,'write')||hasPerm(user,'cont_add')||hasPerm(user,'cont_edit')))view.cfg.drafts=[];
   if(hasPerm(user,'acct')&&!hasPerm(user,'cont')&&!['cont_edit','cont_add','pay_add','pay_edit'].some(k=>hasPerm(user,k))){
     view.accountingMovements=data.contracts.flatMap(c=>(c.movements||[]).map(m=>({...m,no:c.no})));
+  }
+  if(hasPerm(user,'acct'))view.checkUses=allocations(data);
+  if(!hasPerm(user,'acct')&&(hasPerm(user,'pay_add')||hasPerm(user,'pay_edit')||hasPerm(user,'write')&&deals)){
+    const customers=new Map(data.parties.map(p=>[p.id,p.custId]));
+    view.paymentChecks=data.checks.filter(c=>customers.get(c.party)).map(c=>({...pick(c,['id','type','amt','bank','serial','sayad','dueDate','status']),customer:customers.get(c.party)}));
   }
   const needsAccounts=hasPerm(user,'pay_add')||hasPerm(user,'pay_edit')||hasPerm(user,'res_write')||hasPerm(user,'acct')||hasPerm(user,'proj')||hasPerm(user,'proj_write')||hasPerm(user,'cont_add')||hasPerm(user,'cont_edit')||(hasPerm(user,'write')&&hasPerm(user,'cont'));
   if(!needsAccounts)view.cfg.accounts=[];

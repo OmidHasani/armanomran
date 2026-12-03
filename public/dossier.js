@@ -25,13 +25,15 @@ function payEditor(id){
   openM();
   function append(p){
     const row=document.createElement('fieldset');row.className='receipt-row';row.dataset.id=p.id;
-    row.innerHTML=`<legend>واریز</legend><div class="grid">
+    row.innerHTML=`<legend>واریز</legend><div class="grid"><div class="w" data-check-picker></div>
+    ${(c.owners||[]).length>1?`<label>پرداخت‌کننده<select name="receiptOwner">${[...new Set([p.owner||c.cust,...c.owners.map(o=>o.customer)])].map(id=>'<option value="'+esc(id)+'" '+(id===(p.owner||c.cust)?'selected':'')+'>'+esc(cust(id).name)+'</option>').join('')}</select></label>`:''}
     <label>مبلغ اصل (تومان)<input name="amount" class="fa-num" inputmode="numeric" lang="fa" value="${money(p.amt)}" oninput="fmtIn(this);ensureMoneyWords(this)"><small class="money-words">${esc(moneyWordsHint(p.amt))}</small></label>
     <label>تاریخ واریز<input name="date" class="fa-num" value="${F(p.date)}" readonly onclick="dpick(this)"></label>
     <label>شماره پیگیری<input name="ref" class="fa-num" maxlength="80" lang="fa" inputmode="numeric" autocomplete="off" value="${esc(F(receiptReference(c,p)))}"></label>
     <label>حساب دریافت وجه<select name="accountId">${bankOptions(p.accountId||'')}</select></label>
     <label>جریمه وصول‌شده (تومان)<input name="fee" class="fa-num" inputmode="numeric" lang="fa" value="${money(p.fee||0)}" oninput="fmtIn(this);ensureMoneyWords(this)"><small class="money-words">${esc(moneyWordsHint(p.fee||0))}</small></label>
     <label class="w">توضیح واریز یا تعدیل جریمه<input name="note" maxlength="1000" value="${esc(p.note||'')}"></label></div><button class="sm x" type="button">حذف این واریز</button>`;
+    row.readPaymentCheck=bindPaymentCheck(row,()=>row.querySelector('[name=receiptOwner]')?.value||ownerOn(c,normJ(row.querySelector('[name=date]').value)),{amount:'amount',current:p.paymentCheck});
     if(p.reservePayId||!canAct('pay_edit')&&old.some(x=>x.id===p.id))row.disabled=true;
     row.querySelector('button').onclick=()=>row.remove();
     bindFaDigits(row.querySelector('[name=ref]'));
@@ -59,8 +61,10 @@ function payEditor(id){
         const hit=findPayRefHit(ref,{kind:'inst',id:i.id});
         if(hit)throw Error('شماره پیگیری '+F(ref)+' در '+hit.kind+' '+hit.no+' برای '+hit.who+' ثبت شده است.');
         const key=refKey(ref);if(key&&seen.has(key))throw Error('شماره پیگیری در دو واریز همین قسط تکرار شده است.');seen.add(key);
-        const owner=original?.date===date?original.owner:ownerOn(c,date);
-        parts.push({id:row.dataset.id,amt,date,ref,fee,...(get('accountId')?{accountId:get('accountId')}:{}),note:get('note'),owner,name:original?.owner===owner?original.name:cust(owner).name});
+        const owner=row.querySelector('[name=receiptOwner]')?.value||(original?.date===date?original.owner:ownerOn(c,date));
+        const paymentCheck=row.readPaymentCheck();
+        if(paymentCheck&&parts.some(p=>p.paymentCheck===paymentCheck))throw Error('این چک برای دو واریز انتخاب شده است.');
+        parts.push({...(paymentCheck?{paymentCheck}:{}),id:row.dataset.id,amt,date,ref,fee,...(get('accountId')?{accountId:get('accountId')}:{}),note:get('note'),owner,name:original?.owner===owner?original.name:cust(owner).name});
         if(!deposit&&original?.amt!==amt&&(amt>i.amt||amt<i.amt/2))warnings.push(T(amt)+(amt>i.amt?' بیشتر از مبلغ قسط':' کمتر از نصف مبلغ قسط'));
       }
       const total=sum(parts,p=>p.amt);
@@ -417,7 +421,7 @@ function editReservationPayment(id,index){
   if(!canAct('pay_edit'))return toast('اجازه ویرایش پرداخت ندارید');
   const r=S.reservations.find(x=>x.id===id),p=r?.pays[index];
   if(!p||r.st!=='active')return;
-  form('ویرایش واریز رزرو',[{k:'amt',l:'مبلغ واریز',t:'money',r:1},{k:'date',l:'تاریخ',j:1,r:1},...paymentFields()],p,v=>{
+  form('ویرایش واریز رزرو',[{k:'amt',l:'مبلغ واریز',t:'money',r:1},{k:'date',l:'تاریخ',j:1,r:1},...paymentFields(r.cust,p.paymentCheck)],p,v=>{
     const next=mkPay(v,cust(r.cust),p);if(!next)return false;
     lg(r,'ویرایش واریز '+p.id+' — از '+T(p.amt)+' با پیگیری '+p.ref+' به '+T(next.amt)+' با پیگیری '+next.ref);
     Object.assign(p,next);save();render();

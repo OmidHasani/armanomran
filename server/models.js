@@ -46,6 +46,7 @@ const noteSchema = new Schema({
 }, { _id: false });
 
 const customerSchema = new Schema({
+  postal: String,
   _id: String,
   name: { type: String, required: true },
   father: { type: String, default: '' },
@@ -168,6 +169,7 @@ contractSchema.index({ cust: 1 });
 contractSchema.index({ proj: 1, unit: 1 });
 
 const paySchema = new Schema({
+  paymentCheck: String,
   accountId:String,
   id: { type: String, required: true },
   amt: { type: Number, required: true },

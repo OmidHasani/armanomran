@@ -204,3 +204,33 @@ test('accounting party ledger and checks support create edit delete with unique 
   assert.equal(cleaned.checks.length, 0);
   assert.equal(cleaned.ledger.length, 1);
 });
+
+test('a registered customer cheque belongs to exactly one matching payment',()=>{
+  const data=priorState(), c=contract('cont0001','unit0001');
+  data.contracts.push(c);
+  data.parties.push({id:'party001',name:'مشتری',kind:'cust',custId:c.cust});
+  data.checks.push({id:'check001',party:'party001',type:'in',amt:100,regDate:c.date});
+  c.inst[0].parts=[{id:'part0001',paymentCheck:'check001',amt:100,date:c.date,ref:'چک-۱',owner:c.cust}];
+  const saved=validateState(data);
+  assert.equal(saved.contracts[0].inst[0].parts[0].paymentCheck,'check001');
+  const view=scopedState(payer,saved);
+  assert.equal(view.paymentChecks[0].customer,c.cust);
+  assert.deepEqual(view.checks,[]);
+  c.movements=[{id:'move0001',paymentCheck:'check001',amt:100,date:c.date,ref:'ref2',type:'in',note:'پرداخت'}];
+  assert.throws(()=>validateState(data),/قبلاً/);
+  delete c.movements;
+  data.checks[0].amt=101;
+  assert.throws(()=>validateState(data),/مطابقت/);
+  data.checks[0].amt=100;data.checks[0].type='out';
+  assert.throws(()=>validateState(data),/مطابقت/);
+  data.checks[0].type='in';data.parties[0].custId='';
+  assert.throws(()=>validateState(data),/مطابقت/);
+});
+
+test('postal codes keep leading zeros and accept Persian digits',()=>{
+  const data=priorState();
+  data.customers[0].postal='۰۱۲۳۴۵۶۷۸۹';
+  assert.equal(validateState(data).customers[0].postal,'0123456789');
+  data.customers[0].postal='123';
+  assert.throws(()=>validateState(data));
+});

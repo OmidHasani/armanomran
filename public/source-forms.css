@@ -6,3 +6,10 @@
   .source-form .source-preview article{overflow:visible}
   .source-preview p{orphans:2;widows:2}
 }
+.check-switch{display:flex;align-items:center;gap:.55rem;font-weight:600}.check-switch input{width:auto}.check-use{display:block;color:#36594e}
+[data-check-picker] label[hidden]{display:none!important}
+.follow-reminder{position:fixed;inset:0;margin:auto;padding:1.75rem;border:1px solid #c9dcd4;border-radius:12px;width:min(28rem,90vw);font:inherit;color:#223a32;box-shadow:0 12px 48px #17372b36}
+.follow-reminder h3{margin:0 0 1rem}.follow-reminder::backdrop{background:#152c286b}.follow-reminder .dialog-close{position:absolute;left:.75rem;top:.75rem}
+@page agreement{size:A4;margin:0}
+@media print{body:has(.source-form){page:agreement}}
+@media print{.follow-reminder{display:none!important}.source-form .source-preview section.source-page{width:210mm!important;min-height:297mm!important;box-sizing:border-box}}
