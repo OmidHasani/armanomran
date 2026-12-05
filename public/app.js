@@ -207,103 +207,61 @@ function instYearKeyFromAnchor(anchor,date){
   if(d<a)return 'early';
   let n=1;while(d>=addY(a,n))n++;return String(n);
 }
-function pickScheduleAnchor(c){
-  const dates=(c?.inst||[]).filter(i=>isScheduleYearRow(i)&&normJ(i.date)).map(i=>normJ(i.date)).sort();
-  if(!dates.length)return '';
-  let anchor=dates[0];
-  if(dates.length>2){
-    const gap=Math.round((toDate(dates[1])-toDate(dates[0]))/864e5);
-    if(gap>180)anchor=dates[1];
-  }
-  return anchor;
-}
-/** شروع سال‌ها = اولین سررسید فعلی. تاریخ پایان هر سال (همان روز در سال بعد) مال سال بعد است. */
 function scheduleAnchorOf(c){
-  const first=pickScheduleAnchor(c),stored=normJ(c?.scheduleAnchor||'');
-  return stored&&(!first?(c.inst||[]).some(isScheduleYearRow):stored<first)?stored:first;
+  const first=(c.inst||[]).filter(isScheduleYearRow).map(i=>normJ(i.date)).filter(Boolean).sort()[0];
+  return first||'';
 }
-function firstInstallDate(c){return scheduleAnchorOf(c)}
-function instYearKey(c,date){return instYearKeyFromAnchor(scheduleAnchorOf(c),date)||'1'}
-/** سال قسط فقط از روی سررسید و مبنای قرارداد — نه از روی شمارهٔ عنوان */
 function instYearOf(c,i){
   if(!isScheduleYearRow(i))return '';
-  const d=normJ(i?.date||'');
-  const a=scheduleAnchorOf(c);
-  if(!d)return /^[1-9]\d{0,2}$/.test(String(i.year))?String(i.year):'1';
-  return instYearKeyFromAnchor(a,d);
+  if(!/^[1-9]\d{0,2}$/.test(String(i.year)))alignInstSchedule(c);
+  return String(i.year);
 }
-/** اگر در یک ماه دو سررسید باشد و ماه بعدیِ برنامه جا افتاده، تاریخ اضافه به همان ماه برمی‌گردد */
-function repairMonthlyGrid(rows){
-  if(!rows||rows.length<6)return false;
-  const dayCount={};
-  for(const r of rows){
-    const d=pj(r.date)[2];
-    dayCount[d]=(dayCount[d]||0)+1;
-  }
-  const payday=+Object.entries(dayCount).sort((a,b)=>b[1]-a[1])[0][0];
-  if(!(dayCount[payday]>=rows.length*0.85))return false;
-  const start=rows.find(r=>pj(r.date)[2]===payday)?.date;
-  if(!start)return false;
-  const expected=[];
-  for(let i=0;i<rows.length;i++)expected.push(addM(start,i));
-  const byMonth=new Map();
-  for(const r of rows){
-    const [y,m]=pj(r.date);
-    const key=y+'/'+String(m).padStart(2,'0');
-    if(!byMonth.has(key))byMonth.set(key,[]);
-    byMonth.get(key).push(r);
-  }
-  const extras=[];
-  for(const list of byMonth.values()){
-    if(list.length<2)continue;
-    for(const r of list) if(pj(r.date)[2]!==payday) extras.push(r);
-  }
-  const have=new Set(rows.map(r=>normJ(r.date)));
-  const missing=expected.filter(d=>!have.has(d));
-  if(!extras.length||extras.length!==missing.length||extras.length>3)return false;
-  const used=new Set();
-  let changed=false;
-  for(const row of [...extras].sort((a,b)=>String(a.date).localeCompare(String(b.date)))){
-    let best='',gap=1e9;
-    for(const slot of missing){
-      if(used.has(slot))continue;
-      const diff=Math.abs(Math.round((toDate(slot)-toDate(row.date))/864e5));
-      if(diff<gap){gap=diff;best=slot}
-    }
-    if(best&&gap<=45&&!row.paid&&!row.parts?.length){row.date=best;used.add(best);changed=true}
-  }
-  return changed;
-}
-/** شمارهٔ «قسط N» را با ترتیب تاریخ یکی می‌کند و مبنای سال را یک‌بار ثبت می‌کند */
+// Keep assigned years when dates change. Import older, unassigned rows in due-date order.
 function alignInstSchedule(c){
-  if(!c||!Array.isArray(c.inst))return false;
+  if(!Array.isArray(c?.inst))return false;
   let dirty=false;
-  for(const i of c.inst){if(i&&i.year!=null&&(normJ(i.date)||!isScheduleYearRow(i))){delete i.year;dirty=true}}
-  const dated=c.inst.filter(i=>isScheduleYearRow(i)&&normJ(i.date))
-    .sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.id).localeCompare(String(b.id)));
-  if(repairMonthlyGrid(dated))dirty=true;
-  const anchor=scheduleAnchorOf(c);
-  if(!anchor&&c.scheduleAnchor){delete c.scheduleAnchor;dirty=true}
-  if(anchor&&normJ(c.scheduleAnchor)!==anchor){c.scheduleAnchor=anchor;dirty=true}
-  dated.sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.id).localeCompare(String(b.id)));
-  dated.forEach((row,idx)=>{
-    if(!isAutoInstTitle(row.title))return;
-    const want=idx+1;
-    if(instSeqNo(row.title)===want)return;
-    row.title='قسط '+F(want);
+  const rows=c.inst.filter(isScheduleYearRow).sort((a,b)=>
+    (normJ(a.date)||'9999').localeCompare(normJ(b.date)||'9999')||
+    (instSeqNo(a.title)||Infinity)-(instSeqNo(b.title)||Infinity));
+  const counts=new Map(),pending=[];
+  for(const row of rows){
+    const y=Number(row.year);
+    if(Number.isInteger(y)&&y>=1&&y<=999&&(counts.get(y)||0)<12){
+      counts.set(y,(counts.get(y)||0)+1);
+    }else pending.push(row);
+  }
+  const first=rows.find(i=>normJ(i.date));
+  const historicYear=first&&c.scheduleAnchor&&normJ(c.scheduleAnchor)<normJ(first.date)
+    ?Number(instYearKeyFromAnchor(c.scheduleAnchor,first.date)):1;
+  for(const row of pending){
+    let y=Number(row.year)||historicYear||1;
+    while(counts.get(y)>=12)y++;
+    row.year=String(y);
+    counts.set(y,(counts.get(y)||0)+1);
     dirty=true;
+  }
+  rows.sort((a,b)=>Number(a.year)-Number(b.year));
+  rows.forEach((row,index)=>{
+    if(isAutoInstTitle(row.title)&&instSeqNo(row.title)!==index+1){
+      row.title='قسط '+F(index+1);dirty=true;
+    }
   });
+  const anchor=scheduleAnchorOf(c);
+  if(anchor!==(c.scheduleAnchor||'')){
+    if(anchor)c.scheduleAnchor=anchor;else delete c.scheduleAnchor;
+    dirty=true;
+  }
   return dirty;
 }
 function stampInstYears(c){return alignInstSchedule(c)}
 function instYearParts(c,key){
-  const n=Math.max(1,+key||1);
-  const a=scheduleAnchorOf(c);
-  return{n,title:'سال '+F(n),from:a?addY(a,n-1):'',to:a?addY(a,n):''};
+  const n=Number(key),dates=c.inst.filter(i=>isScheduleYearRow(i)&&instYearOf(c,i)===String(key))
+    .map(i=>normJ(i.date)).filter(Boolean).sort();
+  return {n,title:'سال '+F(n),from:dates[0]||'',to:dates.at(-1)||''};
 }
 function instYearLabel(c,key){
   const p=instYearParts(c,key);
-  return p.from?p.title+' — از '+F(p.from)+' تا قبل از '+F(p.to):p.title;
+  return p.from?p.title+' — از '+F(p.from)+' تا '+F(p.to):p.title;
 }
 // ذخیره‌سازی روی سرور
 function setSync(t){syncText=t||'';const e=$('#sync');if(e)e.textContent=syncText}
@@ -980,7 +938,7 @@ function applyPayBreakdown(c,v,keepSchedule=false){
     const each=nWant?Math.floor(pool/nWant):0;
     for(let i=0;i<nWant;i++){
       const d=addM(first,i*step);
-      c.inst.push({id:uid(),title:'قسط '+F(paidRegs.length+i+1),amt:i===nWant-1?pool-each*(nWant-1):each,date:d,year:instYearKeyFromAnchor(first,d),paid:false,pdate:'',ref:'',lateDays:0,lateCalc:0,lateFee:0,lateNote:''});
+      c.inst.push({id:uid(),title:'قسط '+F(paidRegs.length+i+1),amt:i===nWant-1?pool-each*(nWant-1):each,date:d,paid:false,pdate:'',ref:'',lateDays:0,lateCalc:0,lateFee:0,lateNote:''});
     }
   }
   c.inst.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
@@ -1008,7 +966,7 @@ function regen(id){
     for(let i=0;i<n;i++){
       let d=addM(v.first,i*step);
       if(day){const[y,m]=pj(d);d=fj(y,m,Math.min(day,mlen(y,m)))}
-      c.inst.push({id:uid(),title:'قسط '+F(i+1),amt:i==n-1?v.rest-each*(n-1):each,date:d,year:instYearKeyFromAnchor(v.first,d),paid:false,pdate:'',ref:'',lateDays:0,lateCalc:0,lateFee:0,lateNote:''});
+      c.inst.push({id:uid(),title:'قسط '+F(i+1),amt:i==n-1?v.rest-each*(n-1):each,date:d,paid:false,pdate:'',ref:'',lateDays:0,lateCalc:0,lateFee:0,lateNote:''});
     }
     c.inst.sort((a,b)=>a.date<b.date?-1:1);stampInstYears(c);save();render();
   });
@@ -1815,7 +1773,7 @@ function addC(pre){pre=pre||{};
  }
  for(let i=0;i<n;i++){
   const d=addM(v.first,i*step);
-  inst.push({id:uid(),title:'قسط '+F(i+1),amt:i==n-1?rest-each*(n-1):each,date:d,year:instYearKeyFromAnchor(v.first,d),paid:false,pdate:'',ref:'',lateDays:0,lateCalc:0,lateFee:0,lateNote:''});
+  inst.push({id:uid(),title:'قسط '+F(i+1),amt:i==n-1?rest-each*(n-1):each,date:d,paid:false,pdate:'',ref:'',lateDays:0,lateCalc:0,lateFee:0,lateNote:''});
  }
  if(cash)inst.push({id:uid(),kind:'lump',title:'الباقی نقدی',amt:cash,date:normJ(v.cashDate)||addM(v.first||v.date,Math.max(1,n)*step),paid:false,pdate:'',ref:'',lateDays:0,lateCalc:0,lateFee:0,lateNote:''});
  askConfirm({title:'تأیید ثبت قرارداد',body:`<p>قرارداد برای <b>${esc(cust(v.cust).name)}</b> ثبت شود؟</p>${contractPriceSummaryHtml(price)}<div class=confirm-summary><p>قیمت تمام‌شده: <b>${money(v.total)}</b></p><p>پیش‌پرداخت: <b>${money(down)}</b></p><p>اقساط: <b>${money(rest)}</b>${n?` — ${F(n)} قسط`:''}</p><p>تسویه نقدی: <b>${money(cash)}</b></p></div>`},async()=>{
@@ -2018,7 +1976,7 @@ function saveInstEdit(id){
     else if(lump){i.title=/الباقی|نقدی/.test(title)?title:'الباقی نقدی';delete i.year}
     else{
       i.title=(title==='الباقی نقدی'||title===depositDefault||title==='قرض‌الحسنه')?'قسط':title;
-      if(!date)i.year=/^[1-9]\d*$/.test(previousYear)?previousYear:'1';
+      if(previousYear)i.year=previousYear;else delete i.year;
     }
     if(amt!==prev&&mode!=='off'&&!i.paid&&!lump&&!deposit)redist(c,i,prev);
     c.inst.sort((a,b)=>a.date<b.date?-1:1);
@@ -2038,7 +1996,7 @@ const delI=id=>{if(!canAct('cont_edit'))return toast('اجازه ویرایش ق
     ?`<p class=fd>این ردیف <b>${F(list.length)}</b> واریز به جمع <b>${money(paidAmt)}</b> دارد؛ با حذف، واریزها هم پاک می‌شوند.</p>`
     :'';
   askConfirm({title:'حذف از جدول پرداخت',body:`<p>«${esc(i.title||'قسط')}» حذف شود؟</p>${warn}`,okLabel:'بله، حذف شود',danger:true},async()=>{
-  const prev=i.amt,mode=autoModeOf(c),wasRegular=regular(i),ghost={date:i.date,amt:0,kind:i.kind||'',title:i.title||''};
+  const prev=i.amt,mode=autoModeOf(c),wasRegular=regular(i),ghost={year:instYearOf(c,i),date:i.date,amt:0,kind:i.kind||'',title:i.title||''};
   i.paid=false;i.pdate='';i.ref='';delete i.parts;clearLateFields(i);
   c.inst=c.inst.filter(x=>x.id!=id);if(INST_EDIT===id)INST_EDIT=null;
   if(mode!=='off'&&wasRegular)redist(c,ghost,prev);
@@ -2066,11 +2024,6 @@ function suggestDateInYear(c,yearKey){
   const rows=(c.inst||[]).filter(i=>instYearOf(c,i)===String(yearKey)&&normJ(i.date)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   if(rows.length)return addM(rows.at(-1).date,1);
   return p.from||addM(todayJ(),1);
-}
-function dateInYear(c,yearKey,date){
-  const p=instYearParts(c,yearKey);
-  if(!p.from||!p.to)return true;
-  return date>=p.from&&date<p.to;
 }
 function pushInstRows(c,rows,{resetRates=false}={}){
   for(const row of rows)c.inst.push(row);
@@ -2143,7 +2096,7 @@ function addInstToYear(cid,yearKey){
     const date=normJ(v.date);if(!date&&v.kind==='lump'){toast('سررسید تسویه نقدی را وارد کنید');return false}
     if(!(v.amt>0)){toast('مبلغ قسط باید مثبت باشد');return false}
     const kind=v.kind||'';
-    if(!kind&&date&&!dateInYear(c,key,date)){toast('سررسید خارج از بازه سال انتخابی است');return false}
+    if(!kind&&c.inst.filter(i=>instYearOf(c,i)===key).length>=12){toast('این سال ۱۲ قسط دارد. قسط جدید را در سال بعد ثبت کنید.');return false}
     if((c.inst||[]).length>=500){toast('سقف تعداد ردیف‌ها پر است');return false}
     let title=v.title.trim();
     if(kind==='deposit')title=/پیش.پرداخت|قرض.الحسنه/.test(title)?title:(c.depositLabel||depositDefault);
@@ -2160,8 +2113,8 @@ function addYearPlan(cid){
   if(!canAct('cont_edit'))return toast('اجازه ویرایش قرارداد ندارید');
   const c=S.contracts.find(x=>x.id==cid);if(!c)return;
   const next=nextYearKey(c);
-  const anchor=firstInstallDate(c);
-  const first=anchor?addY(anchor,+next-1):addM(todayJ(),1);
+  const lastDue=latestInstallmentDue(c);
+  const first=addM(lastDue||todayJ(),1);
   const sampleAmt=(c.inst||[]).filter(regular).at(-1)?.amt||0;
   const rem=Math.max(0,c.total-movementSum(c,'in')-sum(c.inst||[],i=>i.amt));
   form('افزودن سال جدید اقساط',[
@@ -2171,15 +2124,16 @@ function addYearPlan(cid){
     {k:'step',l:'فاصله اقساط (ماه)',r:1,d:'1'},
     {k:'day',l:'روز ثابت ماه (اختیاری، مثلاً ۲۵)',d:''},
     {k:'each',l:'مبلغ هر قسط (تومان)',t:'money',d:sampleAmt||''},
-    {k:'budget',l:'یا جمع کل این سال (تومان) — اگر مبلغ هر قسط خالی باشد',t:'money',d:rem||''},
+    {k:'budget',l:'یا جمع کل این سال (تومان) — اگر مبلغ هر قسط خالی باشد',t:'money',d:sampleAmt?'':rem||''},
   ],{},async v=>{
     const n=Number(N(v.count)),step=Number(N(v.step)),day=Number(N(v.day||0));
     if(!Number.isInteger(n)||!Number.isInteger(step)||step<1||step>12||!Number.isInteger(day)||day<0||day>31){toast('تعداد، فاصله ماه‌ها و روز ماه را با عدد صحیح معتبر وارد کنید');return false}
     const firstDate=normJ(v.first);
     if(!firstDate){toast('تاریخ اولین قسط معتبر نیست');return false}
-    if(n<1||n>120){toast('تعداد اقساط بین ۱ تا ۱۲۰ باشد');return false}
+    if(n<1||n>12){toast('هر سال حداکثر ۱۲ قسط دارد');return false}
     if((c.inst||[]).length+n>500){toast('سقف تعداد ردیف‌ها پر می‌شود');return false}
     let each=num(v.each),budget=num(v.budget);
+    if(each>0&&budget>0){toast('فقط مبلغ هر قسط یا جمع کل سال را وارد کنید');return false}
     if(!(each>0)){
       if(!(budget>0)){toast('مبلغ هر قسط یا جمع کل سال را وارد کنید');return false}
       each=Math.floor(budget/n);
@@ -2189,7 +2143,7 @@ function addYearPlan(cid){
     for(let i=0;i<n;i++){
       let d=addM(firstDate,i*step);
       if(day){const[y,m]=pj(d);d=fj(y,m,Math.min(day,mlen(y,m)))}
-      if(!normJ(d)||(anchor?!dateInYear(c,next,d):d>=addY(firstDate,1))){toast('تمام سررسیدها باید در بازه همان سال قرار بگیرند');return false}
+      if(!normJ(d)||(lastDue&&d<=lastDue)){toast('سال جدید باید پس از آخرین سررسید قبلی آغاز شود');return false}
       items.push(F(d)+' — '+money(i===n-1?budget-each*(n-1):each)+' تومان');
     }
     const warning=budgetWarning(c,budget);

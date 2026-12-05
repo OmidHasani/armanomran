@@ -18,7 +18,7 @@
     count:'تعداد اقساط',first:'اولین سررسید',day:'روز پرداخت',lumpDate:'سررسید تسویه',lumpAmount:'مبلغ تسویه'
   };
   const date = s => normJ(s || '') ? F(normJ(s)) : s || '';
-  const amount = n => n == null || n === '' || !Number.isFinite(+n) || +n < 0 ? '' : TW(+n);
+  const amount = n => n == null || n === '' || !Number.isFinite(+n) || +n < 0 ? '' : words(+n)+' تومان';
   const totalOf = rows => rows.reduce((n,r)=>n+Number(r.amt||0),0);
   const kindOf = () => V.k==='res'?'res':V.k==='c'?docObj()?.type:'';
   const mapped = () => ['res','partner','lease','invest','sale'].includes(kindOf());
@@ -155,7 +155,7 @@
   }
   const titles={sale:'فروش قطعی',res:'رزرونامه',partner:'مشارکت در ساخت',invest:'سرمایه‌گذاری در ساخت',lease:'اجاره به شرط تملیک'};
   const cache=new Map();
-  function formatPage(xml,body){
+  function formatPage(xml){
     const elements=(root,name)=>Array.from(root.getElementsByTagNameNS(W,name));
     function property(parent,name,first=false){
       let node=Array.from(parent.children).find(el=>el.namespaceURI===W&&el.localName===name);
@@ -169,13 +169,6 @@
     for(const size of elements(xml,'pgSz')){
       size.setAttributeNS(W,'w:w','11906');size.setAttributeNS(W,'w:h','16838');
       size.removeAttributeNS(W,'orient');size.setAttributeNS(W,'w:code','9');
-    }
-    if(body)for(const p of elements(xml,'p')){
-      const text=elements(p,'t').map(t=>t.textContent).join('').trim();
-      if(text.length<48||p.closest('tc')||elements(p,'tab').length)continue;
-      const props=property(p,'pPr',true),jc=property(props,'jc');
-      if(['center','left'].includes(jc.getAttributeNS(W,'val')))continue;
-      value(property(props,'bidi'),'1');value(jc,'both');
     }
     const datePattern=/([0-9۰-۹٠-٩]{4}\/[0-9۰-۹٠-٩]{1,2}\/[0-9۰-۹٠-٩]{1,2})/g;
     for(const t of elements(xml,'t')){
@@ -203,7 +196,7 @@
   }
   async function populate(r,k,raw=false){
     if(!cache.has(k)){
-      const response=await fetch('/templates/'+k+'.docx');
+      const response=await fetch('/templates/'+k+'.docx?v=2');
       if(!response.ok)throw Error('قالب Word در دسترس نیست');
       cache.set(k,await response.arrayBuffer());
     }
@@ -257,13 +250,68 @@
         para.remove();
       }
       fill(xml,{},null);
-      formatPage(xml,path==='word/document.xml');
+      formatPage(xml);
       zip.file(path,new XMLSerializer().serializeToString(xml));
     }
     return {blob:await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),fields,notes,clauses};
   }
   function rowBlank(){return {id:'',caption:'',values:{}}}
   const view=()=>`<section class="source-form"><header class="source-toolbar"><div><button data-action="back">بازگشت به پرونده</button><h2>${titles[kindOf()]}</h2></div><div><button data-action="raw">فرم خام Word</button><button data-action="print" disabled>چاپ</button><button class="pri" data-action="word" disabled>دانلود Word</button></div></header><details class="source-editor"><summary>اطلاعات درج‌شده در سند</summary><form></form></details><p role="status" class="source-status">در حال آماده‌سازی سند…</p><div class="source-preview" dir="ltr"></div></section>`;
+  // docx-preview honors explicit Word breaks but does not paginate growing payment lists.
+  async function paginatePreview(preview){
+    await document.fonts.load('13pt ContractNazanin');
+    await document.fonts.ready;
+    let number=0;
+    for(const source of [...preview.querySelectorAll('section.source-page')]){
+      const blocks=[...source.querySelectorAll(':scope > article > *')];
+      const header=source.querySelector(':scope > header'),footer=source.querySelector(':scope > footer');
+      let body;
+      function newPage(){
+        const page=source.cloneNode(false);
+        if(header)page.append(header.cloneNode(true));
+        body=document.createElement('article');
+        page.append(body);
+        const foot=footer?footer.cloneNode(true):document.createElement('footer');
+        const line=foot.querySelector('p')||foot;
+        line.append(document.createTextNode(' '+F(++number)));
+        page.append(foot);
+        source.before(page);
+      }
+      newPage();
+      for(const block of blocks){
+        if(!block.textContent.trim()&&!block.querySelector('img,svg,table'))continue;
+        body.append(block);
+        if(body.scrollHeight<=body.clientHeight+1)continue;
+        if(body.children.length>1){newPage();body.append(block)}
+        // A single oversized clause may contain several runs. Split at word boundaries
+        // while retaining their markup and the exact text of both fragments.
+        let tail=block;
+        while(body.scrollHeight>body.clientHeight+1){
+          const walker=document.createTreeWalker(tail,NodeFilter.SHOW_TEXT);
+          const ends=[];
+          for(let node;node=walker.nextNode();){
+            for(const word of node.data.matchAll(/\S+\s*/gu))ends.push([node,word.index+word[0].length]);
+          }
+          let lo=0,hi=ends.length-1;
+          const range=document.createRange();
+          range.selectNodeContents(tail);
+          const bottom=body.getBoundingClientRect().bottom-2;
+          while(lo<hi){
+            const mid=Math.ceil((lo+hi)/2);
+            range.setEnd(...ends[mid]);
+            if(range.getBoundingClientRect().bottom<=bottom)lo=mid;else hi=mid-1;
+          }
+          if(ends.length<2||lo===ends.length-1)throw Error('صفحه‌بندی این بند امکان‌پذیر نیست.');
+          range.selectNodeContents(tail);
+          range.setStart(...ends[lo]);
+          const rest=tail.cloneNode(false);
+          rest.append(range.extractContents());
+          newPage();body.append(rest);tail=rest;
+        }
+      }
+      source.remove();
+    }
+  }
   async function mount(){
     const host=document.querySelector('.source-form');if(!host)return;
     const r=docObj(),k=kindOf(), status=host.querySelector('[role=status]'),form=host.querySelector('form'), preview=host.querySelector('.source-preview');
@@ -305,7 +353,8 @@
         r.sourceFields=next;if(await persistOk('اطلاعات سند ذخیره شد'))render();
       };
       btn('word').disabled=false;btn('word').onclick=()=>download(blob,false);
-      await docx.renderAsync(blob,preview,preview,{className:'source-page',useBase64URL:true,ignoreLastRenderedPageBreak:false});
+      await docx.renderAsync(blob,preview,preview,{className:'source-page',useBase64URL:true,ignoreLastRenderedPageBreak:true});
+      await paginatePreview(preview);
       btn('print').disabled=false;btn('print').onclick=()=>window.print();
     }catch(err){status.textContent='نمایش سند انجام نشد. '+err.message}
   }

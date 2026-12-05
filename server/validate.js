@@ -212,7 +212,7 @@ const contractSchema = z.object({
   owners: z.array(z.object({customer:id,share:z.number().int().min(1).max(6000)})).min(1).max(100).optional(),
   reservationId: z.union([id,z.literal('')]).optional(),
   transfers: z.array(z.object({date:jdate,from:id,to:id,fromName:text(200),toName:text(200),by:text(200)})).max(200).optional(),
-  // کلید نرخ سالانه: شماره سالگرد قسط اول (۱،۲،…) یا سال شمسی قدیمی برای سازگاری
+  // کلید نرخ سالانه: شماره گروه اقساط (۱،۲،…) یا سال شمسی قدیمی برای سازگاری
   rates: z.record(z.string().regex(/^(?:1[3-5]\d{2}|[1-9]\d{0,2})$/),asNumber()).optional(),
   depositLabel: z.enum(['پیش‌پرداخت','قرض‌الحسنه']).optional(),
   accountId: text(32).optional(),
@@ -237,7 +237,16 @@ const contractSchema = z.object({
   auto: z.boolean().optional(),
   autoMode: z.enum(['off', 'all', 'year']).optional(),
   scheduleAnchor: jdateOrEmpty.default(''),
-  inst: z.array(instSchema).max(500).default([]),
+  inst: z.array(instSchema).max(500).default([]).refine(rows=>{
+    const counts=new Map();
+    for(const row of rows){
+      if(!row.year||row.kind==='deposit'||row.kind==='lump'||/پیش.پرداخت|قرض.الحسنه|الباقی|نقدی|یکجا|تسویه\s*نهایی/.test(row.title||''))continue;
+      const count=(counts.get(row.year)||0)+1;
+      if(count>12)return false;
+      counts.set(row.year,count);
+    }
+    return true;
+  },'حداکثر ۱۲ قسط عادی در هر سال مجاز است'),
   fac: z.array(z.object({
     t: z.string().trim().max(80),
     cost: asNumber(),

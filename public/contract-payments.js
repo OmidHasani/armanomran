@@ -75,10 +75,13 @@ function monthlyPeriod(v,lastDue,capacity){
   if(!Number.isSafeInteger(total)||base<1||total-base*(n-1)>1e15)throw Error('مبلغ دوره معتبر نیست.');
   return {first,last,n,total,base};
 }
+function latestInstallmentDue(c){
+  return c.inst.filter(isScheduleYearRow).map(i=>normJ(i.date)).filter(Boolean).sort().at(-1)||'';
+}
 function addPeriod(cid){
   if(!canAct('cont_edit'))return;
   const c=S.contracts.find(c=>c.id===cid);if(!c)return;
-  const existing=c.inst.filter(isScheduleYearRow),lastDue=existing.map(i=>normJ(i.date)).sort().at(-1);
+  const lastDue=latestInstallmentDue(c);
   const capacity=500-c.inst.length;
   const sync=m=>{
     const hint=m.querySelector('[data-period-preview]');if(!hint)return;
@@ -94,18 +97,27 @@ function addPeriod(cid){
     {t:'html',html:'<p class="fd" aria-live="polite" data-period-preview></p>'}
   ],{},async v=>{
     if(addedRows)return finishInstAdd(addedRows[0],'دوره اقساط ذخیره شد');
-    let p;try{p=monthlyPeriod(v,lastDue,capacity)}catch(e){toast(e.message);return false}
+    let p;try{p=monthlyPeriod(v,latestInstallmentDue(c),500-c.inst.length)}catch(e){toast(e.message);return false}
     if(!await confirmBudget(c,p.total))return false;
-    const rows=Array.from({length:p.n},(_,i)=>blankInst({title:'قسط '+F(existing.length+i+1),date:addM(p.first,i),amt:p.base+(i===p.n-1?p.total%p.n:0)}));
+    const startYear=Number(nextYearKey(c));
+    const existingCount=c.inst.filter(isScheduleYearRow).length;
+    const rows=Array.from({length:p.n},(_,i)=>blankInst({
+      title:'قسط '+F(existingCount+i+1),
+      date:addM(p.first,i),
+      amt:p.base+(i===p.n-1?p.total%p.n:0),
+      year:String(startYear+Math.floor(i/12)),
+    }));
     pushInstRows(c,rows);addedRows=rows;
     return finishInstAdd(rows[0],F(p.n)+' قسط به برنامه اضافه شد');
   });
 }
 function installmentClauses(c){
-  const rows=c.inst.filter(isScheduleYearRow).slice().sort((a,b)=>(a.date||'').localeCompare(b.date||''));
-  const anchor=scheduleAnchorOf(c),groups=[];
+  alignInstSchedule(c);
+  const rows=c.inst.filter(isScheduleYearRow).sort((a,b)=>Number(a.year)-Number(b.year)||
+    (a.date||'9999').localeCompare(b.date||'9999'));
+  const groups=[];
   for(const row of rows){
-    const g=groups.at(-1),d=normJ(row.date),year=d?instYearKeyFromAnchor(anchor,d):instYearOf(c,row);
+    const g=groups.at(-1),d=normJ(row.date),year=row.year;
     if(g&&g.amt===row.amt&&(d&&g.first&&addM(g.first,g.count)===d||!d&&!g.first&&year===g.year)){
       g.count++;g.last=d;g.lastYear=year;
     }else groups.push({first:d,last:d,count:1,amt:row.amt,year,lastYear:year});
@@ -114,7 +126,7 @@ function installmentClauses(c){
   for(const g of groups){
     const label=groups.length>1&&Number(g.year)>0?'سال '+F(g.year)+(g.year!==g.lastYear?' تا '+F(g.lastYear):'')+'، ':'';
     const when=g.first?'، '+(g.count===1?'سررسید '+F(g.first):'از '+F(g.first)+' تا '+F(g.last)):'، تاریخ سررسید تعیین نشده است';
-    const term='مبلغ '+TW(g.count*g.amt)+(g.count===1?' در یک قسط':' در '+F(g.count)+(g.first?' قسط ماهانه':' قسط')+'، هر قسط '+TW(g.amt))+when+'.';
+    const term='مبلغ '+words(g.count*g.amt)+' تومان'+(g.count===1?' در یک قسط':' در '+F(g.count)+(g.first?' قسط ماهانه':' قسط')+'، هر قسط '+words(g.amt)+' تومان')+when+'.';
     const previous=paragraphs.at(-1);
     if(previous&&g.year===g.lastYear&&previous.year===g.year)previous.text+=' '+term;
     else paragraphs.push({year:g.year===g.lastYear?g.year:null,text:label+term});

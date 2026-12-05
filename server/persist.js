@@ -136,7 +136,7 @@ function contractDoc(contract) {
         lateFee: Number(inst.lateFee) || 0,
         lateNote: inst.lateNote || '',
       };
-      if (!inst.date && inst.year) row.year = inst.year;
+      if (inst.year) row.year = inst.year;
       if (inst.kind) row.kind = inst.kind;
       if (inst.latePctDaily != null && inst.latePctDaily !== '') {
         row.latePctDaily = Number(inst.latePctDaily);

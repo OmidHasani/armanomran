@@ -185,10 +185,8 @@ function editYear(cid,yearKey){
       dates.push(d);
     });
     if(!amounts&&!dates.some((d,i)=>d!==open[i].date)){toast('تغییری برای ذخیره وجود ندارد');return false}
-    const anchor=scheduleAnchorOf(c)||(first?addY(dates[0]||first,1-Number(key)):'');
-    if(!open.length||dates.some(d=>d&&(!normJ(d)||instYearKeyFromAnchor(anchor,d)!==key))){toast('سررسیدها باید در بازه همین سال باشند');return false}
+    if(!open.length||dates.some(d=>d&&!normJ(d))){toast('سررسید معتبر وارد کنید');return false}
     if(amounts&&!await confirmBudget(c,sum(amounts,a=>a)-sum(open,i=>i.amt)))return false;
-    if(anchor&&!c.scheduleAnchor)c.scheduleAnchor=anchor;
     open.forEach((row,i)=>{
       if(amounts)row.amt=amounts[i];
       row.date=dates[i]||'';

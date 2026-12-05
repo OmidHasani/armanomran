@@ -36,10 +36,10 @@ test('monthly installments stay in anniversary years and titles follow date orde
   const dated = inst.filter((i) => i.id !== 'dep' && i.id !== 'blank').sort((a, b) => a.date.localeCompare(b.date));
   assert.equal(c.scheduleAnchor, anchor);
   assert.equal(instYearOf(c, inst[0]), '');
-  assert.equal(instYearOf(c, inst.at(-1)), '1');
-  inst.at(-1).year='3';
+  assert.equal(instYearOf(c, inst.at(-1)), '12');
+  inst.at(-1).year='13';
   alignInstSchedule(c);
-  assert.equal(instYearOf(c, inst.at(-1)), '3');
+  assert.equal(instYearOf(c, inst.at(-1)), '13');
   assert.equal(instYearOf(c, dated[0]), '1');
   assert.equal(instYearOf(c, dated[11]), '1');
   assert.equal(instYearOf(c, dated[12]), '2');
@@ -68,7 +68,7 @@ test('anniversary date starts the next year and year one is twelve installments'
   assert.equal(instYearOf(c, dated[12]), '2');
 });
 
-test('a stray due date five days off is put back on the missing month', () => {
+test('a duplicate month is grouped by installment count without rewriting its due date', () => {
   const anchor = '1405/01/10';
   const c = { inst: [] };
   for (let i = 0; i < 24; i++) c.inst.push(row(i + 1, addM(anchor, i), { amt: i < 12 ? 5000000 : 28000000 }));
@@ -76,7 +76,7 @@ test('a stray due date five days off is put back on the missing month', () => {
   alignInstSchedule(c);
   const dated = [...c.inst].sort((a, b) => a.date.localeCompare(b.date));
   const yearOf = (n) => dated.filter((i) => instYearOf(c, i) === String(n));
-  assert.equal(dated[12].date, '1406/01/10');
+  assert.equal(dated[12].date, '1405/12/15');
   assert.equal(yearOf(1).length, 12);
   assert.equal(yearOf(2).length, 12);
   assert.equal(yearOf(1).reduce((s, i) => s + i.amt, 0), 60000000);
@@ -92,7 +92,7 @@ test('changing only the day keeps the installment in the same year', () => {
   target.date = '1405/01/15';
   assert.equal(instYearOf(c, target), '2');
   target.date = '1406/01/15';
-  assert.equal(instYearOf(c, target), '3');
+  assert.equal(instYearOf(c, target), '2');
 });
 
 test('deleting the first year preserves the anniversary of remaining installments',()=>{
@@ -123,7 +123,7 @@ test('principal distribution conserves every toman with uneven or zero balances'
 
 test('multi-year monthly periods append after existing installments and keep the last toman',()=>{
   const code=fs.readFileSync(new URL('../public/contract-payments.js',import.meta.url),'utf8');
-  const box=vm.createContext({...context,pj:vm.runInContext('pj',context),num:s=>Number(context.N(s))||0,TW:n=>String(n)});
+  const box=vm.createContext({...context,pj:vm.runInContext('pj',context),num:s=>Number(context.N(s))||0,words:n=>String(n)});
   vm.runInContext(code,box);
   const c={inst:Array.from({length:12},(_,i)=>row(i+1,addM('1405/01/10',i),{amt:5000000}))};
   const v={first:'1406/01/10',end:'1420/06/10',budget:174000003};
@@ -153,4 +153,29 @@ test('budget confirmation triggers only when the change increases an overrun',()
   assert.match(warning.body,/105/);
   assert.match(warning.body,/<strong>5<\/strong>/);
   assert.equal(box.budgetWarning(c,-5,120),null);
+});
+
+test('adding a monthly period after a partial year starts at the next year',async()=>{
+  const text=fs.readFileSync(new URL('../public/contract-payments.js',import.meta.url),'utf8');
+  const c={id:'k',date:'1405/01/25',inst:Array.from({length:11},(_,i)=>row(i+1,addM('1405/01/25',i)))};
+  let submit,lastMessage,created=0;
+  Object.assign(context,{S:{contracts:[c]},num:s=>Number(context.N(s))||0,canAct:()=>true,
+    form:(_title,_fields,_data,callback)=>{submit=callback},toast:m=>{lastMessage=m},
+    blankInst:data=>({...data,id:'new'+(++created)}),
+    pushInstRows:(c,rows)=>c.inst.push(...rows),finishInstAdd:async()=>true});
+  vm.runInContext(src.slice(src.indexOf('function scheduleYears('),src.indexOf('function suggestDateInYear(')),context);
+  vm.runInContext(text,context);
+  context.confirmBudget=async()=>true;
+  context.addPeriod('k');
+  const fields={first:'1405/11/25',count:174,budget:174003};
+  assert.equal(await submit(fields),false);
+  assert.match(lastMessage,/سررسید/);
+  assert.equal(await submit({...fields,first:'1405/12/10'}),true);
+  const loaded=JSON.parse(JSON.stringify(c));
+  alignInstSchedule(loaded);
+  assert.equal(loaded.inst.filter(i=>i.year==='1').length,11);
+  assert.equal(loaded.inst.filter(i=>i.year==='2').length,12);
+  assert.equal(loaded.inst.find(i=>i.year==='2').date,'1405/12/10');
+  assert.equal(loaded.inst.filter(i=>i.year==='16').length,6);
+  assert.equal(loaded.inst.slice(11).reduce((sum,i)=>sum+i.amt,0),174003);
 });

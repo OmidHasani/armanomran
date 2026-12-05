@@ -6,10 +6,74 @@
   .source-form .source-preview article{overflow:visible}
   .source-preview p{orphans:2;widows:2}
 }
+@font-face {
+  font-family: ContractNazanin;
+  src: url('/fonts/BNazanin.woff2') format('woff2');
+  font-display: block;
+}
+.source-form .source-preview section.source-page {
+  width: 210mm !important;
+  min-width: 210mm;
+  height: 297mm !important;
+  min-height: 297mm;
+  box-sizing: border-box;
+  padding: 12mm 19mm !important;
+  display: grid !important;
+  grid-template-rows: 15mm minmax(0, 1fr) 12mm;
+  position: relative;
+  background: white;
+  direction: rtl;
+}
+.source-form .source-page::before {
+  content: '';
+  position: absolute;
+  inset: 8.5mm;
+  border: .25mm solid #555;
+  pointer-events: none;
+}
+.source-form .source-page :is(p,span,article,footer,header) {
+  font-family: ContractNazanin, 'B Nazanin', serif !important;
+}
+.source-form .source-page article {
+  grid-row: 2;
+  height: 100%;
+  margin: 0 !important;
+  min-height: 0;
+  overflow: visible;
+  direction: rtl;
+  overflow-wrap: anywhere;
+}
+.source-form .source-page article p {
+  line-height: 1.5 !important;
+  margin: 0 0 3pt !important;
+  text-indent: 0 !important;
+  white-space: normal !important;
+}
+.source-form .source-page :is(header,footer) {
+  margin: 0 !important;
+  min-height: 0 !important;
+  position: static;
+  direction: rtl;
+}
+.source-form .source-page header {grid-row: 1;}
+.source-form .source-page footer {grid-row: 3; align-self: end;}
+.source-form .source-page :is(header,footer) p {margin: 0 !important;}
+@media print {
+  body:has(.source-form) :is(#shell,#main,.source-form,.source-preview,.source-page-wrapper) {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    max-height: none !important;
+  }
+}
+
+@media screen {
+  .source-form .source-preview .source-page-wrapper {width: max-content; min-width: 100%;}
+}
 .check-switch{display:flex;align-items:center;gap:.55rem;font-weight:600}.check-switch input{width:auto}.check-use{display:block;color:#36594e}
 [data-check-picker] label[hidden]{display:none!important}
 .follow-reminder{position:fixed;inset:0;margin:auto;padding:1.75rem;border:1px solid #c9dcd4;border-radius:12px;width:min(28rem,90vw);font:inherit;color:#223a32;box-shadow:0 12px 48px #17372b36}
 .follow-reminder h3{margin:0 0 1rem}.follow-reminder::backdrop{background:#152c286b}.follow-reminder .dialog-close{position:absolute;left:.75rem;top:.75rem}
 @page agreement{size:A4;margin:0}
 @media print{body:has(.source-form){page:agreement}}
-@media print{.follow-reminder{display:none!important}.source-form .source-preview section.source-page{width:210mm!important;min-height:297mm!important;box-sizing:border-box}}
+@media print{.follow-reminder{display:none!important}}
