@@ -341,25 +341,42 @@ function applyState(data,version){
   bumpCounters();
   if(stateDirty&&canSaveData())save();
 }
+let savedSnapshot, pendingWrite, retryCount=0, saveSequence=0;
 function snapshot(){
   repairLinks();
   bumpCounters();
-  const copy=JSON.parse(JSON.stringify(S));
-  delete copy.checkUses;delete copy.paymentChecks;delete copy._v;delete copy.accountingMovements;
-  return copy;
+  const {checkUses,paymentChecks,accountingMovements,_v,...data}=S;
+  return JSON.parse(JSON.stringify(data));
+}
+function changedState(previous,next){
+  const patch={};
+  for(const [key,value] of Object.entries(next)){
+    if(!Array.isArray(value)){
+      if(JSON.stringify(previous[key])!==JSON.stringify(value))patch[key]=value;
+      continue;
+    }
+    const old=new Map((previous[key]||[]).map(row=>[row.id,row]));
+    const put=value.filter(row=>{
+      const prior=old.get(row.id);
+      old.delete(row.id);
+      return !prior||JSON.stringify(prior)!==JSON.stringify(row);
+    });
+    if(put.length||old.size)patch[key]={put,remove:[...old.keys()]};
+  }
+  return patch;
 }
 function save(){
   if(!canSaveData()){toast('اجازه ثبت و ویرایش ندارید');return}
-  saveDirty=true;
+  saveSequence++;saveDirty=true;
   saveQueued=true;
   setSync('در حال ذخیره…');
   clearTimeout(saveTimer);
-  saveTimer=setTimeout(()=>flushSave(),350);
+  saveTimer=setTimeout(()=>flushSave(),80);
 }
 const saveWaiters=[];
 async function saveNow(){
   if(!canSaveData()){toast('اجازه ثبت و ویرایش ندارید');return false}
-  saveDirty=true;saveQueued=true;
+  saveSequence++;saveDirty=true;saveQueued=true;
   clearTimeout(saveTimer);
   const completed=new Promise(resolve=>saveWaiters.push(resolve));
   flushSave();
@@ -379,10 +396,17 @@ async function flushSave(){
   const batch=saveWaiters.splice(0);
   let acknowledged=false,delayRetry=false;
   try{
-    const version=S._v||0;
-    const res=await fetch('/api/state',{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({version,data:snapshot()})});
+    if(!pendingWrite){
+      const next=snapshot(),version=S._v||0;
+      const requestId=uid()+'-'+Date.now().toString(36)+'-'+uid();
+      const payload=savedSnapshot?{patch:changedState(savedSnapshot,next)}:{data:next};
+      pendingWrite={next,sequence:saveSequence,body:JSON.stringify({version,requestId,...payload})};
+    }
+    const sent=pendingWrite;
+    const res=await fetch('/api/state',{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:sent.body});
     const body=await res.json().catch(()=>({}));
-    if(res.status===401){showLogin();return}
+    if(res.status<500 && res.status!==429)pendingWrite=null;
+    if(res.status===401){saveQueued=false;showLogin();return}
     if(res.status===409){
       saveDirty=true;saveQueued=false;
       setSync('تعارض در ذخیره');
@@ -390,31 +414,44 @@ async function flushSave(){
       return;
     }
     if(!res.ok){
-      if(res.status<500){saveDirty=true;saveQueued=false;setSync('ذخیره نشد');toast(body.message||'داده‌ها را بررسی کنید');return}
+      if(res.status<500&&res.status!==429){saveDirty=true;saveQueued=false;setSync('ذخیره نشد');toast(body.message||'داده‌ها را بررسی کنید');return}
       saveDirty=true;
       saveQueued=true;
       setSync('ذخیره نشد');
-      toast(body.message||'ذخیره نشد');
+      if(!retryCount)toast(body.message||'ذخیره نشد');
       delayRetry=true;
-      setTimeout(()=>{if(!saveBusy)flushSave()},2500);
       return;
     }
+    if(!Number.isInteger(body.version)){pendingWrite=sent;throw Error('پاسخ ذخیره نامعتبر است')}
+    savedSnapshot=sent.next;
     S._v=body.version;
     if(body.pn)S.pn=Math.max(S.pn||0,body.pn);
     if(body.cn)S.cn=Math.max(S.cn||0,body.cn);
     if(body.rn)S.rn=Math.max(S.rn||0,body.rn);
-    acknowledged=true;saveDirty=saveQueued;
+    retryCount=0;acknowledged=true;
+    if(sent.sequence!==saveSequence){
+      saveQueued=true;saveWaiters.unshift(...batch.splice(0));
+    }
+    saveDirty=saveQueued;
     setSync('ذخیره در پایگاه داده');
   }catch(e){
     saveDirty=true;
     saveQueued=true;
     delayRetry=true;
-    setSync('قطع ارتباط');
-    toast('ارتباط با سرور قطع شد. ذخیره دوباره تلاش می‌شود.');
-    setTimeout(()=>{if(!saveBusy)flushSave()},4000);
+    if(!pendingWrite){
+      delayRetry=false;saveQueued=false;setSync('ذخیره نشد');
+      toast('آماده‌سازی اطلاعات برای ذخیره انجام نشد.');console.error(e);
+    }else{
+      setSync('در انتظار تأیید سرور');
+      if(!retryCount)toast('پاسخ ذخیره دریافت نشد. سامانه دوباره بررسی می‌کند.');
+    }
   }finally{
     saveBusy=false;
-    if(delayRetry)saveWaiters.unshift(...batch);
+    if(delayRetry){
+      saveWaiters.unshift(...batch);saveQueued=true;
+      clearTimeout(saveTimer);
+      saveTimer=setTimeout(flushSave,Math.min(30000,1000*2**Math.min(retryCount++,5)));
+    }
     else{
       batch.forEach(resolve=>resolve(acknowledged));
       if(!acknowledged)saveWaiters.splice(0).forEach(resolve=>resolve(false));
@@ -425,7 +462,7 @@ async function flushSave(){
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&(saveDirty||saveQueued))flushSave()});
 window.addEventListener('beforeunload',e=>{
   if(!saveDirty&&!saveQueued&&!saveBusy)return;
-  try{fetch('/api/state',{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:S._v||0,data:snapshot()}),keepalive:true})}catch(err){}
+  // Do not race the pending transaction on unload.
   e.preventDefault();
   e.returnValue='';
 });
@@ -444,7 +481,7 @@ const unitOf=(pid,id)=>(proj(pid)||{units:[]}).units.find(u=>u.id==id)||{no:'—
 const setSt=(pid,id,v)=>{const u=unitOf(pid,id);if(u.id)u.st=v};
 const paidSum=c=>sum(c.inst||[],collected)+movementSum(c,'in');
 const lateSum=c=>sum(c.inst||[],i=>Number(i.lateFee)||0);
-const unitTxt=(pid,id)=>`${(proj(pid)||{}).name||'—'} – واحد ${unitOf(pid,id).no}`;
+const unitTxt=(pid,id)=>`${(proj(pid)||{}).name||'—'} – واحد ${unitOf(pid,id).no||'بدون شماره'}`;
 const daysBetween=(a,b)=>{if(!a||!b||!normJ(a)||!normJ(b))return 0;return Math.round((toDate(normJ(b))-toDate(normJ(a)))/864e5)};
 const instLatePct=(c,i)=>{if(i&&i.latePctDaily!=null&&i.latePctDaily!=='')return Number(i.latePctDaily)||0;return Number(c&&c.latePctDaily)||0};
 const calcLateFee=(amt,pct,days)=>{const d=Math.max(0,Number(days)||0),p=Number(pct)||0;if(!d||!p||!amt)return 0;return Math.round(Number(amt)*(p/100)*d)};
@@ -987,7 +1024,7 @@ const setM=(m,k,v)=>{const e=m.querySelector(`[name=${k}]`);e.value=v?F((+v).toL
 // داشبورد
 function dueList(){const L=[],legalDays=Math.max(1,Number(S.cfg?.legalDays)||7);
  S.contracts.forEach(c=>(c.inst||[]).forEach(i=>{if(!i.paid){const d=diff(i.date);if(d<=7||d<=-legalDays)L.push({d,k:'قسط',who:cust(c.cust).name,ph:cust(c.cust).phone,pid:i.id,cid:c.id,legal:d<=-legalDays,desc:`${c.no} – ${i.title}`,amt:balance(i),date:i.date,go:`go('cd','${c.id}')`})}}));
- S.reservations.forEach(r=>{if(r.st=='cancelling'){L.push({d:diff(r.cancel.date),rid:r.id,k:'لغو رزرو',who:cust(r.cust).name,ph:cust(r.cust).phone,desc:`${r.no} – مرحله بعد: ${CS[r.cancel.h.length]}`,amt:r.cancel.refund,date:r.cancel.date,go:`go('rd','${r.id}')`})}if(r.st=='active'){const d=diff(r.deadline),rem=r.need-sum(r.pays,p=>p.amt);if(d<=7||rem<=0||d<=-legalDays)L.push({d,rid:r.id,k:rem>0?'مهلت رزرو':'تکمیل وجه؛ تعیین تکلیف',who:cust(r.cust).name,ph:cust(r.cust).phone,legal:d<=-legalDays&&rem>0,desc:`${r.no} – ${unitTxt(r.proj,r.unit)}`,amt:Math.max(0,rem),date:r.deadline,go:`go('rd','${r.id}')`})}});
+ S.reservations.forEach(r=>{if(r.st=='cancelling'){L.push({d:diff(r.cancel.date),rid:r.id,k:'لغو رزرو',who:cust(r.cust).name,ph:cust(r.cust).phone,desc:`${r.no} – مرحله بعد: ${CS[r.cancel.h.length]}`,amt:r.cancel.refund,date:r.cancel.date,go:`go('rd','${r.id}')`})}if(r.st=='active'){const d=diff(r.deadline),rem=reserveTotal(r)-sum(r.pays,p=>p.amt);if(d<=7||rem<=0||d<=-legalDays)L.push({d,rid:r.id,k:rem>0?'مهلت رزرو':'تکمیل وجه؛ تعیین تکلیف',who:cust(r.cust).name,ph:cust(r.cust).phone,legal:d<=-legalDays&&rem>0,desc:`${r.no} – ${unitTxt(r.proj,r.unit)}`,amt:Math.max(0,rem),date:r.deadline,go:`go('rd','${r.id}')`})}});
  S.leads.forEach(l=>{if(l.next&&l.stage<8){const d=diff(l.next);if(d<=7)L.push({d,lid:l.id,k:'پیگیری سرنخ',who:l.name,ph:l.phone,desc:LS[l.stage],amt:null,date:l.next,go:`go('lv','${l.id}')`})}});
  return L.sort((a,b)=>a.d-b.d)}
 // پروژه‌ها
@@ -1352,7 +1389,7 @@ function saveUnitEdit(id){
       handDate:$('#ue_handDate')?.value,
     }),
   };
-  if(!next.no)return toast('شماره واحد را وارد کنید');
+
   if(!next.area)return toast('متراژ را وارد کنید');
   if(!unitHasPrice(next))return toast('حداقل یکی از قیمت‌های خام شرکتی یا تکمیل‌شده را وارد کنید');
   if(unitNoConflict(p,next.no,next.block,u.id)){
@@ -1366,7 +1403,7 @@ function saveUnitEdit(id){
   });
 }
 function addU(target,done){form('واحد جدید',[
-  {k:'no',l:'شماره واحد',r:1},{k:'block',l:'بلوک / فاز'},{k:'floor',l:'طبقه',t:'select',o:UF_FLOOR},{k:'kind',l:'کاربری',t:'select',o:UF_KIND},
+  {k:'no',l:'شماره واحد (اختیاری)'},{k:'block',l:'بلوک / فاز'},{k:'floor',l:'طبقه',t:'select',o:UF_FLOOR},{k:'kind',l:'کاربری',t:'select',o:UF_KIND},
   {k:'area',l:'متراژ واحد (متر مربع)',r:1},{k:'rooms',l:'تعداد خواب',t:'select',o:UF_ROOMS},{k:'face',l:'موقعیت واحد',t:'select',o:UF_FACE},
   {k:'ppmRaw',l:'خام شرکتی – قیمت هر متر (تومان)',t:'money'},{k:'totalRaw',l:'خام شرکتی – قیمت کل (تومان)',t:'money'},
   {k:'ppm',l:'تکمیل‌شده – قیمت هر متر (تومان)',t:'money'},{k:'total',l:'تکمیل‌شده – قیمت کل (تومان)',t:'money'},
@@ -1629,7 +1666,7 @@ function delCu(id){
   });
 }
 // قراردادها
-const unitOpts=pre=>S.projects.flatMap(p=>p.units.filter(u=>u.st=='free'||p.id+'|'+u.id==pre).map(u=>[p.id+'|'+u.id,`${p.name} – واحد ${u.no} (${F(u.area)} م²)`]));
+const unitOpts=pre=>S.projects.flatMap(p=>p.units.filter(u=>u.st=='free'||p.id+'|'+u.id==pre).map(u=>[p.id+'|'+u.id,`${p.name} – واحد ${u.no||('بدون شماره · '+u.id)} (${F(u.area)} م²)`]));
 function contStatus(c){
   const unpaid=(c.inst||[]).filter(i=>!i.paid);
   if(!unpaid.length)return paidSum(c)>=c.total?{k:'ok',l:'تسویه کامل'}:{k:'warn',l:'در انتظار برنامه پرداخت'};
@@ -2270,13 +2307,14 @@ const CS=['درخواست لغو','تأیید لغو','محاسبه مبلغ ا�
 const allPays=()=>[...S.reservations.flatMap(r=>r.pays.map(p=>({...p,r}))),...S.contracts.flatMap(c=>c.inst.flatMap(i=>receipts(c,i).map(p=>({...p,c,title:i.title})))),...(S.ledger||[]).filter(r=>r.ref).map(r=>({ref:r.ref,ledger:r}))];
 const dupRef=(x,except)=>!!findPayRefHit(x,except);
 const lg=(r,t,by)=>(r.log=r.log||[]).push({d:todayJ(),h:new Date().toTimeString().slice(0,5),by:by||S.me||'—',t});
+const reserveTotal=r=>num(r.doc?.total)||unitSaleTotal(unitOf(r.proj,r.unit))||num(r.need);
 const rPaid=r=>sum(r.pays,p=>p.amt),RF=()=>S.cfg.fine||30000000,RD=()=>S.cfg.days||20;
-const paymentFields=(owner=m=>m.querySelector('[name=cust]')?.value,current='')=>[checkField(owner,{current}),bankField('حساب دریافت وجه شرکت'),{k:'payer',l:'نام صاحب حساب مبدأ (پرداخت‌کننده)',r:1,on:(m,f)=>{if(f){const e=m.querySelector('[name=cust]');if(e)m.querySelector('[name=payer]').value=cust(e.value).name}}},{k:'acct',l:'شماره حساب/کارت مبدأ',r:1},{k:'ref',l:'شماره پیگیری / فیش',r:1},{k:'rel',l:'رابطه با مشتری (فقط پرداخت شخص ثالث)'},{k:'appv',l:'تأییدکننده مدیریتی (فقط شخص ثالث)'}];
+const paymentFields=(owner=m=>m.querySelector('[name=cust]')?.value,current='')=>[checkField(owner,{current}),bankField('حساب دریافت وجه شرکت'),{k:'payer',l:'نام صاحب حساب مبدأ (اختیاری)'},{k:'acct',l:'شماره حساب یا کارت مبدأ (اختیاری)'},{k:'ref',l:'شماره پیگیری / فیش',r:1},{k:'rel',l:'رابطه با مشتری (فقط پرداخت شخص ثالث)'},{k:'appv',l:'تأییدکننده مدیریتی (فقط شخص ثالث)'}];
 function mkPay(v,c,existing){if(!(v.amt>0)){toast('مبلغ واریز باید مثبت باشد');return}if(!assertPayRef(v.ref,existing?{kind:'pay',id:existing.id}:null))return;
- const tp=nm(v.payer)!=nm(c.name);if(tp&&(!v.rel||!v.appv)){toast('پرداخت‌کننده با مشتری یکی نیست؛ رابطه و تأییدکننده مدیریتی را ثبت کنید');return}
+ const tp=!!v.payer&&nm(v.payer)!=nm(c.name);if(tp&&(!v.rel||!v.appv)){toast('پرداخت‌کننده با مشتری یکی نیست؛ رابطه و تأییدکننده مدیریتی را ثبت کنید');return}
  return{paymentCheck:v.paymentCheck,id:existing?.id||'پ-'+F(S.pn=(S.pn||1000)+1),amt:v.amt,date:v.date||v.pdate,ref:v.ref,accountId:v.accountId||'',acct:v.acct,payer:v.payer,tp,rel:v.rel,appv:v.appv,s:'ok'}}
 
-const payR=id=>{if(!canAct('pay_add'))return toast('اجازه ثبت پرداخت ندارید');const r=S.reservations.find(x=>x.id==id);form('پرداخت جدید رزرو',[{k:'amt',l:'مبلغ (تومان)',t:'money',r:1},{k:'date',l:'تاریخ',d:todayJ(),j:1,r:1},...paymentFields(r.cust),{k:'by',l:'ثبت‌کننده',r:1,d:S.me||''}],{payer:cust(r.cust).name},v=>{const p=mkPay(v,cust(r.cust));if(!p)return false;S.me=v.by;r.pays.push(p);lg(r,`پرداخت ${p.id} به مبلغ ${T(p.amt)} ثبت شد (فیش ${F(p.ref)})`,v.by);save();render()})};
+const payR=id=>{if(!canAct('pay_add'))return toast('اجازه ثبت پرداخت ندارید');const r=S.reservations.find(x=>x.id==id);form('پرداخت جدید رزرو',[{k:'amt',l:'مبلغ (تومان)',t:'money',r:1},{k:'date',l:'تاریخ',d:todayJ(),j:1,r:1},...paymentFields(r.cust),{k:'by',l:'ثبت‌کننده',r:1,d:S.me||''}],{},v=>{const p=mkPay(v,cust(r.cust));if(!p)return false;S.me=v.by;r.pays.push(p);lg(r,`پرداخت ${p.id} به مبلغ ${T(p.amt)} ثبت شد (فیش ${F(p.ref)})`,v.by);save();render()})};
 const cancelR=id=>{const r=S.reservations.find(x=>x.id==id);form('ثبت درخواست لغو رزرو',[{k:'reason',l:'علت لغو',t:'area',w:1,r:1},{k:'date',l:'تاریخ درخواست',d:todayJ(),j:1,r:1},{k:'fine',l:'مبلغ کسر بابت لغو (قابل تنظیم)',t:'money',d:r.fine||RF()},{k:'by',l:'ثبت‌کننده',r:1,d:S.me||''}],0,v=>{const paid=rPaid(r);r.st='cancelling';r.fine=v.fine;r.cancel={reason:v.reason,date:v.date,fine:v.fine,refund:Math.max(0,paid-v.fine),h:[{s:0,d:v.date,by:v.by,doc:''}]};S.me=v.by;lg(r,`درخواست لغو ثبت شد (واحد تا تسویه نهایی قفل می‌ماند). علت: ${v.reason}. پرداختی ${T(paid)}، کسر ${T(v.fine)}، قابل استرداد ${T(r.cancel.refund)}`,v.by);save();render()})};
 function nextC(id){const r=S.reservations.find(x=>x.id==id),k=r.cancel.h.length,need=k==3||k==5;form('مرحله: '+CS[k],[{k:'date',l:'تاریخ انجام',d:todayJ(),j:1,r:1},{k:'doc',l:need?'شماره چک / حواله / سند':'شماره سند (اختیاری)',r:need},{k:'by',l:'انجام‌دهنده',r:1,d:S.me||''}],0,v=>{r.cancel.h.push({s:k,d:v.date,by:v.by,doc:v.doc});S.me=v.by;lg(r,`مرحله «${CS[k]}» انجام شد${v.doc?' – سند '+F(v.doc):''}`,v.by);if(k==5)r.pays.forEach(p=>p.s='ref');if(k==CS.length-1){r.st='cancel';r.pays.forEach(p=>p.s='closed');setSt(r.proj,r.unit,'free');lg(r,'تسویه نهایی؛ پرونده مختومه و واحد آزاد شد',v.by)}save();render()})}
 const toC=id=>{if(!canAct('cont_add'))return toast('اجازه ثبت قرارداد ندارید');const r=S.reservations.find(x=>x.id==id);addC({cust:r.cust,cash:r.plannedCash||0,installBudget:r.plannedInstallments||'',unit:r.proj+'|'+r.unit,total:r.doc?.total||unitSaleTotal(unitOf(r.proj,r.unit)),down:Math.max(r.need,rPaid(r)),resId:id,rdate:r.pays.at(-1)?.date||r.date})};
@@ -2294,16 +2332,16 @@ const chkF=()=>form('استعلام فیش / پرداخت',[{k:'ref',l:'شمار
   $('#modal').innerHTML=`<div class=box><h3 style="margin-top:0">نتیجه استعلام</h3>${lines}<div class=act><button onclick=closeM()>بستن</button></div></div>`;
   return false;
 });
-function msgs(id){const r=S.reservations.find(x=>x.id==id),c=cust(r.cust),u=unitTxt(r.proj,r.unit),p=rPaid(r),k=r.cancel||{fine:r.fine,refund:0},n=c.name,L=[['تأیید ثبت رزرو',`${n} عزیز، سلام و احترام.\nرزرو ${u} با دریافت ${T(p)} ثبت شد و واحد تا تاریخ ${F(r.deadline)} به نام شما نگه‌داری می‌شود. از اعتماد شما سپاسگزاریم و در تمام مراحل در کنار شما هستیم.\n${COMPANY}`],['یادآوری مهلت تکمیل وجه',`${n} عزیز، سلام و وقت بخیر.\nبه‌عنوان یادآوری دوستانه، مهلت تکمیل وجه رزرو ${u} تا تاریخ ${F(r.deadline)} است و مانده مبلغ ${T(Math.max(0,r.need-p))} می‌باشد. اگر برای هماهنگی یا تمدید مهلت نیاز به راهنمایی دارید، همکاران ما آماده‌اند.\n${COMPANY}`],['اطلاع‌رسانی لغو رزرو',`${n} عزیز، سلام و احترام.\nدرخواست لغو رزرو ${u} ثبت شد و شرایط شما را به‌خوبی درک می‌کنیم. طبق رزرونامه، از مبلغ پرداختی ${T(p)}، مبلغ ${T(k.fine)} کسر و ${T(k.refund)} به شما مسترد خواهد شد. مراحل تسویه طبق روال شرکت پیگیری می‌شود و از هر مرحله به شما اطلاع می‌دهیم.\n${COMPANY}`],['آماده بودن چک/وجه استرداد',`${n} عزیز، سلام و وقت بخیر.\nمبلغ استرداد رزرو ${u} آماده تحویل است. لطفاً با همراه داشتن مدارک لازم به دفتر مراجعه فرمایید تا مراحل تسویه نهایی انجام شود.\n${COMPANY}`]];
+function msgs(id){const r=S.reservations.find(x=>x.id==id),c=cust(r.cust),u=unitTxt(r.proj,r.unit),p=rPaid(r),k=r.cancel||{fine:r.fine,refund:0},n=c.name,L=[['تأیید ثبت رزرو',`${n} عزیز، سلام و احترام.\nرزرو ${u} با دریافت ${T(p)} ثبت شد و واحد تا تاریخ ${F(r.deadline)} به نام شما نگه‌داری می‌شود. از اعتماد شما سپاسگزاریم و در تمام مراحل در کنار شما هستیم.\n${COMPANY}`],['یادآوری مهلت تکمیل وجه',`${n} عزیز، سلام و وقت بخیر.\nبه‌عنوان یادآوری دوستانه، مهلت تکمیل وجه رزرو ${u} تا تاریخ ${F(r.deadline)} است و مانده مبلغ ${T(Math.max(0,reserveTotal(r)-p))} می‌باشد. اگر برای هماهنگی یا تمدید مهلت نیاز به راهنمایی دارید، همکاران ما آماده‌اند.\n${COMPANY}`],['اطلاع‌رسانی لغو رزرو',`${n} عزیز، سلام و احترام.\nدرخواست لغو رزرو ${u} ثبت شد و شرایط شما را به‌خوبی درک می‌کنیم. طبق رزرونامه، از مبلغ پرداختی ${T(p)}، مبلغ ${T(k.fine)} کسر و ${T(k.refund)} به شما مسترد خواهد شد. مراحل تسویه طبق روال شرکت پیگیری می‌شود و از هر مرحله به شما اطلاع می‌دهیم.\n${COMPANY}`],['آماده بودن چک/وجه استرداد',`${n} عزیز، سلام و وقت بخیر.\nمبلغ استرداد رزرو ${u} آماده تحویل است. لطفاً با همراه داشتن مدارک لازم به دفتر مراجعه فرمایید تا مراحل تسویه نهایی انجام شود.\n${COMPANY}`]];
  $('#modal').innerHTML=`<div class=box><h3 style="margin-top:0">پیام‌های آماده – ${esc(n)}</h3>${L.map((m,i)=>`<label>${m[0]}<textarea rows=5 id=m${i}>${esc(m[1])}</textarea></label><button class=sm onclick="cp(${i})">کپی</button><hr>`).join('')}<div class=act><a class=ph href="tel:${N(c.phone||'')}">☎ ${F(c.phone||'')}</a><button onclick=closeM()>بستن</button></div></div>`;openM()}
 const cp=i=>{const t=$('#m'+i);t.select();try{navigator.clipboard.writeText(t.value)}catch(e){document.execCommand('copy')}toast('کپی شد')};
-function rd(){const r=S.reservations.find(x=>x.id==V.id);if(!r)return res();const c=cust(r.cust),pd=rPaid(r),rem=Math.max(0,r.need-pd),d=diff(r.deadline),a=r.st=='active',k=r.cancel,cur=k?k.h.length:0;
+function rd(){const r=S.reservations.find(x=>x.id==V.id);if(!r)return res();const c=cust(r.cust),pd=rPaid(r),rem=Math.max(0,reserveTotal(r)-pd),d=diff(r.deadline),a=r.st=='active',k=r.cancel,cur=k?k.h.length:0;
  return `<section class="record-page reserve-record" dir="rtl"><div class=top><h2>پرونده رزرو ${r.no}</h2><div class="noprint reservation-actions"><button onclick="go('res')">بازگشت</button> ${a&&canAct('pay_add')?`<button class="pri" onclick="payR('${r.id}')">ثبت پرداخت</button>`: ''} <details class="record-menu action-menu"><summary>اقدام‌های پرونده</summary><div><button onclick="msgs('${r.id}')">پیام‌های آماده</button> <button onclick="openDoc('${r.id}','res')">رزرونامه (چاپ)</button>${a&&canAct('res_write')?` <button onclick="addR({editId:'${r.id}'})">ویرایش رزرو</button> <button class=x onclick="cancelR('${r.id}')">درخواست لغو</button>`:''}${canAct('cont_add')?` <button class=pri onclick="toC('${r.id}')">تبدیل به قرارداد</button>`:''}${canAct('res_write')?` <button class="btn-ghost danger" onclick="delR('${r.id}')">حذف کامل</button>`:''}</div></details></div></div>
  <header class="record-head"><span class="record-kind">رزروکننده</span><h2>${esc(c.name)}</h2><span class="badge ${a?'warn':''}">${RS[r.st]}</span></header>
- <section class="record-overview"><dl>${recordFacts([['ملک',unitTxt(r.proj,r.unit)],['شماره تماس',c.phone],['مهلت تکمیل وجه',r.deadline],['مانده تا تکمیل',T(rem)]])}</dl>${a&&d<0&&rem>0?`<p class="bad-txt">${F(-d)} روز از مهلت تکمیل وجه گذشته است</p>`:''}</section>
- <details class="record-fold"><summary>توافق مالی و مشخصات ثبت</summary>${financialSummary(r.doc?.total??unitSaleTotal(unitOf(r.proj,r.unit)),[['پیش‌پرداخت توافقی',r.need],['نقدی',r.plannedCash],['اقساط',r.plannedInstallments]])}<dl>${recordFacts([['پرداخت‌شده',T(pd)],['ثبت‌کننده',r.by],['تأییدکننده',r.appr],['تاریخ ثبت',r.date]])}</dl></details>
+ <section class="record-overview"><dl>${recordFacts([['ملک',unitTxt(r.proj,r.unit)],['شماره تماس',c.phone],['مهلت تکمیل وجه',r.deadline],['مبلغ کل',T(reserveTotal(r))],['میزان پرداختی',T(pd)],[pd>reserveTotal(r)?'مازاد واریزی':'الباقی مانده',T(Math.abs(reserveTotal(r)-pd))]])}</dl>${a&&d<0&&rem>0?`<p class="bad-txt">${F(-d)} روز از مهلت تکمیل وجه گذشته است</p>`:''}</section>
+ <details class="record-fold"><summary>توافق مالی و مشخصات ثبت</summary><dl>${recordFacts([['پرداخت‌شده',T(pd)],['ثبت‌کننده',r.by],['تأییدکننده',r.appr],['تاریخ ثبت',r.date]])}</dl></details>
  ${k?`<h3>فرآیند لغو و استرداد</h3><div class=st style="margin-bottom:10px">علت: ${esc(k.reason)}<br>پرداختی ${T(pd)} − کسر ${T(k.fine)} = <b>قابل استرداد ${T(k.refund)}</b></div><div class=fcs>${CS.map((s,i)=>{const h=k.h[i];return `<div class="fc ${h?'okish':i==cur?'today':''}"><b>${F(i+1)} — ${s}</b><span class=fd>${h?F(h.d)+' – '+esc(h.by)+(h.doc?' – سند '+F(h.doc):''):i==cur?'مرحله جاری':'در انتظار'}</span></div>`}).join('')}</div>${r.st=='cancelling'?`<button class="pri noprint" onclick="nextC('${r.id}')">انجام مرحله: ${CS[cur]}</button>`:''}`:''}
- <details class="record-fold"><summary>پرداخت‌های ثبت‌شده <span>${F(r.pays.length)}</span></summary>${tbl(['شناسه یکتا','تاریخ','مبلغ','پرداخت‌کننده (صاحب حساب)','حساب مبدأ','حساب دریافت شرکت','فیش / پیگیری','وضعیت'],r.pays.map((p,idx)=>`<tr><td>${esc(p.id||'—')}</td><td>${F(p.date)}</td><td>${money(p.amt)}</td><td>${esc(p.payer||'—')}${p.tp?` <span class="badge warn">شخص ثالث – ${esc(p.rel||'')} – تأیید: ${esc(p.appv||'')}</span>`:''}</td><td>${esc(F(p.acct||'—'))}</td><td>${esc(bankName(p.accountId)||'—')}</td><td>${F(p.ref||'—')}</td><td><span class="badge ${p.s=='closed'?'':'ok'}">${PS[p.s]||'تأییدشده'}</span> ${a&&canAct('pay_edit')?`<button class='sm' onclick="editReservationPayment('${r.id}',${idx})">ویرایش</button>`:''}</td></tr>`).join(''))}
+ <details class="record-fold"><summary>پرداخت‌های ثبت‌شده <span>${F(r.pays.length)}</span></summary><div class="reserve-payments">${r.pays.map((p,idx)=>`<article><header><strong>${T(p.amt)}</strong><time>${esc(F(p.date))}</time></header><dl>${recordFacts([['شناسه',p.id],['فیش / پیگیری',p.ref],['صاحب حساب مبدأ',p.payer],['حساب مبدأ',p.acct],['حساب شرکت',bankName(p.accountId)],['وضعیت',PS[p.s]],['رابطه',p.rel],['تأییدکننده',p.appv]])}</dl>${a&&canAct('pay_edit')?`<button class="sm" onclick="editReservationPayment('${r.id}',${idx})">ویرایش</button>`:''}</article>`).join('')||empty('هنوز پرداختی ثبت نشده است.')}</div>
  </details><details class="record-fold"><summary>تاریخچه پرونده</summary>${tbl(['تاریخ','ساعت','کاربر','رویداد'],(r.log||[]).map(l=>`<tr><td>${F(l.d)}</td><td>${F(l.h)}</td><td>${esc(l.by)}</td><td style="white-space:normal">${esc(l.t)}</td></tr>`).join('')||'<tr><td colspan=4>—</td></tr>')}</details></section>`}
 // سرنخ‌ها و قیف فروش
 const LS=['جذب (آگهی/تماس)','هدایت به کانال اطلاع‌رسانی','درخواست بازدید','بازدید انجام شد','جلسه با مسئول فروش','بازدید مجدد','تصمیم به خرید','رزرو','قرارداد','لغو / از دست رفته'],SRC=['دیوار','تلفن ثابت شرکت','موبایل','ایتا','بله','تلگرام','معرفی','سایر'];
@@ -3252,6 +3290,7 @@ async function bootData(){
     if(res.status===401)return showLogin();
     const body=await res.json().catch(()=>({}));
     if(!res.ok){$('#main').innerHTML='<div class=empty>'+esc(body.message||'بارگذاری ناموفق بود')+'</div>';return}
+    savedSnapshot=structuredClone(body.data);pendingWrite=null;
     applyState(body.data,body.version);
     try{const raw=sessionStorage.getItem('armanView');if(raw){const v=JSON.parse(raw);if(v&&v.n)V=v}}catch(e){}
     if(V.n==='users')V={n:'admin'};

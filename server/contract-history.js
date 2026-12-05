@@ -1,5 +1,4 @@
 import mongoose from 'mongoose';
-import { Contract } from './models.js';
 const eventSchema = new mongoose.Schema({contract:String,version:Number,actor:String,at:Date,changes:[String]}, {versionKey:false});
 eventSchema.index({contract:1,version:-1});
 export const ContractEvent=mongoose.model('ContractEvent',eventSchema);
@@ -14,9 +13,8 @@ function paymentMap(c){
   for(const p of c.movements||[])result.set('movement/'+p.id,[p.type,p.note,p.date,p.amt+' تومان',p.ref,p.paymentCheck?'چک '+p.paymentCheck:''].filter(Boolean).join(' · '));
   return result;
 }
-export async function recordFinancialChanges(contracts,session,user,version){
-  const existing=await Contract.find({},{cust:1,movements:1,inst:1,no:1,total:1,transfers:1}).session(session).lean();
-  const prior=new Map(existing.map(c=>[String(c._id),c]));
+export async function recordFinancialChanges(contracts,session,user,version,existing){
+  const prior=new Map(existing.map(c=>[c.id,c]));
   const events=[];
   for(const c of contracts){
     const previous=prior.get(c.id);

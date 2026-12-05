@@ -90,3 +90,9 @@
     .followup-ticket footer button { min-height:40px; }
   }
 }
+.reserve-record .reserve-payments{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:.75rem;padding:.75rem}
+.reserve-payments article,.reserve-live{min-width:0;background:#f6faf8;border:1px solid #d5e5dd;border-radius:.65rem;padding:.8rem}
+.reserve-payments header,.reserve-live{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.6rem}
+.reserve-record .reserve-payments dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:.5rem;margin:.75rem 0}
+.reserve-payments dl div,.reserve-live div{min-width:0;overflow-wrap:anywhere}
+.reserve-payments dd,.reserve-live dd{margin:0}.reserve-payments dt,.reserve-live dt{font-size:.82rem;color:#486659}

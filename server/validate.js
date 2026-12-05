@@ -75,7 +75,7 @@ function cleanDoc(html) {
 
 const unitSchema = z.object({
   id,
-  no: z.string().trim().min(1).max(40),
+  no: text(40),
   floor: text(40),
   kind: text(40),
   area: asNumber(1e7),
@@ -264,8 +264,8 @@ const paySchema = z.object({
   amt: asNumber(),
   date: jdate,
   ref: z.string().trim().min(1).max(80),
-  acct: z.string().trim().max(40),
-  payer: z.string().trim().min(1).max(200),
+  acct: text(40),
+  payer: text(200),
   tp: z.boolean().default(false),
   rel: text(200),
   appv: text(200),
@@ -622,7 +622,6 @@ export function validateState(raw) {
     }
     for (const pay of reservation.pays) {
       checkBank(pay);
-      if(!pay.acct&&!pay.paymentCheck)throw new AppError('شماره حساب پرداخت رزرو لازم است');
       if (payIds.has(pay.id)) throw new AppError('شناسه پرداخت رزرو تکراری است');
       payIds.add(pay.id);
       rememberRef(pay.ref,reservation.no+" / "+pay.date+" / "+pay.amt);

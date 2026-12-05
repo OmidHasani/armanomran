@@ -75,26 +75,18 @@
     }
     const describe=(pairs)=>pairs.filter(([,n])=>n>0).map(([label,n])=>label+' '+amount(n)).join('، ');
     if(k==='res'){
-      const paid=totalOf(r.pays||[]), total=num(d.total)||unitSaleTotal(u);
-      const planned=totalOf(d.schedule||[]);
+      const paid=totalOf(r.pays||[]), total=reserveTotal(r);
       v.total=amount(total);
-      const split=describe([['پیش‌پرداخت توافق‌شده',r.need],['سهم نقدی',r.plannedCash],['سهم اقساط',r.plannedInstallments]]);
-      v.priceSummary=split?'توافق پرداخت: '+split+'.':'';
-      for(const x of r.pays||[])receipt(x,'رزرو');
-      for(const s of d.schedule||[]){
-        if(s.amt||s.date)obligation('پرداخت برنامه‌ریزی‌شده: '+(amount(s.amt)||blank)+' تا تاریخ '+(date(s.date)||blank)+'.');
-      }
+      (r.pays||[]).forEach((pay,index)=>{
+        const account=pay.accountId?bankDoc(pay.accountId):bank;
+        const details=[d.fromBank&&'از بانک '+d.fromBank,pay.acct&&'از حساب '+F(pay.acct),pay.payer&&'به نام '+pay.payer,
+          pay.ref&&'به شماره پیگیری '+F(pay.ref),account.payName&&'به حساب '+account.payName,
+          account.payBank&&'نزد بانک '+account.payBank,account.paySheba&&'به شماره شبا '+F(account.paySheba)].filter(Boolean);
+        line(receiptLines,'receiptLine',F(index+1)+'. مبلغ '+amount(pay.amt)+' در تاریخ '+date(pay.date)+' '+details.join('، ')+' واریز گردیده است.');
+      });
       const net=total-paid;
-      v.reserveBalance='جمع واریزهای ثبت‌شده '+amount(paid)+' است. '+
-        (net>=0?'مانده قیمت واحد پس از این واریزها '+amount(net):'مازاد واریزی نسبت به قیمت واحد '+amount(-net))+' است.'+
-        (planned>0&&net>=planned?' پس از اجرای پرداخت‌های زمان‌بندی‌شده، مانده قیمت واحد '+amount(net-planned)+' خواهد بود.':'')+
-        (r.need>0?' مانده پیش‌پرداخت توافق‌شده '+amount(Math.max(0,r.need-paid))+' است.':'');
-      if(!total){
-        v.total='';
-        v.reserveBalance='جمع واریزهای ثبت‌شده '+amount(paid)+' است. قیمت واحد برای محاسبه مانده ثبت نشده است.';
-        notes.push('قیمت کل واحد مشخص نشده است.');
-      }
-      if(total&&(net<0||planned+paid>total))notes.push('جمع وجوه و برنامه پرداخت را با قیمت واحد تطبیق دهید.');
+      v.reserveBalance='جمع مبالغ پرداختی '+amount(paid)+' است. '+(net<0?'مازاد واریزی معادل '+amount(-net)+' است.':
+        'همچنین مقرر گردید باقی‌مانده مبلغ رزرونامه، معادل '+amount(net)+'، حداکثر تا تاریخ '+(date(r.deadline)||blank)+' تسویه و نسبت به تنظیم قرارداد نهایی اقدام گردد.');
       Object.assign(v,{deadline:date(r.deadline),fee:amount(r.fine??S.cfg.fine),refund:words(num(d.refundMonths)||3)+' ماه',support:d.supportPhone||'۰۹۱۳۳۲۰۶۶۲۵'});
     }else{
       const items=(r.inst||[]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)));
@@ -196,7 +188,7 @@
   }
   async function populate(r,k,raw=false){
     if(!cache.has(k)){
-      const response=await fetch('/templates/'+k+'.docx?v=2');
+      const response=await fetch('/templates/'+k+'.docx?v=3');
       if(!response.ok)throw Error('قالب Word در دسترس نیست');
       cache.set(k,await response.arrayBuffer());
     }
@@ -232,7 +224,9 @@
         const original=runs.map(t=>t.textContent).join('').trim();
         if(!raw&&path==='word/document.xml'&&!original.includes('{{')&&original.length>=35&&original.length<=1000&&
            !para.getElementsByTagNameNS(W,'p').length&&!para.getElementsByTagNameNS(W,'br').length){
-          const id='clause_'+k+'_'+index, value=overrides[id]||original;
+          // Keep saved edits attached to the same clause of the previous reservation template.
+          const legacyIndex=k==='res'?({4:7,5:8,6:9,7:10,8:11,9:12,10:13,11:16,12:17,13:18,14:19,15:20,16:21}[index]??index):index;
+          const id='clause_'+k+'_'+legacyIndex, value=overrides[id]||original;
           clauses.set(id,{original,value});
           if(value!==original){
             runs[0].textContent=value;
@@ -320,7 +314,7 @@
     function download(blob,raw){
       const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=titles[k]+'-'+(raw?'خام':r.no)+'.docx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     }
-    btn('raw').onclick=async()=>{try{download((await populate(r,k,true)).blob,true)}catch{toast('دریافت فرم خام انجام نشد')}};
+    btn('raw').onclick=async()=>{try{if(k==='res'){const response=await fetch('/templates/res-blank.docx');if(!response.ok)throw Error();download(await response.blob(),true);return;}download((await populate(r,k,true)).blob,true)}catch{toast('دریافت فرم خام انجام نشد')}};
     try{
       const {blob,fields,notes,clauses}=await populate(r,k);
       if(!host.isConnected)return;
@@ -329,7 +323,7 @@
       status.textContent=[...notes,status.textContent].join(' ');
       const write=k==='res'?(r.st==='active'&&canAct('res_write')):canAct('cont_edit');
       const config={res:window.editReserveDoc,lease:window.editLeaseDoc,invest:window.editInvestDoc}[k];
-      form.innerHTML=(write?'<button type="button" data-agreement>ویرایش اطلاعات پرونده و مبالغ</button>':'')+(write&&config?'<button type="button" data-config>مشخصات تکمیلی و برنامه پرداخت</button>':'')+'<div class="source-grid">'+[...fields.values()].map(f=>`<label>${esc(f.label)}<input data-id="${esc(f.id)}" maxlength="1000" value="${esc(String(f.value))}" ${write&&!f.locked?'':'readonly'}></label>`).join('')+'</div>'+(write?'<button class="pri">ذخیره اطلاعات سند</button>':'');
+      form.innerHTML=(write?'<button type="button" data-agreement>ویرایش اطلاعات پرونده و مبالغ</button>':'')+(write&&config?'<button type="button" data-config>'+(k==='res'?'مشخصات تکمیلی رزرونامه':'مشخصات تکمیلی و برنامه پرداخت')+'</button>':'')+'<div class="source-grid">'+[...fields.values()].map(f=>`<label>${esc(f.label)}<input data-id="${esc(f.id)}" maxlength="1000" value="${esc(String(f.value))}" ${write&&!f.locked?'':'readonly'}></label>`).join('')+'</div>'+(write?'<button class="pri">ذخیره اطلاعات سند</button>':'');
       if(write&&clauses.size){
         const body=document.createElement('details');
         body.className='source-clauses';
@@ -353,6 +347,7 @@
         r.sourceFields=next;if(await persistOk('اطلاعات سند ذخیره شد'))render();
       };
       btn('word').disabled=false;btn('word').onclick=()=>download(blob,false);
+      preview.dataset.kind=k;
       await docx.renderAsync(blob,preview,preview,{className:'source-page',useBase64URL:true,ignoreLastRenderedPageBreak:true});
       await paginatePreview(preview);
       btn('print').disabled=false;btn('print').onclick=()=>window.print();

@@ -150,7 +150,7 @@ export async function syncLegalReferrals(by = 'سامانه') {
 
   for (const reservation of reservations) {
     if (reservation.st !== 'active') continue;
-    const rem = Math.max(0, (reservation.need || 0) - (reservation.pays || []).reduce((s, p) => s + (p.amt || 0), 0));
+    const rem = Math.max(0, (reservation.doc?.total || reservation.need || 0) - (reservation.pays || []).reduce((s, p) => s + (p.amt || 0), 0));
     if (rem <= 0) continue;
     const d = diffDays(reservation.deadline);
     if (d > -cfg.legalDays) continue;
@@ -181,7 +181,7 @@ export async function syncLegalReferrals(by = 'سامانه') {
       reservation: {
         id: String(reservation._id),
         no: reservation.no,
-        need: reservation.need || 0,
+        need: reservation.doc?.total || reservation.need || 0,
         paid,
         deadline: reservation.deadline,
         st: reservation.st,
@@ -190,7 +190,7 @@ export async function syncLegalReferrals(by = 'سامانه') {
         due: rem,
         paid,
         remaining: rem,
-        contractTotal: reservation.need || 0,
+        contractTotal: reservation.doc?.total || reservation.need || 0,
         overdueAmt: rem,
       },
       follows: [],

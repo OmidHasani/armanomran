@@ -1,5 +1,5 @@
 import {Activity} from './activity.js';
-import {changes,mergeState} from './state-access.js';
+import {changes,mergeState,scopedState,modules} from './state-access.js';
 import {DossierFile} from './files.js';
 import {allocations} from './payment-checks.js';
 import {recordFinancialChanges} from './contract-history.js';
@@ -21,24 +21,42 @@ function maxTrailing(items, pick) {
   return max;
 }
 
-async function replaceAll(Model, docs, session) {
-  const existing = await Model.find({}, { createdAt: 1 }).session(session).lean();
-  const created = new Map(existing.map((doc) => [String(doc._id), doc.createdAt]));
-  const now = new Date();
-  const ids = docs.map((doc) => doc._id);
-  await Model.deleteMany({ _id: { $nin: ids } }).session(session);
-  if (!docs.length) return;
-  await Model.bulkWrite(docs.map((doc) => ({
-    replaceOne: {
-      filter: { _id: doc._id },
-      replacement: {
-        ...doc,
-        createdAt: created.get(String(doc._id)) || now,
-        updatedAt: now,
-      },
-      upsert: true,
-    },
-  })), { session });
+function applyDelta(user, prior, patch) {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new AppError('تغییرات ارسالی نامعتبر است');
+  const view = {...scopedState(user, prior)};
+  for (const [key, value] of Object.entries(patch)) {
+    if (['cfg','pn','rn','cn','me'].includes(key)) { view[key] = value; continue; }
+    if (!Object.hasOwn(modules,key) || !Array.isArray(value?.put) || !Array.isArray(value.remove))
+      throw new AppError('بخش ارسالی نامعتبر است');
+    const rows = new Map(view[key].map(row => [row.id, row]));
+    for (const id of value.remove) rows.delete(id);
+    for (const row of value.put) {
+      if (!row || typeof row.id !== 'string') throw new AppError('شناسه پرونده نامعتبر است');
+      rows.set(row.id, row);
+    }
+    view[key] = [...rows.values()];
+  }
+  return view;
+}
+
+async function writeChanges(Model, before, after, serialize, session) {
+  const prior = new Map(before.map(row => [row.id,row]));
+  const changed = after.filter(row => {
+    const old = prior.get(row.id);
+    prior.delete(row.id);
+    return !old || JSON.stringify(old) !== JSON.stringify(row);
+  });
+  const removed = [...prior.keys()];
+  if (removed.length) await Model.deleteMany({_id: {$in: removed}}, {session});
+  if (changed.length) {
+    const existing = await Model.find({_id: {$in: changed.map(row=>row.id)}}, {createdAt:1}).session(session).lean();
+    const dates = new Map(existing.map(doc=>[doc._id,doc.createdAt]));
+    const now = new Date();
+    await Model.bulkWrite(changed.map(row=>({replaceOne:{
+      filter:{_id:row.id}, replacement:{...serialize(row),createdAt:dates.get(row.id)||now,updatedAt:now},upsert:true
+    }})),{session});
+  }
+  return {changed,removed};
 }
 
 function projectDoc(project) {
@@ -362,10 +380,15 @@ async function readCollections() {
   };
 }
 
-export async function saveState(user, version, raw, afterPersist) {
+export async function saveState(user, version, raw, afterPersist, patch, requestId) {
+  if(requestId != null && (typeof requestId!=='string' || !/^[a-zA-Z0-9-]{12,80}$/.test(requestId)))throw new AppError('شناسه درخواست نامعتبر است');
+  if(requestId){
+    const ack=await Meta.findOne({_id:'crm',requestId,updatedBy:user.username,version:version+1}).select('version pn rn cn -_id').lean();
+    if(ack)return ack;
+  }
   const prior=await loadState();
   if(prior.version!==version){const err=new AppError('نسخه داده تغییر کرده است. صفحه را تازه‌سازی کنید.',409);err.version=prior.version;throw err}
-  const data = validateState(mergeState(user,raw,prior.data));
+  const data = validateState(mergeState(user,patch===undefined?raw:applyDelta(user,prior.data,patch),prior.data));
   const previousChecks=new Set(allocations(prior.data).map(r=>r.check));
   const eligible=new Set(data.checks.filter(c=>['pending','cleared'].includes(c.status)).map(c=>c.id));
   if(allocations(data).some(r=>!eligible.has(r.check)&&!previousChecks.has(r.check)))throw new AppError('این چک با وضعیت فعلی قابل تخصیص نیست');
@@ -387,26 +410,27 @@ export async function saveState(user, version, raw, afterPersist) {
         error.version = current;
         throw error;
       }
-      const events=changes(prior.data,data,user);
+      const before=validateState(prior.data);
+      const events=changes(before,data,user,true);
       if(events.length)await Activity.insertMany(events,{session});
-      await replaceAll(Project, data.projects.map(projectDoc), session);
-      await DossierFile.deleteMany({kind:'customer',parent:{$nin:data.customers.map(x=>x.id)}}).session(session);
-      await DossierFile.deleteMany({kind:'contract',parent:{$nin:data.contracts.map(x=>x.id)}}).session(session);
-      await replaceAll(Customer, data.customers.map(customerDoc), session);
-      await recordFinancialChanges(data.contracts,session,user,current+1);
-      await replaceAll(Contract, data.contracts.map(contractDoc), session);
-      await replaceAll(Reservation, data.reservations.map(reservationDoc), session);
-      await replaceAll(Lead, data.leads.map(leadDoc), session);
-      await replaceAll(Party, data.parties.map(partyDoc), session);
-      await replaceAll(Ledger, data.ledger.map(ledgerDoc), session);
-      await replaceAll(Check, data.checks.map(checkDoc), session);
+      for(const [key,Model,serialize] of [
+        ['projects',Project,projectDoc],['customers',Customer,customerDoc],['contracts',Contract,contractDoc],
+        ['reservations',Reservation,reservationDoc],['leads',Lead,leadDoc],['parties',Party,partyDoc],
+        ['ledger',Ledger,ledgerDoc],['checks',Check,checkDoc]
+      ]){
+        const {removed,changed}=await writeChanges(Model,before[key],data[key],serialize,session);
+        if(removed.length && ['customers','contracts'].includes(key))
+          await DossierFile.deleteMany({kind:key==='customers'?'customer':'contract',parent:{$in:removed}},{session});
+        if(key==='contracts' && changed.length)
+          await recordFinancialChanges(changed,session,user,current+1,before.contracts);
+      }
       const now = new Date();
       const nextVersion = current + 1;
       await Meta.updateOne(
         { _id: 'crm' },
         {
           $set: {
-            version: nextVersion,
+            version: nextVersion, requestId: requestId || null,
             drafts: data.cfg.drafts ?? meta?.drafts ?? [],
             accounts: data.cfg.accounts ?? meta?.accounts ?? [],
             fine: data.cfg?.fine > 0 ? data.cfg.fine : (meta?.fine ?? DEFAULT_FINE),

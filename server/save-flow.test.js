@@ -234,3 +234,21 @@ test('postal codes keep leading zeros and accept Persian digits',()=>{
   data.customers[0].postal='123';
   assert.throws(()=>validateState(data));
 });
+
+test('two unnumbered units remain distinct and reservation receipts can omit origin details', () => {
+  const prior = priorState();
+  const next = commit(staff, prior, data => {
+    for (const unit of data.projects[0].units) unit.no = '';
+    data.reservations.push({
+      id: 'reserv01', no: 'ر-1001', proj: 'proj0001', unit: 'unit0002', cust: 'cust0001',
+      need: 0, fine: 0, date: '1405/01/01', deadline: '1405/01/15', st: 'active',
+      doc: {total: 12000},
+      pays: [{id:'پ-1001', amt:3000, date:'1405/01/01', ref:'123456'}]
+    });
+  });
+  assert.deepEqual(next.projects[0].units.map(unit => [unit.no,unit.st]), [['','free'],['','res']]);
+  const reservation = next.reservations[0];
+  assert.equal(reservation.pays[0].acct, '');
+  assert.equal(reservation.pays[0].payer, '');
+  assert.equal(reservation.doc.total - reservation.pays[0].amt, 9000);
+});

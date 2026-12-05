@@ -188,7 +188,7 @@ function filterPeople(query) {
 
 function reservationCard(r,index) {
   const paid=rPaid(r);
-  const remaining=Math.max(0,r.need-paid);
+  const remaining=Math.max(0,reserveTotal(r)-paid);
   const days=diff(r.deadline);
   const due=r.st==='active'&&remaining>0&&days<=7;
   const person=cust(r.cust);
@@ -198,7 +198,7 @@ function reservationCard(r,index) {
   return `<article data-open-card class="booking" data-search="${esc(search)}" data-status="${esc(r.st)}">
     <header><b>${esc(r.no)}</b><span class="badge ${r.st==='active'?'ok':r.st==='cancelling'?'warn':''}">${esc(RS[r.st]||'—')}</span></header>
     <h3>${esc(person.name)}</h3><p>${esc(unit)}</p>
-    <dl><div><dt>وجه پرداخت‌شده</dt><dd>${T(paid)}</dd></div><div><dt>مانده رزرو</dt><dd>${T(remaining)}</dd></div></dl>
+    <dl><div><dt>مبلغ کل</dt><dd>${T(reserveTotal(r))}</dd></div><div><dt>وجه پرداخت‌شده</dt><dd>${T(paid)}</dd></div><div><dt>مانده رزرو</dt><dd>${T(remaining)}</dd></div></dl>
     <div class="booking-due">مهلت تکمیل وجه <b>${esc(F(r.deadline))}</b>${due?`<span class="badge ${days<0?'bad':'warn'}">${days<0?F(-days)+' روز تأخیر':days===0?'امروز':F(days)+' روز مانده'}</span>`:''}</div>
     ${cancelStep?`<p>مرحله لغو — ${esc(cancelStep)}</p>`:''}
     <footer><button data-card-primary onclick="go('rd',S.reservations[${index}].id)">پرونده رزرو ‹</button>${canAct('res_write')?`<button class="sm x" onclick="delR(S.reservations[${index}].id)">حذف</button>`:''}</footer></article>`;

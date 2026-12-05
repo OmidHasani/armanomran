@@ -233,7 +233,7 @@ api.put('/state', requireAuth, wrap(async (req, res) => {
   if (!canSaveState(req.user)) throw new AppError('اجازه ثبت و ویرایش ندارید', 403);
   const version = Number(req.body?.version ?? 0);
   if (!Number.isInteger(version) || version < 0) throw new AppError('نسخه داده‌ها نامعتبر است');
-  const saved = await saveState(req.user, version, req.body?.data);
+  const saved = await saveState(req.user, version, req.body?.data, undefined, req.body?.patch, req.body?.requestId);
   syncLegalReferrals(req.user.name || req.user.username).catch(() => {});
   res.json(saved);
 }));

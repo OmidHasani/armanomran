@@ -4,7 +4,7 @@ const { Schema } = mongoose;
 
 const unitSchema = new Schema({
   id: { type: String, required: true },
-  no: { type: String, required: true },
+  no: { type: String, default: '' },
   floor: { type: String, default: '' },
   kind: { type: String, default: '' },
   area: { type: Number, required: true },
@@ -256,6 +256,7 @@ leadSchema.index({ stage: 1 });
 leadSchema.index({ rep: 1 });
 
 const metaSchema = new Schema({
+  requestId: String,
   drafts: Schema.Types.Mixed,
   accounts: Schema.Types.Mixed,
   _id: { type: String, default: 'crm' },

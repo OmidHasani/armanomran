@@ -473,14 +473,14 @@ export async function createWorkCase(body, user) {
     const proj = await Project.findById(r.proj).lean();
     const u = (proj?.units || []).find((x) => x.id === r.unit) || {};
     const paid = (r.pays || []).reduce((s, p) => s + (p.amt || 0), 0);
-    const rem = Math.max(0, (r.need || 0) - paid);
+    const rem = Math.max(0, (r.doc?.total || r.need || 0) - paid);
     customer = customerSnap(cust);
     project = projectSnap(proj);
     propertyUnit = unitSnap(u);
     reservation = {
-      id: String(r._id), no: r.no, need: r.need || 0, paid, deadline: r.deadline, st: r.st,
+      id: String(r._id), no: r.no, need: r.doc?.total || r.need || 0, paid, deadline: r.deadline, st: r.st,
     };
-    chart = { due: rem, paid, remaining: rem, contractTotal: r.need || 0, overdueAmt: rem };
+    chart = { due: rem, paid, remaining: rem, contractTotal: r.doc?.total || r.need || 0, overdueAmt: rem };
     finalKind = 'reservation';
     finalTitle = finalTitle || `رزرو ${r.no}`;
   } else if (kind === 'contract' || body?.contractId) {

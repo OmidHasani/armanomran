@@ -202,8 +202,8 @@ export function mergeState(user,raw,prior){
   for(const k of ['fine','days','autoLegal','legalDays'])data.cfg[k]=prior.cfg[k];
   return data;
 }
-export function changes(before,after,user){
-  const events=[],prior=validateState(before);
+export function changes(before,after,user,normalized=false){
+  const events=[],prior=normalized?before:validateState(before);
   for(const [key,title] of Object.entries(labels)){
     const old=new Map(prior[key].map(r=>[r.id,r]));
     const add=(action,row,fields)=>events.push({actor:user.name,user:user.username,action:action+' '+title,target:row.no||row.name||row.id,details:fields.join('، ')});

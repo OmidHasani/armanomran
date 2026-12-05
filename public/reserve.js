@@ -77,23 +77,9 @@
     }).join('');
   }
 
-  function scheduleLinesHtml(x) {
-    const rows = (x.schedule || []).filter((s) => Number(s.amt) > 0 || (s.date || '').trim());
-    if (!rows.length) {
-      return `<p class=art>مقرر گردید مبلغ ${dots(28)} را حداکثر تا تاریخ ${dots(12)} به حساب ${esc(x.payName)} نزد بانک ${esc(x.payBank)}، به شماره کارت ${F(x.payCard)}، شماره شبا ${F(x.paySheba)} و شماره حساب ${F(x.payAcct)} واریز گردد.</p>`;
-    }
-    const parts = rows.map((s, i) => {
-      const amt = Number(s.amt) > 0 ? WW(s.amt) : dots(24);
-      const date = s.date ? F(s.date) : dots(12);
-      const lead = i === 0 ? 'مقرر گردید مبلغ' : 'و مبلغ';
-      return `${lead} ${esc(amt)} را حداکثر تا تاریخ ${date}`;
-    });
-    return `<p class=art>${parts.join(' ')} به حساب ${esc(x.payName)} نزد بانک ${esc(x.payBank)}، به شماره کارت ${F(x.payCard)}، شماره شبا ${F(x.paySheba)} و شماره حساب ${F(x.payAcct)} واریز گردد.</p>`;
-  }
-
-  function remainingHtml(r, x, paidSumAmt, schedSum) {
-    const rem = Math.max(0, Math.round(Number(x.total) || 0) - Math.round(paidSumAmt) - Math.round(schedSum));
-    const remTxt = rem > 0 ? WW(rem) : (Number(x.total) ? WW(0) : dots(28));
+  function remainingHtml(r, x, paidSumAmt) {
+    const rem = Math.max(0, Math.round(Number(x.total) || 0) - Math.round(paidSumAmt));
+    const remTxt = rem > 0 ? WW(rem) : (Number(x.total) ? 'صفر تومان' : dots(28));
     const dl = r.deadline ? F(r.deadline) : dots(12);
     return `<p class=art>همچنین مقرر گردید باقی‌مانده مبلغ رزرونامه، معادل ${esc(remTxt)}، حداکثر تا تاریخ ${dl} تسویه و نسبت به تنظیم قرارداد نهایی اقدام گردد.</p>`;
   }
@@ -101,7 +87,6 @@
   function reserveDoc(r, cu, p, u) {
     const x = reserveDocDefaults(r, cu, p, u);
     const paidSumAmt = sum(r.pays || [], (pay) => pay.amt);
-    const schedSum = sum(x.schedule || [], (s) => Number(s.amt) || 0);
     const fine = Number(r.fine ?? RF());
     const floorUnit = `طبقه ${fillOr(x.floor, '....')}– واحد ${fillOr(F(x.unitNo), '....')}`;
     const totalTxt = Number(x.total) > 0 ? WW(x.total) : dots(36);
@@ -111,8 +96,7 @@
     const body = `${head}
 <p class=art>${who} به شماره ملی ${F(cu.nid || dots(10))} و شماره همراه ${F(cu.phone || dots(11))} جهت رزرو یک واحد آپارتمان واقع در ${esc(floorUnit)} به نشانی ${esc(fillOr(x.loc, '................................'))} به مبلغ کل ${esc(totalTxt)}، مبالغ زیر را پرداخت نموده‌اند:</p>
 ${paidLinesHtml(r, x)}
-${scheduleLinesHtml(x)}
-${remainingHtml(r, x, paidSumAmt, schedSum)}
+${remainingHtml(r, x, paidSumAmt)}
 <p class=art>در صورت عدم واریز هر یک از مبالغ مذکور در سررسیدهای تعیین‌شده، رزرو‌نامه حاضر خودبه‌خود منفسخ و از درجه اعتبار ساقط خواهد شد.</p>
 <p class=art-title>شرایط و ضوابط رزرو واحد</p>
 <p class=art><b>۱.</b> رزرو واحد صرفاً به‌منظور اختصاص موقت واحد به متقاضی و فراهم نمودن فرصت لازم جهت انجام امور مالی و قراردادی بوده و تا زمان تسویه کامل مبلغ و تنظیم قرارداد نهایی، هیچ‌گونه تعهد قطعی نسبت به انتقال واحد ایجاد نمی‌نماید.</p>
@@ -142,7 +126,7 @@ ${inlineSig()}
     m.innerHTML = `<div class="box lease-box">
       <div class="lease-form-head">
         <h3>تکمیل فیلدهای رزرونامه</h3>
-        <p class=fd>نام، کد ملی، همراه، پرداخت‌های ثبت‌شده و مهلت از پرونده خوانده می‌شود. اقساط آینده و مبلغ کل را اینجا کامل کنید.</p>
+        <p class=fd>نام، کد ملی، همراه، پرداخت‌های ثبت‌شده و مهلت از پرونده خوانده می‌شود. مشخصات سند و مبلغ کل را اینجا کامل کنید.</p>
       </div>
       <div class="crm-snap">
         <div class="crm-snap-h">اطلاعات متصل از سامانه</div>
@@ -177,17 +161,7 @@ ${inlineSig()}
         </div>
       </div>
       <div class=lease-sec>
-        <h4>۲. اقساط آینده (هنوز پرداخت‌نشده)</h4>
-        <p class=fd>مانده نهایی تا مهلت رزرو خودکار از مبلغ کل منهای پرداخت‌ها و این اقساط حساب می‌شود.</p>
-        <div class=grid>
-          ${[0, 1, 2, 3].map((i) => `
-            <label>مبلغ قسط ${F(i + 1)}<input name=samt${i} inputmode=numeric></label>
-            <label>سررسید قسط ${F(i + 1)}<input name=sdate${i} readonly style="cursor:pointer" placeholder="انتخاب از تقویم"></label>
-          `).join('')}
-        </div>
-      </div>
-      <div class=lease-sec>
-        <h4>۳. حساب مقصد شرکت</h4>
+        <h4>۲. حساب مقصد شرکت</h4>
         <div class=grid>
           <label>بانک<input name=payBank></label>
           <label>شماره کارت<input name=payCard inputmode=numeric></label>
@@ -212,22 +186,9 @@ ${inlineSig()}
     const totalEl = m.querySelector('[name=total]');
     totalEl.value = init.total ? money(init.total) : '';
     totalEl.oninput = function () { fmtIn(this); };
-    init.schedule.forEach((s, i) => {
-      const a = m.querySelector(`[name=samt${i}]`);
-      const d = m.querySelector(`[name=sdate${i}]`);
-      a.value = s.amt ? money(s.amt) : '';
-      a.oninput = function () { fmtIn(this); };
-      d.value = s.date ? F(s.date) : '';
-      bindDate(d);
-    });
     m.querySelector('#ok').onclick = () => {
       const numMoney = (el) => num(el.value);
-      const schedule = [0, 1, 2, 3].map((i) => {
-        const amt = numMoney(m.querySelector(`[name=samt${i}]`));
-        let date = m.querySelector(`[name=sdate${i}]`).value.trim();
-        if (date) date = normJ(date) || date;
-        return { amt, date };
-      }).filter((s) => s.amt > 0 || s.date);
+      if(!numMoney(totalEl))return toast('مبلغ کل را وارد کنید');
       r.doc = {
         ...(r.doc || {}),
         title: m.querySelector('[name=title]').value,
@@ -238,7 +199,6 @@ ${inlineSig()}
         fromBank: m.querySelector('[name=fromBank]').value.trim(),
         supportPhone: m.querySelector('[name=supportPhone]').value.trim(),
         refundMonths: parseInt(N(m.querySelector('[name=refundMonths]').value), 10) || 3,
-        schedule,
         payBank: m.querySelector('[name=payBank]').value.trim(),
         payCard: m.querySelector('[name=payCard]').value.trim(),
         paySheba: m.querySelector('[name=paySheba]').value.trim(),

@@ -77,3 +77,11 @@
 @page agreement{size:A4;margin:0}
 @media print{body:has(.source-form){page:agreement}}
 @media print{.follow-reminder{display:none!important}}
+.source-preview[data-kind=res] section.source-page::before{border:.8mm double #383838}
+.source-preview[data-kind=res] .source-page article p{line-height:1.28!important;margin-bottom:2pt!important;text-align:justify}
+.source-preview[data-kind=res] .source-page article :is(p,span){font-size:13pt!important}
+@media print{
+  body:has(.source-form)>:not(#shell){display:none!important}
+  body:has(.source-form) :is(#shell,#main,.source-form,.source-preview,.source-page-wrapper){padding:0!important;margin:0!important;min-height:0!important;border:0!important}
+  body:has(.source-form) section.source-page{height:296.8mm!important;min-height:296.8mm!important}
+}

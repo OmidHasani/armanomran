@@ -179,25 +179,32 @@ function addR(pre={}){
     section('طرف رزرو و مشخصات ملک'),{k:'project',l:'پروژه',t:'select',r:1,o:[['','انتخاب پروژه'],...S.projects.map(p=>[p.id,p.name])]},
     {k:'unit',l:'واحد',t:'select',r:1,o:unitOpts(init.unit)},{k:'cust',l:'رزروکننده',t:'select',r:1,o:customerOptions()},
     {k:'date',l:'تاریخ رزرونامه',j:1,r:1,d:todayJ()},section('مبالغ و مهلت رزرو'),
-    {k:'total',l:'قیمت کل واحد (تومان)',t:'money'},{k:'need',l:'پیش‌پرداخت توافق‌شده (تومان)',t:'money'},
-    {k:'plannedCash',l:'تسویه نقدی توافق‌شده (اختیاری)',t:'money'},{k:'plannedInstallments',l:'سهم اقساط توافق‌شده (اختیاری)',t:'money'},
+    {k:'total',l:'مبلغ کل رزرونامه (تومان)',t:'money',r:1},
+    {t:'html',html:'<div class="reserve-live" aria-live="polite"></div>'},
     {k:'fine',l:'کسری انصراف (تومان)',t:'money',d:RF()},{k:'deadline',l:'مهلت تکمیل وجه',j:1,r:1,d:addD(todayJ(),RD())},
     ...(!r?[section('واریز اولیه (اختیاری)'),{k:'amt',l:'مبلغ واریزی (تومان)',t:'money'},{k:'pdate',l:'تاریخ واریز',j:1,d:todayJ()},...paymentFields().map(f=>({...f,r:0}))]:[]),
     section('ثبت و تأیید'),{k:'by',l:'ثبت‌کننده',d:actor(),r:1},{k:'appr',l:'تأییدکننده',r:1}
   ],init,v=>{
     const [pid,unit]=v.unit.split('|');
     if((!r||r.unit!==unit||r.proj!==pid)&&unitOf(pid,unit).st!=='free'){toast('واحد آزاد نیست');return false}
-    if([v.total,v.need,v.fine,v.amt,v.plannedCash,v.plannedInstallments].some(x=>x<0)){toast('مبلغ منفی معتبر نیست');return false}
-    if(v.deadline<v.date||((v.need+v.plannedCash+v.plannedInstallments)>v.total&&v.total)){toast('مهلت رزرو یا مبلغ پیش‌پرداخت را بررسی کنید');return false}
-    if(v.amt&&(!v.ref||!v.acct&&!v.paymentCheck||!v.pdate)){toast('برای واریز، تاریخ، حساب مبدأ و شماره پیگیری لازم است');return false}
-    const pay=v.amt?mkPay({...v,date:v.pdate,payer:v.payer||cust(v.cust).name},cust(v.cust)):null;
+    if([v.total,v.fine,v.amt].some(x=>x<0)){toast('مبلغ منفی معتبر نیست');return false}
+    if(v.deadline<v.date||v.total<=0){toast('مبلغ کل و مهلت رزرو را بررسی کنید');return false}
+    if(v.amt&&(!v.ref||!v.pdate)){toast('برای واریز، تاریخ و شماره پیگیری لازم است');return false}
+    const pay=v.amt?mkPay({...v,date:v.pdate,payer:v.payer},cust(v.cust)):null;
     if(v.amt&&!pay)return false;
     const row=r||{id:uid(),no:nextReserveNo(v.date),st:'active',log:[],pays:pay?[pay]:[]};
-    Object.assign(row,{cust:v.cust,proj:pid,unit,need:v.need,plannedCash:v.plannedCash,plannedInstallments:v.plannedInstallments,fine:v.fine,deadline:v.deadline,date:v.date,by:v.by,appr:v.appr,doc:{...row.doc,total:v.total}});
+    Object.assign(row,{cust:v.cust,proj:pid,unit,need:r?.need||0,fine:v.fine,deadline:v.deadline,date:v.date,by:v.by,appr:v.appr,doc:{...row.doc,total:v.total}});
     delete row.ed;lg(row,r?'ویرایش مشخصات رزرو':'ثبت رزرونامه',actor());
     if(!r)S.reservations.push(row);repairLinks();save();go('rd',row.id);
   });
   dealTools(init,r,'reservation');
+  const box=$('#modal .deal-box');
+  function showBalance(){
+    const total=num(box.querySelector('[name=total]').value);
+    const paid=r?rPaid(r):num(box.querySelector('[name=amt]')?.value||0);
+    box.querySelector('.reserve-live').innerHTML=recordFacts([['میزان پرداختی',T(paid)],[paid>total?'مازاد واریزی':'الباقی مانده',T(Math.abs(total-paid))]]);
+  }
+  box.addEventListener('input',showBalance);box.addEventListener('change',showBalance);showBalance();
 }
 let inventoryIndex=[],stockMatches=[],stockOffset=0;
 function stockPage(project='',status='',query=''){
