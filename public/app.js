@@ -950,7 +950,7 @@ function printDoc(){
 async function dlDoc(){
   const paper=$('.paper');if(!paper)return toast('سند پیدا نشد');
   const o=docObj()||{};
-  const title='قرارداد-'+(o.no||'crm');
+  const title=(V.k==='res'?'رزرونامه-':'قرارداد-')+(o.no||'crm');
   if(typeof fitLegalPages==='function'&&paper.classList.contains('legal'))fitLegalPages(paper);
   toast('در حال آماده‌سازی Word…');
   let h;

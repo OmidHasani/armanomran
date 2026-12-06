@@ -261,6 +261,15 @@ td,th{font-family:${LEGAL_FONT} !important}
     };
   }
 
+  /** ورد تگ bdi را خوب نمی‌فهمد؛ برای فایل Word به span چپ‌به‌راست تبدیل می‌شود. */
+  function wordSafeHtml(html) {
+    return String(html || '')
+      .replace(/<bdi\b([^>]*)>/gi, (full, attrs) => {
+        const dir = /dir\s*=\s*["']?ltr["']?/i.test(attrs) ? 'ltr' : 'rtl';
+        return `<span dir="${dir}" style="direction:${dir};unicode-bidi:embed;mso-ansi-language:EN-US">`;
+      })
+      .replace(/<\/bdi>/gi, '</span>');
+  }
   function extractPages(paperEl) {
     return [...(paperEl?.querySelectorAll('.legal-page') || [])].map((page) => ({
       body: page.querySelector('.legal-page-body')?.innerHTML || page.innerHTML,
@@ -286,18 +295,19 @@ td,th{font-family:${LEGAL_FONT} !important}
     const fontB64 = await loadFontB64();
     if (!pages.length) {
       return `<html dir="rtl"><head><meta charset="utf-8"><title>${esc(title)}</title>
-<style>${sharedDocCss(fontB64, fit.fontPt, fit.lineHeight)}</style></head><body>${paperEl?.innerHTML || ''}</body></html>`;
+<style>${sharedDocCss(fontB64, fit.fontPt, fit.lineHeight)}</style></head><body>${wordSafeHtml(paperEl?.innerHTML || '')}</body></html>`;
     }
     const parts = pages.map((page, i) => {
-      const foot = sigRowToTable(page.foot);
+      const foot = wordSafeHtml(sigRowToTable(page.foot));
+      const body = wordSafeHtml(page.body);
       const br = i > 0
         ? `<br clear="all" style="page-break-before:always;mso-break-type:section-break">`
         : '';
       // جدول ثابت ارتفاع برای چسباندن امضا به پایین برگه در Word
       return `${br}<div class="WordSection1">
 <table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;border:0">
-  <tr><td valign="top" style="border:0;padding:0;vertical-align:top">${page.body}</td></tr>
-  <tr><td valign="bottom" style="border:0;padding:0;padding-top:12pt;vertical-align:bottom;height:70pt">${foot}</td></tr>
+  <tr><td valign="top" style="border:0;padding:0;vertical-align:top;direction:rtl">${body}</td></tr>
+  <tr><td valign="bottom" style="border:0;padding:0;padding-top:22pt;vertical-align:bottom">${foot}</td></tr>
 </table>
 </div>`;
     }).join('\n');

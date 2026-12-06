@@ -21,7 +21,8 @@
   const amount = n => n == null || n === '' || !Number.isFinite(+n) || +n < 0 ? '' : words(+n)+' تومان';
   const totalOf = rows => rows.reduce((n,r)=>n+Number(r.amt||0),0);
   const kindOf = () => V.k==='res'?'res':V.k==='c'?docObj()?.type:'';
-  const mapped = () => ['res','partner','lease','invest','sale'].includes(kindOf());
+  // رزرونامه از reserveDoc چاپ و Word می‌شود تا با متن چاپ یکی باشد.
+  const mapped = () => ['partner','lease','invest','sale'].includes(kindOf());
   function model(r,k) {
     const d=r.doc||{}, p=proj(r.proj)||{}, u=unitOf(r.proj,r.unit), c=cust(r.cust);
     const accountId=r.accountId||p.accountId;
@@ -163,16 +164,6 @@
     for(const size of elements(xml,'pgSz')){
       size.setAttributeNS(W,'w:w','11906');size.setAttributeNS(W,'w:h','16838');
       size.removeAttributeNS(W,'orient');size.setAttributeNS(W,'w:code','9');
-    }
-    // تاریخ و شماره در همان قطعهٔ راست‌به‌چپ می‌مانند. قطعهٔ جدا با rtl=0 را ورد به آخر سطر می‌برد.
-    const numPattern=/[A-Za-z]*[0-9۰-۹٠-٩]+(?:[\/\-][A-Za-z0-9۰-۹٠-٩]+)*/g;
-    for(const t of elements(xml,'t')){
-      const raw=t.textContent.replace(/[\u202a\u202c\u2066\u2069]/g,'');
-      numPattern.lastIndex=0;
-      if(!numPattern.test(raw))continue;
-      numPattern.lastIndex=0;
-      t.textContent=raw.replace(numPattern,m=>'\u2066'+m+'\u2069');
-      t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
     }
   }
   async function populate(r,k,raw=false){
