@@ -21,8 +21,7 @@
   const amount = n => n == null || n === '' || !Number.isFinite(+n) || +n < 0 ? '' : words(+n)+' تومان';
   const totalOf = rows => rows.reduce((n,r)=>n+Number(r.amt||0),0);
   const kindOf = () => V.k==='res'?'res':V.k==='c'?docObj()?.type:'';
-  // رزرونامه از reserveDoc چاپ و Word می‌شود تا با متن چاپ یکی باشد.
-  const mapped = () => ['partner','lease','invest','sale'].includes(kindOf());
+  const mapped = () => ['res','partner','lease','invest','sale'].includes(kindOf());
   function model(r,k) {
     const d=r.doc||{}, p=proj(r.proj)||{}, u=unitOf(r.proj,r.unit), c=cust(r.cust);
     const accountId=r.accountId||p.accountId;
@@ -161,9 +160,41 @@
   const cache=new Map();
   function formatPage(xml){
     const elements=(root,name)=>Array.from(root.getElementsByTagNameNS(W,name));
+    function property(parent,name,first=false){
+      let node=Array.from(parent.children).find(el=>el.namespaceURI===W&&el.localName===name);
+      if(!node){
+        node=xml.createElementNS(W,'w:'+name);
+        parent.insertBefore(node,first?parent.firstChild:null);
+      }
+      return node;
+    }
+    const value=(el,v)=>el.setAttributeNS(W,'w:val',v);
     for(const size of elements(xml,'pgSz')){
       size.setAttributeNS(W,'w:w','11906');size.setAttributeNS(W,'w:h','16838');
       size.removeAttributeNS(W,'orient');size.setAttributeNS(W,'w:code','9');
+    }
+    const datePattern=/([0-9۰-۹٠-٩]{4}\/[0-9۰-۹٠-٩]{1,2}\/[0-9۰-۹٠-٩]{1,2})/g;
+    for(const t of elements(xml,'t')){
+      const parts=t.textContent.split(datePattern);
+      if(parts.length<2)continue;
+      const run=t.parentNode;
+      if(run.localName!=='r')continue;
+      const tail=run.cloneNode(false),props=Array.from(run.children).find(el=>el.localName==='rPr');
+      if(props)tail.append(props.cloneNode(true));
+      while(t.nextSibling)tail.append(t.nextSibling);
+      const fragment=xml.createDocumentFragment();
+      parts.forEach((part,index)=>{
+        if(!part)return;
+        const copy=run.cloneNode(false),text=t.cloneNode(false);
+        if(props)copy.append(props.cloneNode(true));
+        if(index%2)value(property(property(copy,'rPr',true),'rtl'),'0');
+        text.textContent=index%2?'\u202a'+part+'\u202c':part;
+        text.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
+        copy.append(text);fragment.append(copy);
+      });
+      if(Array.from(tail.children).some(n=>n.localName!=='rPr'))fragment.append(tail);
+      run.after(fragment);t.remove();
+      if(!Array.from(run.children).some(n=>n.localName!=='rPr'))run.remove();
     }
   }
   async function populate(r,k,raw=false){
