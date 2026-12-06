@@ -173,9 +173,12 @@
       size.setAttributeNS(W,'w:w','11906');size.setAttributeNS(W,'w:h','16838');
       size.removeAttributeNS(W,'orient');size.setAttributeNS(W,'w:code','9');
     }
-    const datePattern=/([0-9۰-۹٠-٩]{4}\/[0-9۰-۹٠-٩]{1,2}\/[0-9۰-۹٠-٩]{1,2})/g;
+    // تاریخ و شماره‌های بلند در قطعهٔ چپ‌به‌راست می‌مانند، بدون نویسهٔ جهت‌نما.
+    // نویسهٔ جهت‌نما را ورد هم نشان می‌دهد و هم تاریخ را به آخر جمله می‌برد؛ چاپ این نویسه‌ها را ندارد.
+    const token=/((?:[A-Za-z]{1,6})?[0-9۰-۹٠-٩]{4}\/[0-9۰-۹٠-٩]{1,2}\/[0-9۰-۹٠-٩]{1,2}|(?:[A-Za-z]{1,6})?[0-9۰-۹٠-٩]{6,})/g;
     for(const t of elements(xml,'t')){
-      const parts=t.textContent.split(datePattern);
+      const raw=t.textContent.replace(/[\u200e\u200f\u202a\u202c\u2066\u2069]/g,'');
+      const parts=raw.split(token);
       if(parts.length<2)continue;
       const run=t.parentNode;
       if(run.localName!=='r')continue;
@@ -188,7 +191,7 @@
         const copy=run.cloneNode(false),text=t.cloneNode(false);
         if(props)copy.append(props.cloneNode(true));
         if(index%2)value(property(property(copy,'rPr',true),'rtl'),'0');
-        text.textContent=index%2?'\u202a'+part+'\u202c':part;
+        text.textContent=part;
         text.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
         copy.append(text);fragment.append(copy);
       });
