@@ -13,17 +13,19 @@
     cancelled: 'باطل',
   };
   const RANGE_OPTS = [
+    ['all', 'همه'],
     ['week', 'هفتگی'],
     ['month', 'ماهانه'],
     ['year', 'سالانه'],
     ['custom', 'بازه سفارشی'],
   ];
 
-  let ACCT_TAB = 'home';
-  let ACCT_RANGE = 'month';
+  let ACCT_TAB = 'desk';
+  let ACCT_RANGE = 'all';
   let ACCT_FROM = '';
   let ACCT_TO = '';
   let CHECK_FILTER = 'all';
+  let CHECK_FOCUS = 'all';
   let HOME_TYPE = 'all';
 
   const canAcctWrite = () => can('write') || can('admin') || can('acct');
@@ -198,6 +200,7 @@
   function rangeBounds(mode, from, to) {
     const t = todayJ();
     const [y, m] = pj(t);
+    if (mode === 'all') return { from: '', to: '', label: 'همه تاریخ‌ها' };
     if (mode === 'week') return { from: addD(t, -6), to: t, label: 'هفت روز اخیر' };
     if (mode === 'month') return { from: fj(y, m, 1), to: t, label: `ماه ${MN[m - 1]} ${F(y)}` };
     if (mode === 'year') return { from: fj(y, 1, 1), to: t, label: `سال ${F(y)}` };
@@ -208,6 +211,7 @@
   }
 
   function inRange(date, from, to) {
+    if (!from && !to) return true;
     const d = normJ(date);
     if (!d) return false;
     if (from && d < from) return false;
@@ -224,11 +228,38 @@
     return { bounds, rows, ...partyBalance(partyId, rows) };
   }
 
+  function contractMovements() {
+    const movements = S.accountingMovements || S.contracts.flatMap((c) => (c.movements || []).map((row) => ({ ...row, no: c.no })));
+    return movements.filter((row) => !row.paymentCheck).map((row) => ({ ...row, source: 'contract', desc: 'قرارداد ' + row.no + ' — ' + (row.note || '') }));
+  }
+
+  function receiptMovements() {
+    const rows = [];
+    const carried = new Set();
+    for (const c of S.contracts || []) {
+      const who = typeof cust === 'function' ? (cust(c.cust).name || '') : '';
+      for (const i of c.inst || []) {
+        for (const p of i.parts || []) {
+          if (p.reservePayId) carried.add(p.reservePayId);
+          if (!(Number(p.amt) > 0) || p.paymentCheck) continue;
+          rows.push({ id: 'part-' + p.id, date: p.date || '', type: 'in', amt: Number(p.amt) || 0, desc: 'قرارداد ' + (c.no || '') + ' — ' + (i.title || 'قسط'), ref: p.ref || '', source: 'contract', name: p.name || who });
+        }
+      }
+    }
+    for (const r of S.reservations || []) {
+      const who = typeof cust === 'function' ? (cust(r.cust).name || '') : '';
+      for (const p of r.pays || []) {
+        if (!(Number(p.amt) > 0) || p.paymentCheck || carried.has(p.id)) continue;
+        rows.push({ id: 'pay-' + p.id, date: p.date || '', type: 'in', amt: Number(p.amt) || 0, desc: 'رزرو ' + (r.no || ''), ref: p.ref || '', source: 'contract', name: p.name || who });
+      }
+    }
+    return rows;
+  }
+
   function filteredAllLedger() {
     const bounds = rangeBounds(ACCT_RANGE, ACCT_FROM, ACCT_TO);
-    const movements=S.accountingMovements||S.contracts.flatMap(c=>(c.movements||[]).map(row=>({...row,no:c.no})));
-    const general=movements.filter(row=>!row.paymentCheck).map(row=>({...row,source:'contract',desc:'قرارداد '+row.no+' — '+row.note}));
-    let rows = [...settledLedger(),...general]
+    const general = contractMovements();
+    let rows = [...settledLedger(), ...general, ...receiptMovements()]
       .filter((r) => inRange(r.date, bounds.from, bounds.to))
       .slice()
       .sort((a, b) => (a.date > b.date ? -1 : a.date < b.date ? 1 : 0));
@@ -310,8 +341,109 @@
     }
   }
 
+  function checkTone(c) {
+    const due = normJ(c.dueDate);
+    const t = todayJ();
+    if (c.status === 'bounced') return 'bounced';
+    if (c.status === 'cleared') return 'cleared';
+    if (c.status === 'cancelled' || c.status === 'returned') return 'closed';
+    if (due && due < t) return 'overdue';
+    if (due && due <= addD(t, 7)) return 'soon';
+    return 'open';
+  }
+
+  function checkMatchesFocus(c) {
+    const tone = checkTone(c);
+    if (CHECK_FOCUS === 'open') return tone === 'open' || tone === 'soon' || tone === 'overdue';
+    if (CHECK_FOCUS === 'hot') return tone === 'soon' || tone === 'overdue' || tone === 'bounced';
+    if (CHECK_FOCUS === 'bounced') return c.status === 'bounced';
+    if (CHECK_FOCUS === 'cleared') return c.status === 'cleared';
+    return true;
+  }
+
+  function referBtn(id) {
+    return typeof canRefer === 'function' && canRefer() ? `<button class=sm onclick="referCheck('${id}')">ارجاع</button>` : '';
+  }
+
+  function checkBtns(c) {
+    return [
+      referBtn(c.id),
+      canAcctWrite() ? `<button class=sm onclick="editCheck('${c.id}')">ویرایش</button>` : '',
+      canAcctWrite() ? `<button class="sm btn-ghost danger" onclick="delCheck('${c.id}')">حذف</button>` : '',
+    ].filter(Boolean).join(' ');
+  }
+
+  const quiet = (t) => `<p class="acct-quiet">${esc(t)}</p>`;
+
+  function checkTable(rows) {
+    const uses = new Map((typeof paymentCheckUses === 'function' ? paymentCheckUses() : []).map((u) => [u.check, u]));
+    return tbl(
+      ['نوع', 'طرف حساب', 'مبلغ', 'سررسید', 'بانک / صیاد', 'وضعیت', ''],
+      rows.map((c) => {
+        const p = partyOf(c.party);
+        const tone = checkTone(c);
+        return `<tr data-s="${esc(N((p?.name || '') + (c.sayad || '') + (c.serial || '') + (c.bank || '') + (c.desc || '')))}">
+          <td>${c.type === 'in' ? 'دریافتی' : 'پرداختی'}</td>
+          <td>${p ? `<button class=linkish onclick="go('ad','${p.id}')">${esc(p.name)}</button>` : '—'}</td>
+          <td>${money(c.amt)}</td>
+          <td class="${tone === 'overdue' || tone === 'bounced' ? 'is-due' : ''}">${c.dueDate ? F(c.dueDate) : '—'}</td>
+          <td>${esc([c.bank, c.sayad || c.serial].filter(Boolean).join(' · ') || '—')}${typeof checkUsageCell === 'function' ? checkUsageCell(uses.get(c.id)) : ''}</td>
+          <td><span class="chip ${tone === 'cleared' ? 'paid' : tone === 'overdue' || tone === 'bounced' ? 'late' : tone === 'soon' ? 'next' : ''}">${esc(checkStatusLabel(c.status))}${tone === 'overdue' ? ' · گذشته' : tone === 'soon' ? ' · نزدیک' : ''}</span></td>
+          <td class="row-actions">${checkBtns(c)}</td>
+        </tr>`;
+      }).join(''),
+    );
+  }
+
+  function movementTable(rows) {
+    return tbl(
+      ['تاریخ', 'طرف حساب', 'نوع', 'مبلغ', 'شرح', ''],
+      rows.map((r) => {
+        const p = partyOf(r.party);
+        const actions = [
+          p ? `<button class=sm onclick="go('ad','${p.id}')">پرونده</button>` : '',
+          isCheckRow(r) ? referBtn(r.checkId) : '',
+          canAcctWrite() && isCheckRow(r) ? `<button class=sm onclick="editCheck('${r.checkId}')">چک</button>` : '',
+          canAcctWrite() && !isCheckRow(r) && r.source !== 'contract' ? `<button class=sm onclick="editManualLedger('${r.id}')">ویرایش</button>` : '',
+          canAcctWrite() && r.source !== 'contract' ? `<button class="sm btn-ghost danger" onclick="delLedger('${r.id}')">حذف</button>` : '',
+        ].filter(Boolean).join(' ');
+        return `<tr data-s="${esc(N((p?.name || '') + (r.desc || '') + (r.ref || '')))}">
+          <td>${F(r.date)}</td>
+          <td>${p ? esc(p.name) : esc(r.name || '—')}</td>
+          <td>${r.type === 'in' ? 'دریافتی' : 'پرداختی'}</td>
+          <td>${money(r.amt)}</td>
+          <td style="white-space:normal;text-align:right">${ledgerDescHtml(r)}</td>
+          <td class="row-actions">${actions}</td>
+        </tr>`;
+      }).join(''),
+    );
+  }
+
+  function partyTable(rows) {
+    return tbl(
+      ['طرف حساب', 'نوع', 'تماس', 'دریافتی', 'پرداختی', 'مانده', ''],
+      rows.map(({ p, b }) => `<tr data-s="${esc(N(p.name + (p.title || '') + (p.phone || '') + (p.nid || '') + partyKindLabel(p.kind)))}">
+        <td><button class=linkish onclick="go('ad','${p.id}')">${esc(p.name)}</button></td>
+        <td>${esc(partyKindLabel(p.kind))}</td>
+        <td>${p.phone ? F(p.phone) : '—'}</td>
+        <td>${money(b.debit)}</td>
+        <td>${money(b.credit)}</td>
+        <td>${esc(balShort(b.bal))}</td>
+        <td class="row-actions"><button class=sm onclick="go('ad','${p.id}')">پرونده</button>${canAcctWrite() ? ` <button class=sm onclick="quickPay({party:'${p.id}'})">تراکنش</button>` : ''}</td>
+      </tr>`).join(''),
+    );
+  }
+
   function setAcctTab(tab) {
-    ACCT_TAB = tab === 'checks' ? 'checks' : tab === 'parties' ? 'parties' : 'home';
+    const next = tab === 'checks' ? 'checks' : tab === 'parties' ? 'parties' : tab === 'ledger' ? 'ledger' : 'desk';
+    if (next === 'checks' && ACCT_TAB !== 'checks') CHECK_FOCUS = 'all';
+    ACCT_TAB = next;
+    render();
+  }
+
+  function setCheckFocus(focus) {
+    CHECK_FOCUS = ['open', 'hot', 'bounced', 'cleared'].includes(focus) ? focus : 'all';
+    ACCT_TAB = 'checks';
     render();
   }
 
@@ -326,10 +458,9 @@
   }
 
   function acctTabs() {
-    return `<div class="u-tools acct-tabs noprint" style="margin-bottom:12px">
-      <button type=button class=f ${ACCT_TAB === 'home' ? 'aria-pressed=true' : 'aria-pressed=false'} onclick="setAcctTab('home')">کلی</button>
-      <button type=button class=f ${ACCT_TAB === 'parties' ? 'aria-pressed=true' : 'aria-pressed=false'} onclick="setAcctTab('parties')">اشخاص</button>
-      <button type=button class=f ${ACCT_TAB === 'checks' ? 'aria-pressed=true' : 'aria-pressed=false'} onclick="setAcctTab('checks')">چک‌ها</button>
+    const tab = (k, l) => `<button type=button class=f ${ACCT_TAB === k ? 'aria-pressed=true' : 'aria-pressed=false'} onclick="setAcctTab('${k}')">${l}</button>`;
+    return `<div class="u-tools acct-tabs noprint">
+      ${tab('desk', 'میز کار')}${tab('ledger', 'دفتر')}${tab('checks', 'چک‌ها')}${tab('parties', 'اشخاص')}
       <button type=button class=f onclick="bankBook()">حساب‌های بانکی</button>
     </div>`;
   }
@@ -339,52 +470,75 @@
     ensureAcctState();
     if (ACCT_TAB === 'checks') return checksV();
     if (ACCT_TAB === 'parties') return partiesV();
-    return homeV();
+    if (ACCT_TAB === 'ledger') return ledgerV();
+    return deskV();
   }
 
-  function homeV() {
+  function deskV() {
+    const checks = S.checks || [];
+    const open = checks.filter((c) => ['open', 'soon', 'overdue'].includes(checkTone(c)));
+    const hot = checks.filter((c) => ['soon', 'overdue', 'bounced'].includes(checkTone(c)))
+      .sort((a, b) => String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999')));
+    const movements = [...settledLedger(), ...contractMovements(), ...receiptMovements()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    const recent = movements.slice(0, 8);
+    const people = (S.parties || []).map((p) => ({ p, b: partyBalance(p.id) })).sort((a, b) => Math.abs(b.b.bal) - Math.abs(a.b.bal));
+    const debit = sum(movements.filter((r) => r.type === 'in'), (r) => r.amt);
+    const credit = sum(movements.filter((r) => r.type === 'out'), (r) => r.amt);
+    const watch = (hot.length ? hot : open).slice(0, 6);
+    return `<div class="acct-desk">
+      <div class=top>
+        <h2>حسابداری</h2>
+        <div>
+          ${canAcctWrite() ? `<button class=pri onclick="quickPay()">ثبت دریافت / پرداخت</button>
+          <button class=btn-soft onclick="quickCheck()">ثبت چک</button>` : ''}
+          <button class=btn-ghost onclick="openAcctReport()">گزارش</button>
+        </div>
+      </div>
+      ${acctTabs()}
+      <div class=acct-kpis>
+        <button type=button class=acct-kpi onclick="setAcctTab('ledger')"><b>${money(debit)}</b><span>دریافتی</span></button>
+        <button type=button class=acct-kpi onclick="setAcctTab('ledger')"><b>${money(credit)}</b><span>پرداختی</span></button>
+        <button type=button class=acct-kpi onclick="setCheckFocus('open')"><b>${F(open.length)}</b><span>چک در جریان · ${money(sum(open, (c) => c.amt))}</span></button>
+        <button type=button class="acct-kpi${hot.length ? ' is-hot' : ''}" onclick="setCheckFocus('hot')"><b>${F(hot.length)}</b><span>نزدیک سررسید، گذشته یا برگشتی</span></button>
+      </div>
+      <div class=acct-split>
+        <section class=acct-panel>
+          <header><h3>چک‌ها</h3><button class=sm onclick="setAcctTab('checks')">همه</button></header>
+          ${watch.length ? checkTable(watch) : quiet('چک بازی نیست.')}
+        </section>
+        <section class=acct-panel>
+          <header><h3>آخرین تراکنش‌ها</h3><button class=sm onclick="setAcctTab('ledger')">دفتر</button></header>
+          ${recent.length ? movementTable(recent) : quiet('تراکنشی ثبت نشده است.')}
+        </section>
+      </div>
+      <section class=acct-panel>
+        <header><h3>طرف‌حساب‌ها</h3><span class=count>${F(people.length)}</span><button class=sm onclick="setAcctTab('parties')">فهرست کامل</button></header>
+        ${people.length ? partyTable(people.slice(0, 8)) : quiet('هنوز طرف‌حسابی نیست.')}
+      </section>
+    </div>`;
+  }
+
+  function ledgerV() {
     const rep = filteredAllLedger();
     const typeBtns = [['all', 'همه'], ['in', 'دریافتی'], ['out', 'پرداختی']].map(([k, l]) =>
       `<button type=button class=f ${HOME_TYPE === k ? 'aria-pressed=true' : 'aria-pressed=false'} onclick="setHomeType('${k}')">${l}</button>`).join('');
     return `<div class=top>
-      <h2>حسابداری</h2>
+      <h2>دفتر</h2>
       <div>
-        ${canAcctWrite() ? `<button class="pri" onclick="quickPay()">ثبت پرداخت / دریافت</button>
-        <button class="btn-soft" onclick="quickCheck()">ثبت چک</button>` : ''}
-        <button class=btn-ghost onclick="openAcctReport()">گزارش‌ها</button>
+        ${canAcctWrite() ? `<button class=pri onclick="quickPay()">ثبت دریافت / پرداخت</button>
+        <button class=btn-soft onclick="quickCheck()">ثبت چک</button>` : ''}
+        <button class=btn-ghost onclick="openAcctReport()">گزارش</button>
       </div>
     </div>
     ${acctTabs()}
-    <p class=fd style="margin:0 0 12px">نمای کلی پرداختی‌ها و دریافتی‌ها در بازه انتخابی. برای پرونده و گزارش اختصاصی هر نفر به تب «اشخاص» بروید.</p>
     ${rangeToolbar(`<span class=vr></span>${typeBtns}`)}
-    <div class=stats style="margin-bottom:12px">
-      <div class=st><b>${F(rep.rows.length)}</b><span>تراکنش در بازه</span></div>
-      <div class=st><b>${money(rep.debit)}</b><span>جمع دریافتی</span></div>
-      <div class=st><b>${money(rep.credit)}</b><span>جمع پرداختی</span></div>
-      <div class=st><b>${money(Math.abs(rep.bal))}</b><span>${rep.bal > 0 ? 'خالص دریافتی' : rep.bal < 0 ? 'خالص پرداختی' : 'تسویه'}</span></div>
+    <div class=acct-kpis>
+      <div class=acct-kpi><b>${F(rep.rows.length)}</b><span>تراکنش · ${esc(rep.bounds.label)}</span></div>
+      <div class=acct-kpi><b>${money(rep.debit)}</b><span>دریافتی بازه</span></div>
+      <div class=acct-kpi><b>${money(rep.credit)}</b><span>پرداختی بازه</span></div>
+      <div class=acct-kpi><b>${money(Math.abs(rep.bal))}</b><span>${rep.bal > 0 ? 'خالص دریافتی' : rep.bal < 0 ? 'خالص پرداختی' : 'تسویه'}</span></div>
     </div>
-    <p class=fd style="margin:0 0 10px">بازه: <b>${esc(rep.bounds.label)}</b></p>
-    ${rep.rows.length ? tbl(
-      ['تاریخ', 'طرف حساب', 'نوع', 'مبلغ', 'شرح', 'پیگیری', ''],
-      rep.rows.map((r) => {
-        const p = partyOf(r.party);
-        const actions = [
-          p ? `<button class=sm onclick="go('ad','${p.id}')">پرونده</button>` : '',
-          canAcctWrite() && isCheckRow(r) ? `<button class=sm onclick="editCheck('${r.checkId}')">چک</button>` : '',
-          canAcctWrite() && !isCheckRow(r) && r.source!=='contract' ? `<button class=sm onclick="editManualLedger('${r.id}')">ویرایش</button>` : '',
-          canAcctWrite() && r.source!=='contract' ? `<button class="sm btn-ghost danger" onclick="delLedger('${r.id}')">حذف</button>` : '',
-        ].filter(Boolean).join(' ');
-        return `<tr data-s="${esc(N((p?.name || '') + (r.desc || '') + (r.ref || '')))}">
-          <td>${F(r.date)}</td>
-          <td>${esc(p?.name || '—')}</td>
-          <td>${r.type === 'in' ? 'دریافتی' : 'پرداختی'}</td>
-          <td>${money(r.amt)}</td>
-          <td style="white-space:normal;text-align:right">${ledgerDescHtml(r)}</td>
-          <td>${r.ref ? esc(F(r.ref)) : '—'}</td>
-          <td>${actions}</td>
-        </tr>`;
-      }).join(''),
-    ) : empty('در این بازه تراکنشی ثبت نشده است.')}
+    ${rep.rows.length ? movementTable(rep.rows) : quiet('در این بازه تراکنشی نیست.')}
     ${sb()}`;
   }
 
@@ -392,78 +546,46 @@
     const list = (S.parties || []).slice().sort((a, b) => (a.name < b.name ? -1 : 1));
     const linked = new Set(list.filter((p) => p.custId).map((p) => p.custId));
     const orphans = (S.customers || []).filter((c) => !linked.has(c.id)).sort((a, b) => (a.name < b.name ? -1 : 1));
+    const rows = list.map((p) => ({ p, b: partyBalance(p.id) }));
     return `<div class=top>
-      <h2>اشخاص طرف حساب</h2>
+      <h2>اشخاص</h2>
       <div>
-        ${canAcctWrite() ? `<button class="btn-soft" onclick="addParty()"><span class=plus>+</span> شخص جدید</button>
-        <button class="btn-soft" onclick="syncAllCustomersAsParties()">همگام‌سازی مشتریان CRM</button>` : ''}
+        ${canAcctWrite() ? `<button class=btn-soft onclick="addParty()"><span class=plus>+</span> شخص جدید</button>
+        <button class=btn-soft onclick="syncAllCustomersAsParties()">همگام‌سازی مشتریان</button>` : ''}
       </div>
     </div>
     ${acctTabs()}
-    <p class=fd style="margin:0 0 12px">مشتریان CRM را دوباره تعریف نکنید؛ از لیست مشتری انتخاب کنید یا «همگام‌سازی» بزنید. برای پرداخت/چک هم همان لیست یکپارچه است.</p>
     ${sb()}
-    <div class=cards>${list.map((p) => {
-      const b = partyBalance(p.id);
-      const custTag = p.custId ? ' — لینک CRM' : '';
-      return `<div class=card data-s="${esc(N(p.name + (p.title || '') + (p.phone || '') + (p.nid || '') + partyKindLabel(p.kind)))}" onclick="go('ad','${p.id}')">
-        <b>${esc(p.name)}</b>
-        <small>${esc(partyKindLabel(p.kind))}${custTag}${p.title ? ' — ' + esc(p.title) : ''}${p.phone ? ' — ' + F(p.phone) : ''}</small>
-        <div class=meta>
-          <span>دریافتی ${money(b.debit)}</span>
-          <span>پرداختی ${money(b.credit)}</span>
-          <span>${esc(balShort(b.bal))}</span>
-        </div>
-      </div>`;
-    }).join('') || empty('هنوز شخصی ثبت نشده است.')}</div>
-    ${orphans.length ? `<h3 style="margin-top:18px">مشتریان CRM بدون پرونده حسابداری <span class=count>${F(orphans.length)}</span></h3>
-    <div class=cards>${orphans.map((c) => `<div class=card data-s="${esc(N(c.name + c.nid + c.phone))}" onclick="openAcctForCustomer('${c.id}')">
-      <b>${esc(c.name)}</b>
-      <small>مشتری CRM — ${F(c.nid || '—')} — ${F(c.phone || '—')}</small>
-      <div class=meta><span>برای باز کردن حسابداری کلیک کنید</span></div>
-    </div>`).join('')}</div>` : ''}`;
+    ${rows.length ? partyTable(rows) : quiet('شخصی ثبت نشده است.')}
+    ${orphans.length ? `<details class="acct-fold"><summary>مشتریان CRM بدون پرونده حسابداری <b>${F(orphans.length)}</b></summary>
+      <div class="orphan-list">${orphans.map((c) => `<button type=button data-s="${esc(N(c.name + c.nid + c.phone))}" onclick="openAcctForCustomer('${c.id}')">${esc(c.name)}<small>${F(c.phone || '—')}</small></button>`).join('')}</div>
+    </details>` : ''}`;
   }
 
   function checksV() {
-    const uses=new Map(paymentCheckUses().map(u=>[u.check,u]));
     ensureAcctState();
     const rep = filteredChecks();
+    const rows = rep.rows.filter(checkMatchesFocus);
     const typeBtns = [['all', 'همه'], ['in', 'دریافتی'], ['out', 'پرداختی']].map(([k, l]) =>
       `<button type=button class=f ${CHECK_FILTER === k ? 'aria-pressed=true' : 'aria-pressed=false'} onclick="setCheckFilter('${k}')">${l}</button>`).join('');
-
+    const focusBtns = [['all', 'همه وضعیت‌ها'], ['open', 'در جریان'], ['hot', 'سررسید / برگشتی'], ['cleared', 'وصول‌شده']].map(([k, l]) =>
+      `<button type=button class=f ${CHECK_FOCUS === k ? 'aria-pressed=true' : 'aria-pressed=false'} onclick="setCheckFocus('${k}')">${l}</button>`).join('');
     return `<div class=top>
       <h2>چک‌ها</h2>
       <div>
-        ${canAcctWrite() ? `<button class="pri" onclick="quickCheck()">ثبت چک</button>` : ''}
-        <button class=btn-ghost onclick="openChecksReport()">چاپ گزارش چک‌ها</button>
+        ${canAcctWrite() ? `<button class=pri onclick="quickCheck()">ثبت چک</button>` : ''}
+        <button class=btn-ghost onclick="openChecksReport()">چاپ</button>
       </div>
     </div>
     ${acctTabs()}
-    <p class=fd style="margin:0 0 12px">چک‌های دریافتی و پرداختی با جزئیات کامل؛ همزمان در دفترکل کلی و پرونده شخص با برچسب «(چک)» دیده می‌شوند.</p>
-    ${rangeToolbar(`<span class=vr></span>${typeBtns}`)}
-    <div class=stats style="margin-bottom:12px">
-      <div class=st><b>${F(rep.rows.length)}</b><span>فقره در بازه</span></div>
-      <div class=st><b>${money(rep.debit)}</b><span>جمع دریافتی</span></div>
-      <div class=st><b>${money(rep.credit)}</b><span>جمع پرداختی</span></div>
-      <div class=st><b>${esc(rep.bounds.label)}</b><span>بازه</span></div>
+    ${rangeToolbar(`<span class=vr></span>${typeBtns}<span class=vr></span>${focusBtns}`)}
+    <div class=acct-kpis>
+      <div class=acct-kpi><b>${F(rows.length)}</b><span>فقره · ${esc(rep.bounds.label)}</span></div>
+      <div class=acct-kpi><b>${money(sum(rows.filter((c) => c.type === 'in' && c.status !== 'cancelled'), (c) => c.amt))}</b><span>دریافتی</span></div>
+      <div class=acct-kpi><b>${money(sum(rows.filter((c) => c.type === 'out' && c.status !== 'cancelled'), (c) => c.amt))}</b><span>پرداختی</span></div>
+      <div class=acct-kpi><b>${F(rows.filter((c) => checkTone(c) === 'overdue' || c.status === 'bounced').length)}</b><span>گذشته یا برگشتی</span></div>
     </div>
-    ${rep.rows.length ? tbl(
-      ['نوع', 'طرف حساب', 'مبلغ', 'تاریخ ثبت', 'تاریخ چک', 'سررسید', 'بانک', 'صیاد/سریال', 'وضعیت', ''],
-      rep.rows.map((c) => {
-        const p = partyOf(c.party);
-        return `<tr data-s="${esc(N((p?.name || '') + (c.sayad || '') + (c.serial || '') + (c.bank || '')))}">
-          <td>${c.type === 'in' ? 'دریافتی' : 'پرداختی'}</td>
-          <td>${esc(p?.name || '—')}</td>
-          <td>${money(c.amt)}</td>
-          <td>${F(c.regDate || '—')}</td>
-          <td>${c.checkDate ? F(c.checkDate) : '—'}</td>
-          <td>${c.dueDate ? F(c.dueDate) : '—'}</td>
-          <td>${esc(c.bank || '—')}</td>
-          <td>${esc(F(c.sayad || c.serial || '—'))}${checkUsageCell(uses.get(c.id))}</td>
-          <td>${esc(checkStatusLabel(c.status))}</td>
-          <td>${canAcctWrite() ? `<button class=sm onclick="editCheck('${c.id}')">ویرایش</button> <button class="sm btn-ghost danger" onclick="delCheck('${c.id}')">حذف</button>` : ''}</td>
-        </tr>`;
-      }).join(''),
-    ) : empty('در این بازه چکی ثبت نشده است.')}
+    ${rows.length ? checkTable(rows) : quiet('چکی با این فیلتر نیست.')}
     ${sb()}`;
   }
 
@@ -920,8 +1042,8 @@
         </dl>
       </section>
       <section class=file-sec>
-        <h3 class=file-h>راهنما</h3>
-        <p class=fd style="margin:0">هر ردیف نوع و مبلغ تراکنش را نشان می‌دهد؛ ستون بدهکار / بستانکار وضعیت حساب را بعد از همان تراکنش می‌نویسد. چک‌ها با برچسب «(چک)» مشخص‌اند.</p>
+        <h3 class=file-h>چک‌های این شخص <span class=count>${F((S.checks || []).filter((c) => c.party === p.id).length)}</span></h3>
+        ${(S.checks || []).some((c) => c.party === p.id) ? checkTable((S.checks || []).filter((c) => c.party === p.id)) : quiet('چکی برای این شخص ثبت نشده است.')}
       </section>
     </div>
   </article>
@@ -941,11 +1063,12 @@
         ['تاریخ', 'نوع', 'مبلغ', 'شرح', 'بدهکار', 'بستانکار', 'پیگیری', 'ثبت‌کننده', ''],
         showRows.map((r) => {
           const bc = balCells(r.runBal);
-          const actions = canAcctWrite()
-            ? (isCheckRow(r)
-              ? `<button class=sm onclick="editCheck('${r.checkId}')">چک</button> <button class="sm btn-ghost danger" onclick="delLedger('${r.id}')">حذف</button>`
-              : `<button class=sm onclick="editManualLedger('${r.id}')">ویرایش</button> <button class="sm btn-ghost danger" onclick="delLedger('${r.id}')">حذف</button>`)
-            : '';
+          const actions = [
+            isCheckRow(r) ? referBtn(r.checkId) : '',
+            canAcctWrite() && isCheckRow(r) ? `<button class=sm onclick="editCheck('${r.checkId}')">چک</button>` : '',
+            canAcctWrite() && !isCheckRow(r) ? `<button class=sm onclick="editManualLedger('${r.id}')">ویرایش</button>` : '',
+            canAcctWrite() ? `<button class="sm btn-ghost danger" onclick="delLedger('${r.id}')">حذف</button>` : '',
+          ].filter(Boolean).join(' ');
           return `<tr data-s="${esc(N((r.desc || '') + (r.ref || '') + (r.by || '') + (r.type === 'in' ? 'دریافتی' : 'پرداختی')))}">
             <td>${F(r.date)}</td>
             <td>${r.type === 'in' ? 'دریافتی' : 'پرداختی'}</td>
@@ -1140,6 +1263,7 @@
   window.editCheck = editCheck;
   window.delCheck = delCheck;
   window.setAcctTab = setAcctTab;
+  window.setCheckFocus = setCheckFocus;
   window.setCheckFilter = setCheckFilter;
   window.setHomeType = setHomeType;
   window.setAcctRange = setAcctRange;

@@ -152,6 +152,7 @@
   .plan-status { color:var(--mut); margin:0 0 12px; }
   .plan-status b,.schedule-gap b { color:var(--ink); margin-inline-start:5px; }
   .schedule-gap { justify-content:space-between; padding:10px 14px; border:1px solid var(--line); background:#f3f7f5; border-radius:9px; }
+  .schedule-gap-actions { display:flex; flex-wrap:wrap; gap:6px; }
   .initial-receipt summary { padding:8px 0; cursor:pointer; color:var(--acc-deep); }
 }
 

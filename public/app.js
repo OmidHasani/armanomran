@@ -85,8 +85,10 @@ function scheduleGapHtml(c){
   if(!plan.gap)return '';
   const eligible=plan.instRows.some(regular);
   const label=plan.gap>0?'کسری جمع اقساط نسبت به مبلغ قرارداد':'مبلغ مازاد در برنامه پرداخت';
-  return `<div class="schedule-gap"><span>${label} <b>${T(Math.abs(plan.gap))}</b></span>
-    ${canAct('cont_edit')&&eligible?`<button type="button" onclick="balanceSchedule('${c.id}')">تنظیم اقساط باز</button>`:''}</div>`;
+  const edit=canAct('cont_edit');
+  const balance=edit&&eligible?`<button type="button" onclick="balanceSchedule('${c.id}')">تنظیم اقساط باز</button>`:'';
+  const cash=edit&&plan.gap>0?`<button type="button" class="btn-soft" onclick="addCashRemainder('${c.id}',true)">تبدیل مانده به تسویه نقدی</button>`:'';
+  return `<div class="schedule-gap"><span>${label} <b>${T(Math.abs(plan.gap))}</b></span>${balance||cash?`<span class="schedule-gap-actions">${balance}${cash}</span>`:''}</div>`;
 }
 async function balanceSchedule(id){
   if(!canAct('cont_edit'))return;
@@ -342,6 +344,30 @@ function applyState(data,version){
   if(stateDirty&&canSaveData())save();
 }
 let savedSnapshot, pendingWrite, retryCount=0, saveSequence=0;
+function applyClientPatch(base,patch){
+  const merged=structuredClone(base);
+  for(const [key,value] of Object.entries(patch||{})){
+    if(!value||!Array.isArray(value.put)){merged[key]=value;continue}
+    const rows=new Map((merged[key]||[]).map(row=>[row.id,row]));
+    for(const id of value.remove||[])rows.delete(id);
+    for(const row of value.put)if(row&&row.id)rows.set(row.id,row);
+    merged[key]=[...rows.values()];
+  }
+  return merged;
+}
+async function rebaseWrite(sent){
+  const res=await fetch('/api/state',{credentials:'same-origin'});
+  if(res.status===401){showLogin();return null}
+  const body=await res.json().catch(()=>({}));
+  if(!res.ok||!body.data||!Number.isInteger(body.version))return null;
+  const fresh=body.data;
+  const patch=changedState(savedSnapshot||fresh,sent.next);
+  const merged=applyClientPatch(structuredClone(fresh),patch);
+  savedSnapshot=structuredClone(fresh);
+  S._v=body.version;
+  const requestId=uid()+'-'+Date.now().toString(36)+'-'+uid();
+  return {next:merged,sequence:sent.sequence,body:JSON.stringify({version:body.version,requestId,patch:changedState(fresh,merged)})};
+}
 function snapshot(){
   repairLinks();
   bumpCounters();
@@ -394,7 +420,7 @@ async function flushSave(){
   saveQueued=false;
   saveBusy=true;
   const batch=saveWaiters.splice(0);
-  let acknowledged=false,delayRetry=false;
+  let acknowledged=false,delayRetry=false,retryDelay=null;
   try{
     if(!pendingWrite){
       const next=snapshot(),version=S._v||0;
@@ -408,9 +434,22 @@ async function flushSave(){
     if(res.status<500 && res.status!==429)pendingWrite=null;
     if(res.status===401){saveQueued=false;showLogin();return}
     if(res.status===409){
-      saveDirty=true;saveQueued=false;
-      setSync('تعارض در ذخیره');
-      toast(body.version!=null?'اطلاعات روی سرور تغییر کرده است. تغییرات این صفحه ذخیره نشد. صفحه را تازه‌سازی و تغییر را روی نسخه جدید اعمال کنید.':(body.message||'ذخیره انجام نشد'));
+      const conflict=Number.isInteger(body.version);
+      const busy=/در حال تغییر/.test(body.message||'');
+      if((conflict||busy)&&retryCount<6){
+        let nextWrite=sent;
+        if(conflict){try{const rebased=await rebaseWrite(sent);if(rebased)nextWrite=rebased}catch(e){console.error(e)}}
+        pendingWrite=nextWrite;
+        saveDirty=true;saveQueued=true;delayRetry=true;retryDelay=conflict?80:350;
+        setSync('در حال ذخیره…');
+        return;
+      }
+      saveDirty=true;saveQueued=busy||conflict;
+      setSync('ذخیره نشد');
+      if(busy||conflict){
+        if(retryCount===6)toast('ذخیره در این لحظه تأیید نشد. سامانه دوباره تلاش می‌کند.');
+        delayRetry=true;retryDelay=2000;pendingWrite=sent;
+      }else toast(body.message||'ذخیره انجام نشد');
       return;
     }
     if(!res.ok){
@@ -450,7 +489,9 @@ async function flushSave(){
     if(delayRetry){
       saveWaiters.unshift(...batch);saveQueued=true;
       clearTimeout(saveTimer);
-      saveTimer=setTimeout(flushSave,Math.min(30000,1000*2**Math.min(retryCount++,5)));
+      const wait=retryDelay==null?Math.min(30000,1000*2**Math.min(retryCount,5)):retryDelay;
+      retryCount++;
+      saveTimer=setTimeout(flushSave,wait);
     }
     else{
       batch.forEach(resolve=>resolve(acknowledged));
@@ -1956,6 +1997,7 @@ function cd(){
           const items=[
             canAct('pay_add')||canAct('pay_edit')?`<button type="button" onclick="addMovement('${c.id}')">＋ پرداخت و واریز عمومی</button>`:'',
             canAct('cont_edit')?`<button type="button" onclick="addDeposit('${c.id}')">＋ پیش‌پرداخت</button>`:'',
+            canAct('cont_edit')?`<button type="button" onclick="addCashRemainder('${c.id}')">＋ الباقی نقدی</button>`:'',
             canAct('cont_edit')?`<button type="button" onclick="addI('${c.id}')">＋ قسط به سال</button>`:'',
             canAct('cont_edit')?`<button type="button" onclick="addYearPlan('${c.id}')">＋ سال جدید</button>`:'',
             canAct('cont_edit')?`<button type="button" onclick="addPeriod('${c.id}')">＋ دوره چندماهه</button>`:'',
@@ -2109,6 +2151,31 @@ function addDeposit(cid){
     c.inst.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
     if(c.ed){delete c.ed.c;delete c.ed.sched}
     return finishInstAdd(row,'پیش‌پرداخت در پایگاه داده ذخیره شد');
+  });
+}
+function addCashRemainder(cid,fromGap){
+  if(!canAct('cont_edit'))return toast('اجازه ویرایش قرارداد ندارید');
+  const c=S.contracts.find(x=>x.id==cid);if(!c)return;
+  V.tab='schedule';
+  const gap=payParts(c).gap;
+  const converting=!!fromGap&&gap>0;
+  const last=typeof latestInstallmentDue==='function'?latestInstallmentDue(c):'';
+  const suggested=last?addM(last,1):(normJ(c.date)?addM(c.date,Math.max(1,num(c.dur)||12)):todayJ());
+  form(converting?'تبدیل مانده به تسویه نقدی':'افزودن الباقی نقدی',[
+    {t:'html',html:converting
+      ?`<p class=fd>مبلغ <b>${T(gap)}</b> در پیش‌پرداخت و اقساط جا نشده است. با ثبت، همین مبلغ یک ردیف «الباقی نقدی» می‌شود و اقساط فعلی تغییر نمی‌کنند. اگر می‌خواهید بین اقساط باز پخش شود، به‌جای این، «تنظیم اقساط باز» را بزنید.</p>`
+      :`<p class=fd>تسویه نقدی جدا از اقساط سالانه ثبت می‌شود.${gap>0?` مبلغ جاافتاده الان <b>${T(gap)}</b> است و می‌توانید همان را بنویسید.`:''}</p>`},
+    {k:'amt',l:'مبلغ تسویه نقدی (تومان)',t:'money',r:1,d:gap>0?gap:''},
+    {k:'date',l:'سررسید تسویه نقدی',j:1,r:1,d:suggested},
+  ],{},async v=>{
+    const date=normJ(v.date);
+    if(!date){toast('سررسید تسویه نقدی را وارد کنید');return false}
+    if(!(v.amt>0)){toast('مبلغ باید مثبت باشد');return false}
+    if((c.inst||[]).length>=500){toast('سقف تعداد ردیف‌ها پر است');return false}
+    if(!await confirmBudget(c,v.amt))return false;
+    const row=blankInst({kind:'lump',title:'الباقی نقدی',amt:v.amt,date});
+    pushInstRows(c,[row]);
+    return finishInstAdd(row,'الباقی نقدی در پایگاه داده ذخیره شد');
   });
 }
 function addInstToYear(cid,yearKey){
@@ -2921,7 +2988,7 @@ async function openReferDialog(pre){
   const legal=units.find(u=>u.code==='legal');
   const defaultUnit=pre.unitId||(pre.unitCode==='legal'&&legal?legal.id:'')||(units[0]?.id||'');
   const m=$('#modal');
-  const kindOpts=((LEGAL_OPTS.caseKinds?.length&&LEGAL_OPTS.caseKinds)||[{k:'text',l:'متن آزاد'},{k:'installment',l:'قسط معوق'},{k:'contract',l:'قرارداد'},{k:'reservation',l:'رزرو'},{k:'report',l:'گزارش'},{k:'payment',l:'پرداخت'}]).filter(k=>pre.kind?k.k===pre.kind:['text','report'].includes(k.k));
+  const kindOpts=((LEGAL_OPTS.caseKinds?.length&&LEGAL_OPTS.caseKinds)||[{k:'text',l:'متن آزاد'},{k:'installment',l:'قسط معوق'},{k:'contract',l:'قرارداد'},{k:'reservation',l:'رزرو'},{k:'check',l:'چک'},{k:'report',l:'گزارش'},{k:'payment',l:'پرداخت'}]).filter(k=>pre.kind?k.k===pre.kind:['text','report'].includes(k.k));
   m.innerHTML=`<div class="box refer-box"><h3 style="margin-top:0">ارجاع جدید</h3>
   <p class="fd" style="margin:-4px 0 12px">متن، فایل یا هر دو را به واحد یا شخص موردنظر بفرستید.</p>
   <div class=grid>
@@ -2976,6 +3043,19 @@ async function referInst(cid,iid){
     body:'ارجاع قسط معوق برای پیگیری وصول',
   });
 }
+function referCheck(id){
+  const ch=(S.checks||[]).find(c=>c.id===id);
+  if(!ch)return toast('چک پیدا نشد');
+  const party=(S.parties||[]).find(p=>p.id===ch.party);
+  const label=ch.sayad||ch.serial||'';
+  const due=normJ(ch.dueDate);
+  openReferDialog({
+    kind:'check',checkId:id,
+    priority:ch.status==='bounced'||(due&&due<todayJ())?'high':'normal',
+    title:`چک ${label}${party?' — '+party.name:''}`.trim(),
+    body:`ارجاع چک ${ch.type==='in'?'دریافتی':'پرداختی'} به مبلغ ${money(ch.amt)}${ch.dueDate?'، سررسید '+ch.dueDate:''}${ch.bank?'، بانک '+ch.bank:''}`,
+  });
+}
 function referToLegal(){openReferDialog({unitCode:'legal',kind:'text'})}
 function referContract(cid){
   const c=S.contracts.find(x=>x.id===cid);
@@ -3011,7 +3091,7 @@ async function loadInbox(background=false){
   }catch(e){if(!background&&e.message!=='auth')toast(e.message)}
 }
 function stLabel(s){return (LEGAL_OPTS.caseStatus.find(x=>x.k===s)||{l:s==='new'?'ارجاع‌شده':s==='working'?'در حال پیگیری':s==='waiting'?'در انتظار':s==='done'?'مختومه':s}).l}
-function kindLabel(k){return (LEGAL_OPTS.caseKinds.find(x=>x.k===k)||{l:({installment:'قسط معوق',reservation:'رزرو',contract:'قرارداد',payment:'پرداخت',report:'گزارش',text:'متن آزاد',manual:'دستی'})[k]||'ارجاع'}).l}
+function kindLabel(k){return (LEGAL_OPTS.caseKinds.find(x=>x.k===k)||{l:({installment:'قسط معوق',reservation:'رزرو',contract:'قرارداد',check:'چک',payment:'پرداخت',report:'گزارش',text:'متن آزاد',manual:'دستی'})[k]||'ارجاع'}).l}
 function moneyBar(paid,total){const p=total>0?Math.min(100,Math.round(paid/total*100)):0;return `<div class=barwrap title="${F(p)}٪"><div class=barfill style="width:${p}%"></div></div><div class=fd>وصول‌شده ${money(paid)} از ${money(total)} (${F(p)}٪)</div>`}
 function meId(){return String(ME.id||'')}
 function caseHolder(c){return c.audience?.length?'همه اعضای واحد ('+F(c.audience.length)+' نفر)':c.assignedName||'صندوق مشترک واحد'}
@@ -3060,7 +3140,7 @@ function linkedRecords(c){
   if(contract?.id||contract?.no)group('قرارداد','cont',contract.no,[['تاریخ قرارداد',contract.date],['مبلغ کل',amount(contract.total)],['وصول‌شده',amount(contract.paid)],['مانده',amount(contract.remaining)]],can('cont')?link('cd',contract.id,'مشاهده قرارداد'):'');
   if(installment?.title||installment?.id)group('قسط','clock',installment.title,[['مبلغ قسط',amount(installment.amt)],['سررسید',installment.date]],contract?.id&&can('cont')?`<button class="linked-action" data-card-primary onclick="openRc('${contract.id}','${installment.id}')">مشاهده رسید ‹</button>`:'');
   if(reservation?.id||reservation?.no)group('رزرو','res',reservation.no,[['مبلغ توافقی',amount(reservation.need)],['وصول‌شده',amount(reservation.paid)],['مهلت',reservation.deadline]],can('res')?link('rd',reservation.id,'پرونده رزرو'):'');
-  if(payment?.amt!=null)group('پرداخت','acct','',[['مبلغ',amount(payment.amt)],['تاریخ',payment.date],['پیگیری',payment.ref]]);
+  if(payment?.amt!=null)group(c.kind==='check'?'چک':'پرداخت','acct',c.kind==='check'?(payment.ref||'چک'):'',[['مبلغ',amount(payment.amt)],[c.kind==='check'?'سررسید':'تاریخ',payment.date],[c.kind==='check'?'بانک':'پیگیری',c.kind==='check'?payment.acct:payment.ref],[c.kind==='check'?'طرف حساب':'',payment.payer]]);
   return groups.join('');
 }
 function caseDetailBody(c,backView,apiBase){

@@ -330,14 +330,17 @@ function checkDoc(ch) {
   };
 }
 
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export async function loadState() {
-  for(let attempt=0;attempt<4;attempt++){
-    const start=await Meta.findById('crm').select('version').lean();
-    const state=await readCollections();
-    const end=await Meta.findById('crm').select('version').lean();
-    if((start?.version||0)===state.version&&state.version===(end?.version||0))return state;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const start = await Meta.findById('crm').select('version').lean();
+    const state = await readCollections();
+    const end = await Meta.findById('crm').select('version').lean();
+    if ((start?.version || 0) === state.version && state.version === (end?.version || 0)) return state;
+    await pause(40 * (attempt + 1));
   }
-  throw new AppError('اطلاعات در حال تغییر است؛ دوباره تلاش کنید',409);
+  throw new AppError('اطلاعات در حال تغییر است؛ دوباره تلاش کنید', 409);
 }
 async function readCollections() {
   const [projects, customers, contracts, reservations, leads, parties, ledger, checks, meta] = await Promise.all([
@@ -383,39 +386,52 @@ async function readCollections() {
 export async function saveState(user, version, raw, afterPersist, patch, requestId) {
   if(requestId != null && (typeof requestId!=='string' || !/^[a-zA-Z0-9-]{12,80}$/.test(requestId)))throw new AppError('شناسه درخواست نامعتبر است');
   if(requestId){
-    const ack=await Meta.findOne({_id:'crm',requestId,updatedBy:user.username,version:version+1}).select('version pn rn cn -_id').lean();
+    const ack=await Meta.findOne({_id:'crm',requestId,updatedBy:user.username}).select('version pn rn cn -_id').lean();
     if(ack)return ack;
   }
-  const prior=await loadState();
-  if(prior.version!==version){const err=new AppError('نسخه داده تغییر کرده است. صفحه را تازه‌سازی کنید.',409);err.version=prior.version;throw err}
-  const data = validateState(mergeState(user,patch===undefined?raw:applyDelta(user,prior.data,patch),prior.data));
-  const previousSources=settlementIndex(prior.data.checks,prior.data.reservations);
-  const nextSources=settlementIndex(data.checks,data.reservations);
-  for(const c of data.contracts)for(const inst of c.inst)for(const part of inst.parts||[]){
-    if(part.reservePayId && previousSources.checkId(part) && previousSources.checkId(part)!==nextSources.checkId(part))
-      throw new AppError('چک واریزی منتقل‌شده به قرارداد قابل حذف یا تغییر نیست');
-  }
-  const previousChecks=new Set(allocations(prior.data).map(r=>r.check));
-  const eligible=new Set(data.checks.filter(c=>['pending','cleared'].includes(c.status)).map(c=>c.id));
-  if(allocations(data).some(r=>!eligible.has(r.check)&&!previousChecks.has(r.check)))throw new AppError('این چک با وضعیت فعلی قابل تخصیص نیست');
-  const cn = Math.max(data.cn || 0, maxTrailing(data.contracts, (contract) => contract.no), 1000);
-  const rn = Math.max(data.rn || 0, maxTrailing(data.reservations, (reservation) => reservation.no), 1000);
-  const pn = Math.max(
-    data.pn || 0,
-    maxTrailing(data.reservations.flatMap((reservation) => reservation.pays), (pay) => pay.id),
-    1000,
-  );
-  let result = null;
-  const session = await mongoose.startSession();
-  try {
-    await session.withTransaction(async () => {
-      const meta = await Meta.findById('crm').session(session);
-      const current = meta?.version || 0;
-      if ((version || 0) !== current) {
-        const error = new AppError('شخص دیگری داده‌ها را تغییر داده است. صفحه را تازه‌سازی کنید.', 409);
-        error.version = current;
-        throw error;
-      }
+  let lastError;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    let prior;
+    try { prior = await loadState(); }
+    catch (err) {
+      lastError = err;
+      if (err?.status === 409 && attempt < 5) { await pause(50 * (attempt + 1)); continue; }
+      throw err;
+    }
+    const expected=prior.version||0;
+    if(prior.version!==version && patch===undefined){
+      const err=new AppError('نسخه داده تغییر کرده است. صفحه را تازه‌سازی کنید.',409);
+      err.version=prior.version;
+      throw err;
+    }
+    const data = validateState(mergeState(user,patch===undefined?raw:applyDelta(user,prior.data,patch),prior.data));
+    const previousSources=settlementIndex(prior.data.checks,prior.data.reservations);
+    const nextSources=settlementIndex(data.checks,data.reservations);
+    for(const c of data.contracts)for(const inst of c.inst)for(const part of inst.parts||[]){
+      if(part.reservePayId && previousSources.checkId(part) && previousSources.checkId(part)!==nextSources.checkId(part))
+        throw new AppError('چک واریزی منتقل‌شده به قرارداد قابل حذف یا تغییر نیست');
+    }
+    const previousChecks=new Set(allocations(prior.data).map(r=>r.check));
+    const eligible=new Set(data.checks.filter(c=>['pending','cleared'].includes(c.status)).map(c=>c.id));
+    if(allocations(data).some(r=>!eligible.has(r.check)&&!previousChecks.has(r.check)))throw new AppError('این چک با وضعیت فعلی قابل تخصیص نیست');
+    const cn = Math.max(data.cn || 0, maxTrailing(data.contracts, (contract) => contract.no), 1000);
+    const rn = Math.max(data.rn || 0, maxTrailing(data.reservations, (reservation) => reservation.no), 1000);
+    const pn = Math.max(
+      data.pn || 0,
+      maxTrailing(data.reservations.flatMap((reservation) => reservation.pays), (pay) => pay.id),
+      1000,
+    );
+    let result = null;
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const meta = await Meta.findById('crm').session(session);
+        const current = meta?.version || 0;
+        if (expected !== current) {
+          const error = new AppError('شخص دیگری داده‌ها را تغییر داده است. صفحه را تازه‌سازی کنید.', 409);
+          error.version = current;
+          throw error;
+        }
       const before=validateState(prior.data);
       const events=changes(before,data,user,true);
       if(events.length)await Activity.insertMany(events,{session});
@@ -455,15 +471,23 @@ export async function saveState(user, version, raw, afterPersist, patch, request
       if(afterPersist)await afterPersist(session);
       result = { version: nextVersion, pn, cn, rn };
     });
-  } catch (err) {
-    if (err instanceof AppError) throw err;
-    if (err?.code === 11000 || err?.cause?.code === 11000) {
-      throw new AppError('یک مقدار یکتا تکراری است. شماره قرارداد، رزرو یا کد ملی را بررسی کنید.', 409);
+    } catch (err) {
+      lastError = err;
+      const conflict = err?.status === 409 && err.version != null;
+      if (conflict && patch !== undefined && attempt < 5) {
+        await pause(50 * (attempt + 1));
+        continue;
+      }
+      if (err instanceof AppError) throw err;
+      if (err?.code === 11000 || err?.cause?.code === 11000) {
+        throw new AppError('یک مقدار یکتا تکراری است. شماره قرارداد، رزرو یا کد ملی را بررسی کنید.', 409);
+      }
+      throw err;
+    } finally {
+      await session.endSession();
     }
-    throw err;
-  } finally {
-    await session.endSession();
+    if (!result) throw new AppError('ذخیره انجام نشد', 500);
+    return result;
   }
-  if (!result) throw new AppError('ذخیره انجام نشد', 500);
-  return result;
+  throw lastError || new AppError('ذخیره انجام نشد', 500);
 }

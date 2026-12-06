@@ -389,7 +389,7 @@ function scheduleHtml(c){
       range:`<span class="sy-range"><span>جدا از سال‌های اقساط</span></span>`,
       rows:lumps,
       open:false,
-      actions:'',
+      actions:canEdit?`<button type="button" class="btn-soft sm" onclick="event.stopPropagation();addCashRemainder('${c.id}')"><span class=plus>+</span> الباقی نقدی دیگر</button>`:'',
     }));
   }
   return parts.join('')||empty('هنوز ردیف پرداختی ثبت نشده است.');

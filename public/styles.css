@@ -1140,7 +1140,35 @@ body.lead-dnd .lb-card:not(.dragging){cursor:default}
 .acct-range label{font-size:12px;color:var(--mut);min-width:160px}
 .acct-sum{margin-top:18px;line-height:2}
 .acct-check-tag{font-size:11px;color:var(--mut);margin-top:2px}
-.acct-tabs{gap:6px}
+.acct-tabs{gap:6px;margin-bottom:12px}
+.acct-desk{display:flex;flex-direction:column;gap:12px}
+.acct-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.acct-kpi{
+  display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:right;
+  background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;box-shadow:var(--shadow);min-width:0;
+}
+button.acct-kpi{cursor:pointer;font:inherit;color:inherit;width:100%}
+button.acct-kpi:hover{border-color:#c5dccb}
+.acct-kpi b{font-size:16px;font-weight:800;color:var(--acc-deep);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.acct-kpi span{color:var(--mut);font-size:11px;line-height:1.45}
+.acct-kpi.is-hot b,.acct-kpi.is-hot span{color:var(--late)}
+.acct-split{display:grid;grid-template-columns:1.15fr .85fr;gap:12px;align-items:start}
+.acct-panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.acct-panel>header{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.acct-panel>header h3{margin:0;color:var(--ink);font-size:13px}
+.acct-panel>header button.sm{margin-inline-start:auto}
+.acct-panel>.wrap{border:0;border-radius:0;box-shadow:none}
+.acct-quiet{margin:0;padding:14px 12px;color:var(--mut);font-size:13px}
+.acct-fold{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:8px 12px}
+.acct-fold summary{cursor:pointer;font-weight:700}
+.orphan-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.orphan-list button{display:inline-flex;flex-direction:column;align-items:flex-start;padding:6px 10px;font-size:13px}
+.orphan-list small{color:var(--mut);font-size:11px}
+button.linkish{border:0;background:transparent;padding:0;color:var(--acc-deep);font-weight:700}
+button.linkish:hover{background:transparent;text-decoration:underline}
+td.row-actions{white-space:normal}
+td.is-due{color:var(--late);font-weight:700}
+.acct-panel .wrap table{min-width:520px}
 .paper.acct-paper{
   font-family:'B Nazanin','BNazanin',Nazanin,Vazirmatn,Tahoma,sans-serif;
   font-size:13pt;
@@ -1161,7 +1189,8 @@ body.lead-dnd .lb-card:not(.dragging){cursor:default}
 .uc-edit-grid .span2,.info-grid .span2{grid-column:1/-1}
 
 @media(max-width:900px){
-  .file-cols,.dossier-grid,.fac-fields{grid-template-columns:1fr}
+  .file-cols,.dossier-grid,.fac-fields,.acct-split{grid-template-columns:1fr}
+  .acct-kpis{grid-template-columns:1fr 1fr}
   .file-sec+.file-sec{border-inline-start:0;border-top:1px solid var(--line)}
   .file-head,.prog,.file-sec,.pay-block{padding-inline:16px}
   .file-head h2{font-size:20px}

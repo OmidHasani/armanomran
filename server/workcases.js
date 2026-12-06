@@ -1,5 +1,5 @@
 import {dossierSettlement} from './receipts.js';
-import { Check, Contract, Customer, Ledger, LegalCase, Meta, Project, Reservation, User } from './models.js';
+import { Check, Contract, Customer, Ledger, LegalCase, Meta, Party, Project, Reservation, User } from './models.js';
 import { hasPerm, normalizeUnitIds } from './perms.js';
 import { ensureLegalUnit, getUnitByCode, getUnitById, listUnits } from './units.js';
 import { AppError } from './validate.js';
@@ -49,6 +49,7 @@ export const CASE_KINDS = [
   { k: 'reservation', l: 'رزرو' },
   { k: 'contract', l: 'قرارداد' },
   { k: 'payment', l: 'پرداخت' },
+  { k: 'check', l: 'چک' },
   { k: 'report', l: 'گزارش' },
   { k: 'text', l: 'متن آزاد' },
   { k: 'manual', l: 'دستی' },
@@ -390,10 +391,10 @@ export async function workStats(user, query = {}) {
 export async function createWorkCase(body, user) {
   const kindRaw = String(body?.kind || 'text');
   const kind = kindRaw === 'manual' ? 'text' : kindRaw;
-  if (!['installment', 'reservation', 'contract', 'payment', 'report', 'text'].includes(kind)) {
+  if (!['installment', 'reservation', 'contract', 'payment', 'check', 'report', 'text'].includes(kind)) {
     throw new AppError('نوع ارجاع نامعتبر است');
   }
-  const linked=body?.instId||body?.contractId||kind==='contract'||kind==='installment'?'cont':body?.reservationId||kind==='reservation'?'res':body?.ledgerId||body?.checkId||kind==='payment'?'acct':'';
+  const linked=body?.instId||body?.contractId||kind==='contract'||kind==='installment'?'cont':body?.reservationId||kind==='reservation'?'res':body?.ledgerId||body?.checkId||kind==='payment'||kind==='check'?'acct':'';
   if(linked&&!hasPerm(user,linked)&&!hasPerm(user,'admin'))throw new AppError('به پرونده مبدأ دسترسی ندارید',403);
   const unit = await resolveUnit(body?.unitId, body?.unitCode);
   if (!unit.active) throw new AppError('این واحد غیرفعال است');
@@ -508,7 +509,7 @@ export async function createWorkCase(body, user) {
     };
     finalKind = 'contract';
     finalTitle = finalTitle || `قرارداد ${c.no}`;
-  } else if (kind === 'payment' || body?.ledgerId || body?.checkId) {
+  } else if (kind === 'payment' || kind === 'check' || body?.ledgerId || body?.checkId) {
     const ledgerId = String(body.ledgerId || '');
     const checkId = String(body.checkId || '');
     if (ledgerId) {
@@ -524,6 +525,7 @@ export async function createWorkCase(body, user) {
         acct: '', payer: '',
       };
       chart = { due: led.amt || 0, paid: 0, remaining: led.amt || 0, contractTotal: led.amt || 0, overdueAmt: led.amt || 0 };
+      finalKind = 'payment';
       finalTitle = finalTitle || `سند حساب ${led.desc || led._id}`;
     } else if (checkId) {
       const ch = await Check.findById(checkId).lean();
@@ -533,16 +535,22 @@ export async function createWorkCase(body, user) {
       if (exists) return returnExisting(exists);
       const any = await LegalCase.findOne({ sourceKey }).lean();
       if (any) sourceKey = `check:${ch._id}:${id}`;
+      const party = ch.party ? await Party.findById(ch.party).lean() : null;
+      if (party?.custId) {
+        const cust = await Customer.findById(party.custId).lean();
+        if (cust) customer = customerSnap(cust);
+      }
       payment = {
         id: String(ch._id), amt: ch.amt || 0, date: ch.dueDate || ch.regDate || '', ref: ch.sayad || ch.serial || '',
-        acct: ch.bank || '', payer: ch.holder || '',
+        acct: ch.bank || '', payer: party?.name || ch.holder || '',
       };
       chart = { due: ch.amt || 0, paid: 0, remaining: ch.amt || 0, contractTotal: ch.amt || 0, overdueAmt: ch.amt || 0 };
+      finalKind = 'check';
       finalTitle = finalTitle || `چک ${ch.sayad || ch.serial || ch._id}`;
     } else {
       throw new AppError('پرداخت برای ارجاع مشخص نیست');
     }
-    finalKind = 'payment';
+    if (!finalKind) finalKind = 'payment';
   } else {
     finalKind = kind === 'report' ? 'report' : 'text';
     if (!finalTitle && !bodyText) throw new AppError('عنوان یا متن ارجاع را وارد کنید');

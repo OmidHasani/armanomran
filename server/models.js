@@ -369,7 +369,7 @@ const legalCaseSchema = new Schema({
   sourceKey: { type: String, required: true, unique: true },
   kind: {
     type: String,
-    enum: ['installment', 'reservation', 'manual', 'contract', 'payment', 'report', 'text'],
+    enum: ['installment', 'reservation', 'manual', 'contract', 'payment', 'check', 'report', 'text'],
     required: true,
   },
   title: { type: String, default: '' },
