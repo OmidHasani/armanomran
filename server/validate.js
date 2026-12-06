@@ -1,3 +1,4 @@
+import settlementIndex from './settlement.cjs';
 import {validateChecks} from './payment-checks.js';
 import sanitizeHtml from 'sanitize-html';
 import { z } from 'zod';
@@ -314,11 +315,14 @@ const reservationSchema = z.object({
     unitNo: text(40),
     fromBank: text(80),
     supportPhone: text(30),
+    finalAmount: asNumber().optional(),
+    finalDate: jdateOrEmpty.optional(),
     refundMonths: asNumber().optional(),
     schedule: z.array(z.object({
       amt: asNumber().default(0),
       date: jdateOrEmpty.default(''),
-    })).max(20).default([]),
+      payName:text(120).optional(),payBank:text(80).optional(),payCard:text(40).optional(),paySheba:text(40).optional(),payAcct:text(40).optional(),
+    })).max(200).default([]),
     payBank: text(80),
     payCard: text(40),
     paySheba: text(40),
@@ -712,5 +716,9 @@ export function validateState(raw) {
   }
 
   validateChecks(data,AppError);
+  const settlement=settlementIndex(data.checks,data.reservations);
+  for(const c of data.contracts)for(const inst of c.inst){
+    if(inst.parts)inst.paid=settlement.paid(inst);
+  }
   return data;
 }

@@ -9,7 +9,8 @@ function receiptReference(c,p){
   if(!p.reservePayId)return p.ref||'';
   return S.reservations.find(r=>r.id===c.reservationId)?.pays.find(x=>x.id===p.reservePayId)?.ref||'';
 }
-function collected(i){return Array.isArray(i.parts)?sum(i.parts,p=>p.amt):i.paid?i.amt:0}
+function recorded(i){return Array.isArray(i.parts)?sum(i.parts,p=>p.amt):i.paid?i.amt:0}
+function collected(i){return paymentSettlement.received(i)}
 function balance(i){return Math.max(0,i.amt-collected(i))}
 function ownerOn(c,date){
   const changes=c.transfers||[];
@@ -83,8 +84,9 @@ function payEditor(id){
         const change=payParts(c).gap-payParts(preview).gap;
         if(budgetWarning(c,change))warnings.push('جمع برنامه پس از واریز '+T(c.total-payParts(preview).gap)+'، قیمت واحد '+T(c.total)+' و مبلغ مازاد '+T(-payParts(preview).gap)+' است.');
       }
-      const receiptWarning=budgetWarning(c,total-collected(i),paidSum(c));
-      if(receiptWarning)warnings.push('جمع وصولی با این واریز به '+T(paidSum(c)+total-collected(i))+' می‌رسد؛ مازاد بر قیمت واحد '+T(paidSum(c)+total-collected(i)-c.total)+' است.');
+      const receivedTotal=paymentSettlement.total(parts);
+      const receiptWarning=budgetWarning(c,receivedTotal-collected(i),paidSum(c));
+      if(receiptWarning)warnings.push('جمع وصولی با این واریز به '+T(paidSum(c)+receivedTotal-collected(i))+' می‌رسد؛ مازاد بر قیمت واحد '+T(paidSum(c)+receivedTotal-collected(i)-c.total)+' است.');
       const removed=old.some(p=>!parts.some(x=>x.id===p.id));
       if(removed)warnings.push('برخی واریزهای قبلی از این قسط حذف می‌شوند');
       if(warnings.length){
@@ -121,14 +123,14 @@ function installmentRow(c,i){
     list.length?`<button onclick="openRc('${c.id}','${i.id}')">رسید واریزها</button>`:''].join('');
   const payBtn=canAct('pay_edit')||(canAct('pay_add')&&!i.paid);
   return `<article data-open-card class="install-line" data-inst-id="${i.id}"><div class="install-main"><div><b>${esc(i.title)}</b><small>${i.date?'سررسید '+F(i.date):'بدون سررسید'}</small></div>
-  <div><small>${isDepositInst(i)?'مبلغ توافقی':'مبلغ قسط'}</small><b>${T(i.amt)}</b></div><div><small>مانده</small><b>${T(rest)}</b></div>
+  <div><small>${isDepositInst(i)?'مبلغ توافقی':'مبلغ قسط'}</small><b>${T(i.amt)}</b></div><div><small>مانده</small><b>${T(rest)}</b>${checkHints(list)}</div>
   <span class="badge ${tone}">${status}</span><div class="line-tools">${payBtn?`<button ${list.length?'':'data-card-primary'} class="sm btn-soft" onclick="payEditor('${i.id}')">${paid&&canAct('pay_edit')?'مدیریت واریزها':'＋ ثبت واریز'}</button>`:''}${extra?panelMenu('عملیات',extra):''}</div></div>
   ${list.length?`<details class="receipt-detail"><summary data-card-primary>${F(list.length)} واریز — ${T(paid)}</summary>${list.map(p=>`<p>${F(p.date)} — ${esc(p.name)} — ${T(p.amt)} — پیگیری ${esc(F(receiptReference(c,p)||'—'))}${p.accountId?' — '+esc(bankName(p.accountId)):''}${p.fee?' — جریمه '+T(p.fee):''}</p>`).join('')}</details>`:''}</article>`;
 }
 const isDepositInst=i=>!!i&&(i.kind==='deposit'||/پیش.پرداخت|قرض.الحسنه/.test(i.title||''));
 const isCashInst=i=>!!i&&!isDepositInst(i)&&(i.kind==='lump'||(typeof isLumpInst==='function'&&isLumpInst(i))||/الباقی|نقدی|یکجا|تسویه\s*نهایی/.test(i.title||''));
 const isYearInst=i=>typeof isScheduleYearRow==='function'?isScheduleYearRow(i):!!i&&!isDepositInst(i)&&!isCashInst(i);
-const regular=i=>isYearInst(i)&&!collected(i);
+const regular=i=>isYearInst(i)&&!recorded(i);
 function editYear(cid,yearKey){
   if(!canAct('cont_edit'))return toast('اجازه ویرایش قرارداد ندارید');
   const c=S.contracts.find(x=>x.id==cid);if(!c)return;
@@ -203,13 +205,13 @@ async function deleteYear(cid,key){
   if(!canAct('cont_edit'))return toast('اجازه ویرایش اقساط ندارید');
   const c=S.contracts.find(x=>x.id===cid);if(!c)return;
   const rows=c.inst.filter(i=>isYearInst(i)&&instYearOf(c,i)===key);
-  const removable=rows.filter(i=>!i.paid&&!collected(i));
+  const removable=rows.filter(i=>!i.paid&&!recorded(i));
   if(!removable.length)return toast('تمام اقساط این سال دارای واریز هستند.');
   const ids=new Set(removable.map(i=>i.id));
   const ok=await confirmUI({title:'حذف اقساط سال '+F(key),danger:true,okLabel:'حذف اقساط بدون واریز',
     body:'<p>'+F(ids.size)+' قسط به جمع '+T(sum(removable,i=>i.amt))+' از برنامه حذف شود؟</p><p>'+F(rows.length-ids.size)+' قسط دارای واریز حفظ می‌شود. مبلغ کل قرارداد ثابت می‌ماند.</p>'});
   if(!ok)return;
-  c.inst=c.inst.filter(i=>!ids.has(i.id)||i.paid||collected(i));
+  c.inst=c.inst.filter(i=>!ids.has(i.id)||i.paid||recorded(i));
   if(c.rates&&!c.inst.some(i=>instYearOf(c,i)===key))delete c.rates[key];
   if(c.ed){delete c.ed.c;delete c.ed.sched}
   alignInstSchedule(c);render();await persistOk('اقساط بدون واریز حذف شدند');
@@ -243,11 +245,12 @@ function bankOptions(selected){return bankField().o.map(([id,label])=>`<option v
 function bankBook(){
   const items=S.cfg.accounts||[];
   const m=$('#modal');
-  m.innerHTML=`<div class="box"><h3>حساب‌های بانکی پروژه‌ها</h3>${items.map((a,k)=>`<div class="bank-row"><div><b>${esc(a.bank)} — ${esc(a.holder)}</b><small>${esc(F(a.iban||a.number||a.card))} — شعبه ${esc(F(a.branch||'—'))}</small></div>${canAct('proj_write')?`<button onclick="editBank(${k})">ویرایش</button>`:''}</div>`).join('')||empty('حسابی تعریف نشده است.')}
-  <div class="act">${canAct('proj_write')?'<button class="pri" onclick="editBank(-1)">＋ حساب جدید</button>':''}<button onclick="closeM()">بستن</button></div></div>`;
+  m.innerHTML=`<div class="box"><h3>حساب‌های بانکی پروژه‌ها</h3>${items.map((a,k)=>`<div class="bank-row"><div><b>${esc(a.bank)} — ${esc(a.holder)}</b><small>${esc(F(a.iban||a.number||a.card))} — شعبه ${esc(F(a.branch||'—'))}</small></div>${can('acct')?`<button onclick="editBank(${k})">ویرایش</button>`:''}</div>`).join('')||empty('حسابی تعریف نشده است.')}
+  <div class="act">${can('acct')?'<button class="pri" onclick="editBank(-1)">＋ حساب جدید</button>':''}<button onclick="closeM()">بستن</button></div></div>`;
   openM();
 }
 function editBank(index){
+  if(!can('acct')&&!can('admin'))return;
   const accounts=S.cfg.accounts||=[],fields=[['bank','نام بانک'],['holder','صاحب حساب'],['branch','کد شعبه'],['number','شماره حساب'],['card','شماره کارت'],['iban','شماره شبا']];
   form('مشخصات حساب بانکی',fields.map(([k,l])=>({k,l,r:k==='bank'||k==='holder'})),accounts[index],v=>{
     for(const key of ['iban','card','number','branch'])v[key]=N(v[key]).replace(/[\s-]/g,'').toUpperCase();
@@ -395,7 +398,7 @@ function caseQueue(cols,items,view){
   return stagePipeline(view,cols,items);
 }
 function receiptTable(c,rows){
-  return tbl(['شرح','پرداخت‌کننده','اصل (تومان)','جریمه','تاریخ','پیگیری','حساب دریافت وجه'],rows.flatMap(i=>receipts(c,i).map(p=>`<tr><td>${esc(i.title)}</td><td>${esc(p.name)}</td><td>${money(p.amt)}</td><td>${money(p.fee)}</td><td>${F(p.date)}</td><td>${esc(F(receiptReference(c,p)||'—'))}</td><td>${esc(bankName(p.accountId)||'—')}</td></tr>`)).join(''));
+  return tbl(['شرح','پرداخت‌کننده','اصل (تومان)','جریمه','تاریخ','پیگیری','حساب دریافت وجه'],rows.flatMap(i=>receipts(c,i).map(p=>`<tr><td>${esc(i.title)}${checkHints([p])}</td><td>${esc(p.name)}</td><td>${money(p.amt)}</td><td>${money(p.fee)}</td><td>${F(p.date)}</td><td>${esc(F(receiptReference(c,p)||'—'))}</td><td>${esc(bankName(p.accountId)||'—')}</td></tr>`)).join(''));
 }
 function leadQueue(items,stage){
   const sorted=items.filter(l=>stage==null||+l.stage===stage).sort((a,b)=>(a.next||'9999').localeCompare(b.next||'9999'));
@@ -424,6 +427,7 @@ function editReservationPayment(id,index){
     lg(r,'ویرایش واریز '+p.id+' — از '+T(p.amt)+' با پیگیری '+p.ref+' به '+T(next.amt)+' با پیگیری '+next.ref);
     Object.assign(p,next);save();render();
   });
+  addDeletePaymentButton(r.pays,p,()=>{lg(r,'حذف واریز '+p.id);const event=r.log.at(-1);return ()=>{r.log=r.log.filter(x=>x!==event)}});
 }
 function previousContracts(id){
   const items=S.contracts.filter(c=>c.cust!==id&&c.transfers?.some(t=>t.from===id));

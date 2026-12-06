@@ -75,18 +75,22 @@
     }
     const describe=(pairs)=>pairs.filter(([,n])=>n>0).map(([label,n])=>label+' '+amount(n)).join('، ');
     if(k==='res'){
-      const paid=totalOf(r.pays||[]), total=reserveTotal(r);
+      const total=reserveTotal(r);
       v.total=amount(total);
       (r.pays||[]).forEach((pay,index)=>{
+        if(!paymentSettlement.settled(pay)){
+          line(receiptLines,'receiptLine',F(index+1)+'- '+pendingCheckText(pay)+'؛ در مانده رزرونامه منظور شده است.');
+          return;
+        }
         const account=pay.accountId?bankDoc(pay.accountId):bank;
         const details=[d.fromBank&&'از بانک '+d.fromBank,pay.acct&&'از حساب '+F(pay.acct),pay.payer&&'به نام '+pay.payer,
           pay.ref&&'به شماره پیگیری '+F(pay.ref),account.payName&&'به حساب '+account.payName,
           account.payBank&&'نزد بانک '+account.payBank,account.paySheba&&'به شماره شبا '+F(account.paySheba)].filter(Boolean);
-        line(receiptLines,'receiptLine',F(index+1)+'. مبلغ '+amount(pay.amt)+' در تاریخ '+date(pay.date)+' '+details.join('، ')+' واریز گردیده است.');
+        line(receiptLines,'receiptLine',F(index+1)+'- مبلغ '+amount(pay.amt)+' در تاریخ '+date(pay.date)+' '+details.join('، ')+' واریز گردیده است. '+declaredReservationPayment);
       });
-      const net=total-paid;
-      v.reserveBalance='جمع مبالغ پرداختی '+amount(paid)+' است. '+(net<0?'مازاد واریزی معادل '+amount(-net)+' است.':
-        'همچنین مقرر گردید باقی‌مانده مبلغ رزرونامه، معادل '+amount(net)+'، حداکثر تا تاریخ '+(date(r.deadline)||blank)+' تسویه و نسبت به تنظیم قرارداد نهایی اقدام گردد.');
+      const terms=reservationTerms(r,bank);
+      for(const promise of terms.promises)obligation(promise);
+      v.reserveBalance=terms.final;
       Object.assign(v,{deadline:date(r.deadline),fee:amount(r.fine??S.cfg.fine),refund:words(num(d.refundMonths)||3)+' ماه',support:d.supportPhone||'۰۹۱۳۳۲۰۶۶۲۵'});
     }else{
       const items=(r.inst||[]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)));
@@ -113,6 +117,10 @@
         let parts=receipts(r,i);
         if(dep&&linked&&!Array.isArray(i.parts)&&i.paid&&!i.ref&&totalOf(linked.pays||[])===i.amt)parts=linked.pays;
         for(const x of parts){
+          if(!paymentSettlement.settled(x)){
+            line(dep&&k==='lease'?groups.depositReceipt:receiptLines,dep&&k==='lease'?'depositReceipt':'receiptLine',pendingCheckText(x));
+            continue;
+          }
           paidTotal+=num(x.amt);
           if(dep)received+=num(x.amt);
           if(dep||isLumpInst(i))receipt(x.reservePayId?{...x,ref:receiptReference(r,x)}:x,dep?label:(i.title||'قسط'),dep&&k==='lease');
@@ -135,6 +143,9 @@
         else obligation(description);
       }
       installmentClauses(r).forEach(obligation);
+      for(const m of r.movements||[]){
+        if(m.type==='in'&&!paymentSettlement.settled(m))line(receiptLines,'receiptLine',pendingCheckText(m));
+      }
       if(budget&&!regular.length)obligation('سهم اقساط '+amount(budget)+' است. تعداد و سررسید اقساط در پرونده ثبت نشده است.');
       if(rent<0)notes.push('مبلغ پرداخت اولیه از قیمت کل پرونده بیشتر است.');
       const gap=rent-cash-general-scheduled;
@@ -188,7 +199,7 @@
   }
   async function populate(r,k,raw=false){
     if(!cache.has(k)){
-      const response=await fetch('/templates/'+k+'.docx?v=3');
+      const response=await fetch('/templates/'+k+'.docx?v=4');
       if(!response.ok)throw Error('قالب Word در دسترس نیست');
       cache.set(k,await response.arrayBuffer());
     }
@@ -225,7 +236,7 @@
         if(!raw&&path==='word/document.xml'&&!original.includes('{{')&&original.length>=35&&original.length<=1000&&
            !para.getElementsByTagNameNS(W,'p').length&&!para.getElementsByTagNameNS(W,'br').length){
           // Keep saved edits attached to the same clause of the previous reservation template.
-          const legacyIndex=k==='res'?({4:7,5:8,6:9,7:10,8:11,9:12,10:13,11:16,12:17,13:18,14:19,15:20,16:21}[index]??index):index;
+          const legacyIndex=k==='res'?({5:7,6:8,7:9,8:10,9:11,10:12,11:13,12:16,13:17,14:18,15:19,16:20,17:21}[index]??index):index;
           const id='clause_'+k+'_'+legacyIndex, value=overrides[id]||original;
           clauses.set(id,{original,value});
           if(value!==original){

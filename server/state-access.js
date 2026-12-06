@@ -18,7 +18,7 @@ function legacyAct(user,key,moduleKey){
   return hasPerm(user,key)||(hasPerm(user,'write')&&hasPerm(user,moduleKey));
 }
 function paySlice(i){
-  return {paid:!!i?.paid,pdate:i?.pdate||'',ref:i?.ref||'',parts:i?.parts||[],lateDays:Number(i?.lateDays)||0,lateCalc:Number(i?.lateCalc)||0,lateFee:Number(i?.lateFee)||0,lateNote:i?.lateNote||''};
+  return {paid:i?.parts?.some(p=>p.paymentCheck||p.reservePayId)?false:!!i?.paid,pdate:i?.pdate||'',ref:i?.ref||'',parts:i?.parts||[],lateDays:Number(i?.lateDays)||0,lateCalc:Number(i?.lateCalc)||0,lateFee:Number(i?.lateFee)||0,lateNote:i?.lateNote||''};
 }
 function coreChanged(prev,next){
   return CONTRACT_CORE.some(k=>!same(prev?.[k],next?.[k]));
@@ -147,8 +147,8 @@ export function scopedState(user,data){
     if(key==='projects'&&(aggregate||deals||hasPerm(user,'lead')||hasPerm(user,'cont_add')))
       view[key]=rows.map(r=>({...pick(r,['id','name','addr',...(showPrices?['accountId']:[]),...(hasPerm(user,'lead')?['vcName','vcPhone','vcNote']:[])]),units:(r.units||[]).map(u=>pick(u,unitKeys))}));
     if(!aggregate)continue;
-    if(key==='contracts')view[key]=rows.map(r=>({...pick(r,['id','no','proj','unit','cust','owners','date','total']),movements:(r.movements||[]).map(m=>pick(m,['type','amt'])),inst:r.inst.map(i=>({...pick(i,['id','title','amt','date','paid','kind']),...(i.parts?{parts:i.parts.map(p=>({amt:p.amt}))}:{})}))}));
-    if(key==='reservations')view[key]=rows.map(r=>({...pick(r,['id','no','proj','unit','cust','st','need','deadline','date']),pays:r.pays.map(p=>({amt:p.amt})),...(r.cancel?{cancel:{...pick(r.cancel,['date','refund','fine']),h:(r.cancel.h||[]).map(()=>({}))}}:{})}));
+    if(key==='contracts')view[key]=rows.map(r=>({...pick(r,['id','no','proj','unit','cust','owners','date','total']),movements:(r.movements||[]).map(m=>pick(m,['type','amt','paymentCheck'])),inst:r.inst.map(i=>({...pick(i,['id','title','amt','date','paid','kind']),...(i.parts?{parts:i.parts.map(p=>pick(p,['amt','paymentCheck','reservePayId']))}:{})}))}));
+    if(key==='reservations')view[key]=rows.map(r=>({...pick(r,['id','no','proj','unit','cust','st','need','deadline','date']),pays:r.pays.map(p=>pick(p,['amt','paymentCheck'])),...(r.cancel?{cancel:{...pick(r.cancel,['date','refund','fine']),h:(r.cancel.h||[]).map(()=>({}))}}:{})}));
     if(key==='leads')view[key]=rows.map(r=>({...pick(r,['id','name','proj','rep','stage','src','next']),h:(r.h||[]).map(h=>({s:h.s}))}));
   }
   if(!hasPerm(user,'cont')||!(hasPerm(user,'write')||hasPerm(user,'cont_add')||hasPerm(user,'cont_edit')))view.cfg.drafts=[];
@@ -162,6 +162,14 @@ export function scopedState(user,data){
   }
   const needsAccounts=hasPerm(user,'pay_add')||hasPerm(user,'pay_edit')||hasPerm(user,'res_write')||hasPerm(user,'acct')||hasPerm(user,'proj')||hasPerm(user,'proj_write')||hasPerm(user,'cont_add')||hasPerm(user,'cont_edit')||(hasPerm(user,'write')&&hasPerm(user,'cont'));
   if(!needsAccounts)view.cfg.accounts=[];
+  const parts=view.contracts.flatMap(c=>(c.inst||[]).flatMap(i=>i.parts||[]));
+  const links=new Set(parts.map(p=>p.reservePayId).filter(Boolean));
+  view.settlementLinks=links.size?data.reservations.flatMap(r=>r.pays.filter(p=>links.has(p.id)&&p.paymentCheck).map(p=>[p.id,p.paymentCheck])):[];
+  if(!hasPerm(user,'acct')){
+    const needed=new Set([...parts,...view.contracts.flatMap(c=>c.movements||[]),...view.reservations.flatMap(r=>r.pays)].map(p=>p.paymentCheck));
+    for(const [,id] of view.settlementLinks)needed.add(id);
+    view.settlementChecks=data.checks.filter(c=>needed.has(c.id)).map(c=>pick(c,['id','status','dueDate']));
+  }
   return view;
 }
 export function mergeState(user,raw,prior){

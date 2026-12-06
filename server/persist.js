@@ -1,3 +1,4 @@
+import settlementIndex from './settlement.cjs';
 import {Activity} from './activity.js';
 import {changes,mergeState,scopedState,modules} from './state-access.js';
 import {DossierFile} from './files.js';
@@ -241,12 +242,9 @@ function reservationDoc(reservation) {
       fromBank: reservation.doc.fromBank || '',
       supportPhone: reservation.doc.supportPhone || '',
       refundMonths: Number(reservation.doc.refundMonths) || 0,
-      schedule: Array.isArray(reservation.doc.schedule)
-        ? reservation.doc.schedule.map((row) => ({
-          amt: Number(row.amt) || 0,
-          date: row.date || '',
-        }))
-        : [],
+      finalDate:reservation.doc.finalDate,
+      finalAmount:reservation.doc.finalAmount,
+      schedule:reservation.doc.schedule||[],
       payBank: reservation.doc.payBank || '',
       payCard: reservation.doc.payCard || '',
       paySheba: reservation.doc.paySheba || '',
@@ -353,6 +351,8 @@ async function readCollections() {
     Check.find().sort({ regDate: 1, createdAt: 1 }).lean(),
     Meta.findById('crm').lean(),
   ]);
+  const settlement=settlementIndex(checks,reservations);
+  for(const c of contracts)for(const i of c.inst||[])if(i.parts)i.paid=settlement.paid(i);
   return {
     version: meta?.version || 0,
     data: {
@@ -389,6 +389,12 @@ export async function saveState(user, version, raw, afterPersist, patch, request
   const prior=await loadState();
   if(prior.version!==version){const err=new AppError('نسخه داده تغییر کرده است. صفحه را تازه‌سازی کنید.',409);err.version=prior.version;throw err}
   const data = validateState(mergeState(user,patch===undefined?raw:applyDelta(user,prior.data,patch),prior.data));
+  const previousSources=settlementIndex(prior.data.checks,prior.data.reservations);
+  const nextSources=settlementIndex(data.checks,data.reservations);
+  for(const c of data.contracts)for(const inst of c.inst)for(const part of inst.parts||[]){
+    if(part.reservePayId && previousSources.checkId(part) && previousSources.checkId(part)!==nextSources.checkId(part))
+      throw new AppError('چک واریزی منتقل‌شده به قرارداد قابل حذف یا تغییر نیست');
+  }
   const previousChecks=new Set(allocations(prior.data).map(r=>r.check));
   const eligible=new Set(data.checks.filter(c=>['pending','cleared'].includes(c.status)).map(c=>c.id));
   if(allocations(data).some(r=>!eligible.has(r.check)&&!previousChecks.has(r.check)))throw new AppError('این چک با وضعیت فعلی قابل تخصیص نیست');

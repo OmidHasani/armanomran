@@ -1,4 +1,4 @@
-import {received,outstanding,contractReceived} from './receipts.js';
+import {dossierSettlement} from './receipts.js';
 import { Check, Contract, Customer, Ledger, LegalCase, Meta, Project, Reservation, User } from './models.js';
 import { hasPerm, normalizeUnitIds } from './perms.js';
 import { ensureLegalUnit, getUnitByCode, getUnitById, listUnits } from './units.js';
@@ -309,9 +309,6 @@ async function resolveAssignee(unit, assignedTo) {
   return { assignedTo: id, assignedName: user.name || user.username };
 }
 
-function paidSum(contract) {
-  return contractReceived(contract);
-}
 
 export function personalNotices(c,user,seen=[]){
   const id=String(user._id),events=c.timeline||[];
@@ -438,14 +435,15 @@ export async function createWorkCase(body, user) {
     if (!c) throw new AppError('قرارداد پیدا نشد', 404);
     const inst = (c.inst || []).find((i) => i.id === instId);
     if (!inst) throw new AppError('قسط پیدا نشد', 404);
-    if (inst.paid) throw new AppError('این قسط پرداخت شده و قابل ارجاع نیست');
+    const settlement=await dossierSettlement(c);
+    if (settlement.paid(inst)) throw new AppError('این قسط پرداخت شده و قابل ارجاع نیست');
     sourceKey = `inst:${c._id}:${inst.id}`;
     const exists = await LegalCase.findOne({ sourceKey }).lean();
     if (exists) return returnExisting(exists);
     const cust = await Customer.findById(c.cust).lean();
     const proj = await Project.findById(c.proj).lean();
     const u = (proj?.units || []).find((x) => x.id === c.unit) || {};
-    const paid = paidSum(c);
+    const paid = settlement.contract(c);
     customer = customerSnap(cust);
     project = projectSnap(proj);
     propertyUnit = unitSnap(u);
@@ -457,7 +455,7 @@ export async function createWorkCase(body, user) {
       id: inst.id, title: inst.title || '', amt: inst.amt || 0, date: inst.date, ref: inst.ref || '', paid: false,
     };
     chart = {
-      due: outstanding(inst), paid, remaining: Math.max(0, c.total - paid), contractTotal: c.total, overdueAmt: outstanding(inst),
+      due: Math.max(0,inst.amt-settlement.received(inst)), paid, remaining: Math.max(0, c.total - paid), contractTotal: c.total, overdueAmt: Math.max(0,inst.amt-settlement.received(inst)),
     };
     finalKind = 'installment';
     finalTitle = finalTitle || `قسط معوق ${c.no} – ${inst.title || ''}`.trim();
@@ -472,7 +470,7 @@ export async function createWorkCase(body, user) {
     const cust = await Customer.findById(r.cust).lean();
     const proj = await Project.findById(r.proj).lean();
     const u = (proj?.units || []).find((x) => x.id === r.unit) || {};
-    const paid = (r.pays || []).reduce((s, p) => s + (p.amt || 0), 0);
+    const paid = (await dossierSettlement(null,r)).total(r.pays);
     const rem = Math.max(0, (r.doc?.total || r.need || 0) - paid);
     customer = customerSnap(cust);
     project = projectSnap(proj);
@@ -496,7 +494,7 @@ export async function createWorkCase(body, user) {
     const cust = await Customer.findById(c.cust).lean();
     const proj = await Project.findById(c.proj).lean();
     const u = (proj?.units || []).find((x) => x.id === c.unit) || {};
-    const paid = paidSum(c);
+    const paid = (await dossierSettlement(c)).contract(c);
     customer = customerSnap(cust);
     project = projectSnap(proj);
     propertyUnit = unitSnap(u);

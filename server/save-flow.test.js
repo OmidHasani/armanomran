@@ -252,3 +252,50 @@ test('two unnumbered units remain distinct and reservation receipts can omit ori
   assert.equal(reservation.pays[0].payer, '');
   assert.equal(reservation.doc.total - reservation.pays[0].amt, 9000);
 });
+
+test('reservation promises preserve destination identifiers and a separately agreed final clause', () => {
+  const prior = priorState();
+  const next = commit(staff,prior,data=>{
+    data.reservations.push({
+      id:'reserv01',no:'ر-1001',proj:'proj0001',unit:'unit0002',cust:'cust0001',
+      need:0,fine:0,date:'1405/08/24',deadline:'1405/12/15',st:'active',pays:[],
+      doc:{total:8000000000,finalAmount:6425000000,finalDate:'1405/12/11',
+        schedule:[{amt:1000000000,date:'1405/12/10',payName:'صاحب حساب',payBank:'مسکن',
+          payCard:'0123456789012345',paySheba:'IR0012345',payAcct:'0001234'}]}
+    });
+  });
+  const doc=next.reservations[0].doc;
+  assert.equal(doc.schedule[0].payAcct,'0001234');
+  assert.equal(doc.schedule[0].payCard,'0123456789012345');
+  assert.equal(doc.finalAmount,6425000000);
+  assert.equal(doc.finalDate,'1405/12/11');
+  assert.equal(next.reservations[0].pays.length,0);
+});
+
+test('only cleared checks settle an allocated installment, including changes back to an unpaid status',()=>{
+  const data=priorState();
+  data.parties=[{id:'party001',name:'طرف حساب',kind:'cust',custId:'cust0001'}];
+  data.checks=[{id:'check001',party:'party001',type:'in',amt:12000,regDate:'1405/01/01',dueDate:'1405/02/01',status:'pending'}];
+  data.contracts=[contract('cont0001','unit0001',{inst:[{id:'inst0001',title:'قسط',paid:false,amt:12000,date:'1405/02/01',
+    parts:[{id:'part0001',owner:'cust0001',amt:12000,date:'1405/01/01',paymentCheck:'check001',fee:0}]}]})];
+  for(const status of ['pending','cleared','bounced','returned','cancelled','cleared']){
+    data.checks[0].status=status;
+    const saved=validateState(data);
+    assert.equal(saved.contracts[0].inst[0].paid,status==='cleared');
+    assert.equal(saved.contracts[0].inst[0].parts[0].amt,12000);
+  }
+});
+
+test('reservation transfers, cash receipts and incoming and outgoing checks have separate balances',async()=>{
+  const {default:index}=await import('./settlement.cjs');
+  const reservePay={id:'پ-۱',amt:10000,paymentCheck:'check001'};
+  const contract={inst:[{amt:15000,parts:[{amt:10000,reservePayId:'پ-۱'},{amt:5000}]}],
+    movements:[{type:'in',amt:3000,paymentCheck:'check002'},{type:'out',amt:2000,paymentCheck:'check003'}]};
+  const checks=[{id:'check001',status:'pending'},{id:'check002',status:'pending'},{id:'check003',status:'cleared'}];
+  const book=index(checks,[{pays:[reservePay]}]);
+  assert.equal(book.total([reservePay]),0);assert.equal(book.contract(contract),5000);
+  checks[0].status='cleared';assert.equal(book.paid(contract.inst[0]),true);
+  assert.equal(book.total([reservePay]),10000);assert.equal(book.contract(contract),15000);
+  checks[1].status='cleared';assert.equal(book.contract(contract),18000);
+  checks[0].status='bounced';assert.equal(book.contract(contract),8000);
+});

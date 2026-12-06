@@ -1,5 +1,5 @@
-import {received,outstanding,contractReceived} from './receipts.js';
-import { Contract, Customer, LegalCase, Meta, Project, Reservation } from './models.js';
+import settlementIndex from './settlement.cjs';
+import { Check, Contract, Customer, LegalCase, Meta, Project, Reservation } from './models.js';
 import { AppError } from './validate.js';
 import { diffDays, uid } from './dates.js';
 import { ensureLegalUnit } from './units.js';
@@ -38,9 +38,6 @@ async function settings() {
   };
 }
 
-function paidSum(contract) {
-  return contractReceived(contract);
-}
 
 export async function getAdminSettings() {
   return settings();
@@ -67,12 +64,14 @@ export async function syncLegalReferrals(by = 'سامانه') {
   const cfg = await settings();
   if (!cfg.autoLegal) return { created: 0, legalDays: cfg.legalDays };
   const legalUnit = await ensureLegalUnit();
-  const [contracts, customers, projects, reservations] = await Promise.all([
+  const [contracts, customers, projects, reservations, checks] = await Promise.all([
     Contract.find().lean(),
     Customer.find().lean(),
     Project.find().lean(),
     Reservation.find().lean(),
+    Check.find().select("status dueDate").lean(),
   ]);
+  const settlement=settlementIndex(checks,reservations);
   const custMap = new Map(customers.map((c) => [String(c._id), c]));
   const projMap = new Map(projects.map((p) => [String(p._id), p]));
   const existing = new Set((await LegalCase.find({}, { sourceKey: 1,removedSource:1 }).lean()).map((c) => c.removedSource||c.sourceKey));
@@ -84,9 +83,9 @@ export async function syncLegalReferrals(by = 'سامانه') {
     const customer = custMap.get(String(contract.cust));
     const project = projMap.get(String(contract.proj));
     const unit = (project?.units || []).find((u) => u.id === contract.unit) || {};
-    const paid = paidSum(contract);
+    const paid = settlement.contract(contract);
     for (const inst of contract.inst || []) {
-      if (inst.paid || !inst.date) continue;
+      if (settlement.paid(inst) || !inst.date) continue;
       const d = diffDays(inst.date);
       if (d > -cfg.legalDays) continue;
       const sourceKey = `inst:${contract._id}:${inst.id}`;
@@ -128,11 +127,11 @@ export async function syncLegalReferrals(by = 'سامانه') {
           paid: false,
         },
         chart: {
-          due: outstanding(inst),
+          due: Math.max(0,inst.amt-settlement.received(inst)),
           paid,
           remaining: Math.max(0, contract.total - paid),
           contractTotal: contract.total,
-          overdueAmt: outstanding(inst),
+          overdueAmt: Math.max(0,inst.amt-settlement.received(inst)),
         },
         follows: [],
         timeline: [makeTimelineEvent('create', systemUser, {
@@ -150,7 +149,7 @@ export async function syncLegalReferrals(by = 'سامانه') {
 
   for (const reservation of reservations) {
     if (reservation.st !== 'active') continue;
-    const rem = Math.max(0, (reservation.doc?.total || reservation.need || 0) - (reservation.pays || []).reduce((s, p) => s + (p.amt || 0), 0));
+    const rem = Math.max(0, (reservation.doc?.total || reservation.need || 0) - settlement.total(reservation.pays));
     if (rem <= 0) continue;
     const d = diffDays(reservation.deadline);
     if (d > -cfg.legalDays) continue;
@@ -159,7 +158,7 @@ export async function syncLegalReferrals(by = 'سامانه') {
     const customer = custMap.get(String(reservation.cust));
     const project = projMap.get(String(reservation.proj));
     const unit = (project?.units || []).find((u) => u.id === reservation.unit) || {};
-    const paid = (reservation.pays || []).reduce((s, p) => s + (p.amt || 0), 0);
+    const paid = settlement.total(reservation.pays);
     docs.push({
       _id: uid(),
       sourceKey,

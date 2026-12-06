@@ -1,6 +1,9 @@
 // مبالغ عمومی از برنامه تعهدات و سررسیدها مستقل‌اند.
 function movementSum(c,type){
-  return (c.movements||[]).reduce((total,row)=>total+(row.type===type?row.amt:0),0);
+  return (c.movements||[]).reduce((total,row)=>total+(row.type===type&&paymentSettlement.settled(row)?row.amt:0),0);
+}
+function allocatedMovementSum(c,type){
+  return (c.movements||[]).reduce((n,row)=>n+(row.type===type?row.amt:0),0);
 }
 function movementsPanel(c){
   const rows=[...(c.movements||[])].sort((a,b)=>b.date.localeCompare(a.date));
@@ -10,9 +13,9 @@ function movementsPanel(c){
   return `<details class="schedule-year schedule-movement" data-movements-panel ${rows.length||focus?'open':''}>
     <summary><span class="sy-main"><span class="sy-badge">پرداخت و واریز عمومی</span></span>
       <span class="sy-meta"><span class="sy-count">${F(rows.length)} تراکنش</span><span class="sy-amt">${T(inSum)}</span></span></summary>
-    <div class="inst-pad"><div class="plan-status"><span>واریزی بابت قرارداد <b>${T(inSum)}</b></span><span>پرداختی پروژه <b>${T(outSum)}</b></span></div>
-    ${rows.length?tbl(['تاریخ','نوع','شرح','مبلغ','حساب','پیگیری',...(canAct('pay_edit')?['']:[])],rows.map(r=>`<tr><td>${F(r.date)}</td><td>${r.type==='in'?'واریز':'پرداخت'}</td><td>${esc(r.note)}</td><td>${T(r.amt)}</td><td>${esc(bankName(r.accountId)||'—')}</td><td>${esc(F(r.ref))}</td>${canAct('pay_edit')?`<td><button class="sm" onclick="addMovement('${c.id}','${r.id}')">ویرایش</button></td>`:''}</tr>`).join('')):'<p class="fd">هنوز تراکنش عمومی ثبت نشده است.</p>'}</div>
-    ${canAdd?`<div class="sy-actions noprint"><button type="button" class="btn-soft sm" onclick="event.stopPropagation();addMovement('${c.id}')"><span class=plus>+</span> افزودن واریز</button></div>`:''}
+    <div class="inst-pad"><div class="plan-status"><span>وصولی قرارداد <b>${T(inSum)}</b></span><span>پرداختی پروژه <b>${T(outSum)}</b></span></div>
+    ${rows.length?'<div class="movement-list">'+rows.map(r=>`<article class="movement-line"><div><strong>${r.type==='in'?'واریز':'پرداخت'} · ${T(r.amt)}</strong>${checkHints([r])}<small>${esc(r.note)}</small></div><div><time>${F(r.date)}</time><small>${esc(bankName(r.accountId)||'')} · پیگیری ${esc(F(r.ref))}</small></div>${canAct('pay_edit')?`<button class="sm" onclick="addMovement('${c.id}','${r.id}')">ویرایش</button>`:''}</article>`).join('')+'</div>':'<p class="fd">هنوز تراکنش عمومی ثبت نشده است.</p>'}</div>
+    ${canAdd?`<div class="sy-actions noprint"><button type="button" class="btn-soft sm" onclick="event.stopPropagation();addMovement('${c.id}')"><span class=plus>+</span> ثبت پرداخت / واریز</button></div>`:''}
   </details>`;
 }
 function budgetWarning(c,delta,base=c.total-payParts(c).gap){
@@ -26,6 +29,26 @@ async function confirmBudget(c,delta){
   const warning=budgetWarning(c,delta);
   return !warning||await confirmUI(warning);
 }
+function addDeletePaymentButton(rows,entry,afterDelete){
+  if(!canAct('pay_edit'))return;
+  const button=document.createElement('button');
+  button.type='button';button.className='sm x';button.textContent='حذف این پرداخت';
+  $('#modal .act').append(button);
+  button.onclick=async()=>{
+    button.disabled=true;
+    try{
+      const approved=await confirmUI({title:'حذف پرداخت',body:'<p>پرداخت به مبلغ '+T(entry.amt)+' با شماره پیگیری '+esc(F(entry.ref||'—'))+' حذف شود؟</p>',danger:true,okLabel:'حذف پرداخت'});
+      if(!approved)return;
+      const index=rows.indexOf(entry);
+      if(index<0)return;
+      rows.splice(index,1);
+      const undoLog=afterDelete?.();
+      render();
+      if(await persistOk('پرداخت حذف شد')){if(button.isConnected)closeM()}
+      else{rows.splice(index,0,entry);undoLog?.();render()}
+    }finally{button.disabled=false}
+  };
+}
 function addMovement(id,entryId){
   if(!canAct('pay_add')&&!canAct('pay_edit'))return;
   const c=S.contracts.find(c=>c.id===id);if(!c)return;
@@ -38,7 +61,7 @@ function addMovement(id,entryId){
     {k:'amt',l:'مبلغ (تومان)',t:'money',r:1},{k:'date',l:'تاریخ تراکنش',j:1,r:1,d:todayJ()},
     {...bankField('حساب بانکی پروژه'),d:c.accountId||proj(c.proj)?.accountId||''},
     {k:'ref',l:'شماره پیگیری',r:1},{k:'note',l:'بابت',w:1,r:1},
-    {t:'html',html:'<p class="fd">واریز مشتری از مانده قرارداد کم می‌شود. پرداخت پروژه فقط در جمع پرداختی‌ها ثبت می‌شود.</p>'}
+    {t:'html',html:'<p class="fd">واریز نقدی و چک وصول‌شده از مانده قرارداد کم می‌شود. پرداخت پروژه فقط در جمع پرداختی‌ها ثبت می‌شود.</p>'}
   ],prior||{},async v=>{
     if(!Number.isSafeInteger(v.amt)||v.amt<=0||v.amt>1e15||v.note.length>500||v.ref.length>80){toast('مبلغ، شرح و شماره پیگیری را بررسی کنید');return false}
     if(!assertPayRef(v.ref,{kind:'movement',contract:id,id:movementId}))return false;
@@ -55,6 +78,7 @@ function addMovement(id,entryId){
     if(ok)setTimeout(()=>{MOVEMENT_FOCUS=false},800);
     return ok;
   });
+  if(prior)addDeletePaymentButton(c.movements,prior);
 }
 
 // تعداد از بازه شمسی نیز قابل استخراج است. تاریخ‌ها همواره از اولین ماه محاسبه می‌شوند.

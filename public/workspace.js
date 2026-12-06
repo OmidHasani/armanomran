@@ -156,7 +156,7 @@ function filterProjects() {
   document.querySelector('#projectNoMatch').hidden=count>0;
 }
 function projV() {
-  return `<div class="top"><h2>پروژه‌ها و واحدها</h2><div class="cover-tools">${can('acct')||canAct('proj_write')||can('proj')?'<button onclick="bankBook()">حساب‌های بانکی</button>':''}${canAct('proj_write')?'<button class="pri" onclick="addP()">＋ پروژه جدید</button>':''}</div></div>
+  return `<div class="top"><h2>پروژه‌ها و واحدها</h2><div class="cover-tools">${canAct('proj_write')?'<button class="pri" onclick="addP()">＋ پروژه جدید</button>':''}</div></div>
   ${S.projects.length?`<div class="project-tools"><input id="projectQuery" type="search" aria-label="جستجوی پروژه" placeholder="نام پروژه، نشانی، مسئول بازدید یا شماره واحد" oninput="filterProjects()"><label><input type="checkbox" id="onlyFree" onchange="filterProjects()"> دارای واحد آزاد</label></div><div class="cards">${S.projects.map(projectCard).join('')}</div><div id="projectNoMatch" class="empty" hidden>پروژه‌ای با این مشخصات پیدا نشد.</div>`:empty('هنوز پروژه‌ای ثبت نشده است.')}`;
 }
 

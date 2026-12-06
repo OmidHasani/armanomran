@@ -122,8 +122,11 @@
     go('ad', p.id);
   }
 
+  function settledLedger(){
+    return (S.ledger||[]).filter(r=>!isCheckRow(r)||paymentSettlement.check({paymentCheck:r.checkId})?.status==='cleared');
+  }
   function partyBalance(partyId, rows) {
-    const list = rows || (S.ledger || []).filter((r) => r.party === partyId);
+    const list = rows || settledLedger().filter((r) => r.party === partyId);
     const debit = sum(list.filter((r) => r.type === 'in'), (r) => r.amt);
     const credit = sum(list.filter((r) => r.type === 'out'), (r) => r.amt);
     return { debit, credit, bal: debit - credit, rows: list };
@@ -157,14 +160,14 @@
   /** مانده قبل از تاریخ شروع بازه (برای ریزگزارش با مانده جاری) */
   function openingBalance(partyId, from) {
     if (!from) return 0;
-    const prior = (S.ledger || []).filter((r) => r.party === partyId && normJ(r.date) && normJ(r.date) < from);
+    const prior = settledLedger().filter((r) => r.party === partyId && normJ(r.date) && normJ(r.date) < from);
     return partyBalance(partyId, prior).bal;
   }
 
   /** تراکنش‌های بازه + مانده پس از هر ردیف (ترتیب زمانی) */
   function detailLedger(partyId) {
     const bounds = rangeBounds(ACCT_RANGE, ACCT_FROM, ACCT_TO);
-    const rows = (S.ledger || [])
+    const rows = settledLedger()
       .filter((r) => r.party === partyId && inRange(r.date, bounds.from, bounds.to))
       .slice()
       .sort(sortLedgerAsc);
@@ -186,7 +189,7 @@
       .sort((a, b) => (a.name < b.name ? -1 : 1))
       .map((p) => {
         const all = partyBalance(p.id);
-        const inRangeRows = (S.ledger || []).filter((r) => r.party === p.id && inRange(r.date, bounds.from, bounds.to));
+        const inRangeRows = settledLedger().filter((r) => r.party === p.id && inRange(r.date, bounds.from, bounds.to));
         const ranged = partyBalance(p.id, inRangeRows);
         return { party: p, all, ranged };
       });
@@ -214,7 +217,7 @@
 
   function filteredLedger(partyId) {
     const bounds = rangeBounds(ACCT_RANGE, ACCT_FROM, ACCT_TO);
-    const rows = (S.ledger || [])
+    const rows = settledLedger()
       .filter((r) => r.party === partyId && inRange(r.date, bounds.from, bounds.to))
       .slice()
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -225,7 +228,7 @@
     const bounds = rangeBounds(ACCT_RANGE, ACCT_FROM, ACCT_TO);
     const movements=S.accountingMovements||S.contracts.flatMap(c=>(c.movements||[]).map(row=>({...row,no:c.no})));
     const general=movements.filter(row=>!row.paymentCheck).map(row=>({...row,source:'contract',desc:'قرارداد '+row.no+' — '+row.note}));
-    let rows = [...(S.ledger||[]),...general]
+    let rows = [...settledLedger(),...general]
       .filter((r) => inRange(r.date, bounds.from, bounds.to))
       .slice()
       .sort((a, b) => (a.date > b.date ? -1 : a.date < b.date ? 1 : 0));
@@ -279,8 +282,8 @@
 
   function syncCheckLedger(ch) {
     ensureAcctState();
-    const existing = ch.ledgerId ? (S.ledger || []).find((r) => r.id === ch.ledgerId) : null;
-    if (ch.status === 'cancelled') {
+    const existing = S.ledger.find(r=>r.checkId===ch.id)||S.ledger.find(r=>ch.ledgerId&&r.id===ch.ledgerId);
+    if (ch.status !== 'cleared') {
       if (existing) S.ledger = S.ledger.filter((r) => r.id !== existing.id);
       ch.ledgerId = '';
       return;
@@ -327,6 +330,7 @@
       <button type=button class=f ${ACCT_TAB === 'home' ? 'aria-pressed=true' : 'aria-pressed=false'} onclick="setAcctTab('home')">کلی</button>
       <button type=button class=f ${ACCT_TAB === 'parties' ? 'aria-pressed=true' : 'aria-pressed=false'} onclick="setAcctTab('parties')">اشخاص</button>
       <button type=button class=f ${ACCT_TAB === 'checks' ? 'aria-pressed=true' : 'aria-pressed=false'} onclick="setAcctTab('checks')">چک‌ها</button>
+      <button type=button class=f onclick="bankBook()">حساب‌های بانکی</button>
     </div>`;
   }
 
@@ -367,6 +371,7 @@
         const actions = [
           p ? `<button class=sm onclick="go('ad','${p.id}')">پرونده</button>` : '',
           canAcctWrite() && isCheckRow(r) ? `<button class=sm onclick="editCheck('${r.checkId}')">چک</button>` : '',
+          canAcctWrite() && !isCheckRow(r) && r.source!=='contract' ? `<button class=sm onclick="editManualLedger('${r.id}')">ویرایش</button>` : '',
           canAcctWrite() && r.source!=='contract' ? `<button class="sm btn-ghost danger" onclick="delLedger('${r.id}')">حذف</button>` : '',
         ].filter(Boolean).join(' ');
         return `<tr data-s="${esc(N((p?.name || '') + (r.desc || '') + (r.ref || '')))}">
@@ -590,13 +595,14 @@
     });
   }
 
-  function quickPay(pre) {
+  function quickPay(pre,existing) {
     if (!canAcctWrite()) return toast('اجازه ثبت ندارید');
     ensureAcctState();
     const parties = partyOpts();
     if (!parties.length) return toast('ابتدا مشتری CRM یا شخص حسابداری تعریف کنید');
     pre = pre || {};
-    form('ثبت پرداخت / دریافت', [
+    if(existing&&(!S.ledger.includes(existing)||isCheckRow(existing)))return;
+    form(existing?'ویرایش پرداخت / دریافت':'ثبت پرداخت / دریافت', [
       { k: 'type', l: 'نوع تراکنش', t: 'select', o: [['in', 'دریافتی'], ['out', 'پرداختی']], r: 1 },
       { k: 'party', l: 'طرف حساب (مشتری یا شخص)', t: 'search', o: parties, r: 1, w: 1 },
       { k: 'amt', l: 'مبلغ (تومان)', t: 'money', r: 1 },
@@ -605,18 +611,18 @@
       bankField('حساب بانکی شرکت'),
       { k: 'ref', l: 'شماره پیگیری / فیش' },
       { k: 'by', l: 'ثبت‌کننده', r: 1, d: S.me || ME.name || '' },
-    ], { type: pre.type || 'in', party: pre.party || parties[0][0] }, (v) => {
+    ], existing||{ type: pre.type || 'in', party: pre.party || parties[0][0] }, (v) => {
       if (!(v.amt > 0)) { toast('مبلغ معتبر نیست'); return false; }
       const p = resolvePartyRef(v.party);
       if (!p) { toast('طرف حساب معتبر نیست'); return false; }
-      if (typeof assertPayRef === 'function' && !assertPayRef(v.ref)) return false;
+      if (typeof assertPayRef === 'function' && !assertPayRef(v.ref,existing?{kind:'ledger',id:existing.id}:null)) return false;
       askConfirm({
-        title: 'تأیید ثبت تراکنش',
+        title: existing?'تأیید ویرایش تراکنش':'تأیید ثبت تراکنش',
         body: `<p>${v.type === 'in' ? 'دریافتی' : 'پرداختی'} <b>${money(v.amt)}</b> تومان برای <b>${esc(p.name)}</b> در تاریخ <b>${F(v.date)}</b> ثبت شود؟</p><p class=fd>${esc(v.desc)}</p>${v.ref ? `<p class=fd>پیگیری: ${F(v.ref)}</p>` : ''}`,
       }, async () => {
         S.me = v.by;
-        S.ledger.push({
-          id: uid(),
+        const next={
+          id: existing?.id||uid(),
           party: p.id,
           date: v.date,
           type: v.type,
@@ -627,7 +633,8 @@
           accountId:v.accountId,
           source: 'manual',
           checkId: '',
-        });
+        };
+        if(existing)Object.assign(existing,next);else S.ledger.push(next);
         render();
         if (typeof persistOk === 'function') return persistOk('تراکنش در پایگاه داده ذخیره شد');
         save();
@@ -636,6 +643,16 @@
       });
       return false;
     });
+    if(existing){
+      const button=document.createElement('button');
+      button.type='button';button.className='sm x';button.textContent='حذف این پرداخت';
+      button.onclick=()=>delLedger(existing.id);$('#modal .act').append(button);
+    }
+  }
+
+  function editManualLedger(id){
+    const row=S.ledger.find(r=>r.id===id);
+    if(row&&!isCheckRow(row))quickPay(null,row);
   }
 
   function addLedger(partyId, type) {
@@ -667,11 +684,11 @@
       body: `<p>ردیف ${row.type === 'in' ? 'دریافتی' : 'پرداختی'} به مبلغ <b>${money(row.amt)}</b> حذف شود؟</p>`,
       okLabel: 'بله، حذف شود',
       danger: true,
-    }, () => {
+    }, async () => {
       S.ledger = (S.ledger || []).filter((r) => r.id !== id);
-      save();
       render();
-      return true;
+      if(await persistOk('تراکنش حذف شد'))return true;
+      S.ledger.push(row);render();return false;
     });
   }
 
@@ -927,7 +944,7 @@
           const actions = canAcctWrite()
             ? (isCheckRow(r)
               ? `<button class=sm onclick="editCheck('${r.checkId}')">چک</button> <button class="sm btn-ghost danger" onclick="delLedger('${r.id}')">حذف</button>`
-              : `<button class="sm btn-ghost danger" onclick="delLedger('${r.id}')">حذف</button>`)
+              : `<button class=sm onclick="editManualLedger('${r.id}')">ویرایش</button> <button class="sm btn-ghost danger" onclick="delLedger('${r.id}')">حذف</button>`)
             : '';
           return `<tr data-s="${esc(N((r.desc || '') + (r.ref || '') + (r.by || '') + (r.type === 'in' ? 'دریافتی' : 'پرداختی')))}">
             <td>${F(r.date)}</td>
@@ -993,7 +1010,7 @@
   function acctSummaryDoc(p) {
     const bounds = rangeBounds(ACCT_RANGE, ACCT_FROM, ACCT_TO);
     const list = p
-      ? [{ party: p, all: partyBalance(p.id), ranged: partyBalance(p.id, (S.ledger || []).filter((r) => r.party === p.id && inRange(r.date, bounds.from, bounds.to))) }]
+      ? [{ party: p, all: partyBalance(p.id), ranged: partyBalance(p.id, settledLedger().filter((r) => r.party === p.id && inRange(r.date, bounds.from, bounds.to))) }]
       : partiesSummary();
     const rows = list.map((x, i) => {
       const bc = balCells(x.all.bal);
@@ -1116,6 +1133,7 @@
   window.addLedger = addLedger;
   window.delLedger = delLedger;
   window.quickPay = quickPay;
+  window.editManualLedger=editManualLedger;
   window.quickCheck = quickCheck;
   window.addCheck = addCheck;
   window.addCheckForParty = addCheckForParty;

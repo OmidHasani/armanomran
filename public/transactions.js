@@ -87,11 +87,11 @@ function dealTools(pre,record,kind){
     unit.value=keep||'';unit.disabled=locked||!project.value;
   }
   project.value=pre.project??pre.unit?.split('|')[0]??'';fill(pre.unit);
-  project.disabled=locked;customer.disabled=locked||!!record?.transfers?.length||!!record?.pays?.length||!!record?.inst?.some(i=>collected(i));
+  project.disabled=locked;customer.disabled=locked||!!record?.transfers?.length||!!record?.pays?.length||!!record?.inst?.some(i=>recorded(i));
   project.onchange=()=>{fill('');if(field('accountId'))field('accountId').value=proj(project.value)?.accountId||'';unit.onchange?.()};
   if(isContract){
-    modal.dataset.generalReceived=record?movementSum(record,'in'):0;
-    modal.dataset.paidInstallments=record?sum(payParts(record).instRows.filter(i=>collected(i)),i=>i.amt):0;
+    modal.dataset.generalReceived=record?allocatedMovementSum(record,'in'):0;
+    modal.dataset.paidInstallments=record?sum(payParts(record).instRows.filter(i=>recorded(i)),i=>i.amt):0;
     let owners=record?ownerList(record):[{customer:customer.value,share:6000}];
     if(pre.shares){try{owners=JSON.parse(pre.shares)}catch{}}
     buildOwners(modal.querySelector('#ownerArea'),owners,index=>child(addCu,c=>{
@@ -104,6 +104,10 @@ function dealTools(pre,record,kind){
     const values=captureContract(pre);
     for(const k of ['need','fine','amt','plannedCash','plannedInstallments'])if(field(k))values[k]=num(field(k).value);
     if(isContract)values.shares=JSON.stringify(shareRows());
+    if(!isContract){
+      values.schedule=readReservationPromises(modal);
+      values.finalAmount=field('finalAmount').value.trim()?num(field('finalAmount').value):'';
+    }
     return values;
   }
   const reopen=v=>isContract?addC(v):addR(v);
@@ -123,7 +127,7 @@ function dealTools(pre,record,kind){
 function editC(id){
   if(typeof canAct==='function'&&!canAct('cont_edit'))return toast('اجازه ویرایش قرارداد ندارید');
   const c=S.contracts.find(x=>x.id===id);if(!c)return;
-  const parts=payParts(c),regs=parts.instRows.filter(i=>!collected(i)),first=regs[0];
+  const parts=payParts(c),regs=parts.instRows.filter(i=>!recorded(i)),first=regs[0];
   const computed=calcInstPrice(c.baseTotal||c.total,c.extraOn,c.profitOn);
   const consistent=computed.total===c.total;
   const gap=regs.length>1?(pj(regs[1].date)[0]-pj(first.date)[0])*12+pj(regs[1].date)[1]-pj(first.date)[1]:1;
@@ -144,12 +148,12 @@ function editContractNumber(id){
 }
 async function updateAgreement(c,v,owners,price){
   if(!validContractNumber(c,v.no))return false;
-  const copy=JSON.parse(JSON.stringify(c)),parts=payParts(c),regs=parts.instRows.filter(i=>!collected(i));
+  const copy=JSON.parse(JSON.stringify(c)),parts=payParts(c),regs=parts.instRows.filter(i=>!recorded(i));
   const lump=c.inst.find(i=>i.kind==='lump'||isLumpInst(i));
-  const paidReg=sum(parts.instRows.filter(i=>collected(i)),i=>i.amt);
+  const paidReg=sum(parts.instRows.filter(i=>recorded(i)),i=>i.amt);
   const count=num(v.count),pool=(num(v.installBudget)||price.total-num(v.down)-num(v.cash)-parts.general)-paidReg;
-  if(pool<0||count<0||!Number.isInteger(count)||count>pool||count+parts.instRows.filter(i=>collected(i)).length+Number(!!num(v.down))+Number(!!num(v.cash))>500||
-    (num(v.down)<parts.downReceived)||(lump&&collected(lump)&&parts.cash!==num(v.cash))){
+  if(pool<0||count<0||!Number.isInteger(count)||count>pool||count+parts.instRows.filter(i=>recorded(i)).length+Number(!!num(v.down))+Number(!!num(v.cash))>500||
+    (num(v.down)<parts.downReceived)||(lump&&recorded(lump)&&parts.cash!==num(v.cash))){
     toast('مبلغ، تعداد اقساط و ردیف‌های دارای واریز را بررسی کنید');return false;
   }
   if(c.transfers?.length&&v.date>c.transfers[0].date){toast('تاریخ قرارداد بعد از انتقال است');return false}
@@ -170,6 +174,46 @@ async function updateAgreement(c,v,owners,price){
   Object.assign(c,copy,{no:v.no,owners,cust:v.cust,type:v.type,proj:pid,unit,date:v.date,dur:v.dur,note:v.note,latePctDaily:num(v.latePctDaily),total:price.total,installBudget:num(v.installBudget)||undefined,baseTotal:price.base,extraOn:price.extraOn,profitOn:price.profitOn,extraPct:price.extraPct,profitPct:price.profitPct,extraAmt:price.extraAmt,profitAmt:price.profitAmt,accountId:v.accountId,depositLabel:v.depositLabel});
   delete c.ed;repairLinks();render();return persistOk('قرارداد ذخیره شد');
 }
+const promiseBankFields=[
+  ['payName','نام صاحب حساب'],['payBank','بانک مقصد'],['payCard','شماره کارت'],
+  ['paySheba','شماره شبا'],['payAcct','شماره حساب']
+];
+function readReservationPromises(box){
+  return [...box.querySelectorAll('.reservation-promise')].map(row=>{
+    const value=key=>row.querySelector('[data-key="'+key+'"]').value.trim();
+    return {amt:num(value('amt')),date:N(value('date')),
+      ...Object.fromEntries(promiseBankFields.map(([key])=>[key,value(key)]))};
+  });
+}
+function mountReservationPromises(box,initial,defaults){
+  const host=box.querySelector('[data-promises]');
+  function append(values){
+    const row=document.createElement('fieldset');
+    row.className='reservation-promise';
+    row.innerHTML='<legend>وعدهٔ پرداخت</legend><div class="grid"><label>مبلغ وعده (تومان)<input inputmode="numeric" data-key="amt"></label>'+
+      '<label>حداکثر تاریخ واریز<input data-key="date" readonly></label>'+
+      '<label class="w">انتخاب حساب مقصد<select data-bank>'+optionList([['','ورود مشخصات حساب'],...(S.cfg.accounts||[]).map(a=>[a.id,bankLabel(a)])])+'</select></label>'+
+      promiseBankFields.map(([key,label])=>'<label>'+label+'<input data-key="'+key+'" maxlength="'+(key==='payName'?120:key==='payBank'?80:40)+'"></label>').join('')+
+      '</div><button type="button" class="sm x" data-remove>حذف وعده</button>';
+    host.append(row);
+    const field=key=>row.querySelector('[data-key="'+key+'"]');
+    field('amt').value=values.amt?money(values.amt):'';
+    field('amt').oninput=()=>fmtIn(field('amt'));
+    field('date').value=F(values.date||'');
+    bindDate(field('date'));
+    for(const [key] of promiseBankFields)field(key).value=values[key]??defaults[key]??'';
+    row.querySelector('[data-bank]').onchange=event=>{
+      const account=bankDoc(event.target.value);
+      for(const [key] of promiseBankFields)field(key).value=account[key]||'';
+    };
+    row.querySelector('[data-remove]').onclick=()=>{row.remove();host.dispatchEvent(new Event('input',{bubbles:true}))};
+  }
+  initial.forEach(append);
+  box.querySelector('[data-add-promise]').onclick=()=>{
+    if(host.children.length>=200)return toast('حداکثر ۲۰۰ وعده قابل ثبت است');
+    append({});host.lastElementChild.querySelector('input').focus();
+  };
+}
 function addR(pre={}){
   if(!canAct('res_write'))return toast('اجازه ثبت رزرو ندارید');
   const r=S.reservations.find(x=>x.id===pre.editId);
@@ -183,6 +227,11 @@ function addR(pre={}){
     {t:'html',html:'<div class="reserve-live" aria-live="polite"></div>'},
     {k:'fine',l:'کسری انصراف (تومان)',t:'money',d:RF()},{k:'deadline',l:'مهلت تکمیل وجه',j:1,r:1,d:addD(todayJ(),RD())},
     ...(!r?[section('واریز اولیه (اختیاری)'),{k:'amt',l:'مبلغ واریزی (تومان)',t:'money'},{k:'pdate',l:'تاریخ واریز',j:1,d:todayJ()},...paymentFields().map(f=>({...f,r:0}))]:[]),
+    section('وعده‌های پرداخت'),{t:'html',html:'<div data-promises></div><button type="button" class="sm" data-add-promise>＋ افزودن وعده پرداخت</button>'},
+    section('تعیین تکلیف مانده و تنظیم قرارداد نهایی'),
+    {k:'finalAmount',l:'مبلغ مانده در بند نهایی (تومان)',t:'money',d:r?.doc?.finalAmount},
+    {k:'finalDate',l:'حداکثر تاریخ تعیین تکلیف',j:1,clearable:true,d:r?.doc?.finalDate||''},
+    {t:'html',html:'<small data-final-hint></small>'},
     section('ثبت و تأیید'),{k:'by',l:'ثبت‌کننده',d:actor(),r:1},{k:'appr',l:'تأییدکننده',r:1}
   ],init,v=>{
     const [pid,unit]=v.unit.split('|');
@@ -190,18 +239,39 @@ function addR(pre={}){
     if([v.total,v.fine,v.amt].some(x=>x<0)){toast('مبلغ منفی معتبر نیست');return false}
     if(v.deadline<v.date||v.total<=0){toast('مبلغ کل و مهلت رزرو را بررسی کنید');return false}
     if(v.amt&&(!v.ref||!v.pdate)){toast('برای واریز، تاریخ و شماره پیگیری لازم است');return false}
+    const schedule=readReservationPromises(box);
+    if(schedule.some(x=>x.amt<=0||!normJ(x.date))){toast('برای هر وعده، مبلغ مثبت و تاریخ معتبر وارد کنید');return false}
+    const finalInput=box.querySelector('[name=finalAmount]').value.trim();
+    if(finalInput&&num(finalInput)<0){toast('مانده بند نهایی باید صفر یا بیشتر باشد');return false}
+    const promised=schedule.reduce((sum,x)=>sum+x.amt,0);
+    const finalAmount=finalInput?num(finalInput):Math.max(0,v.total-(r?rPaid(r):paymentSettlement.settled(v)?num(v.amt):0)-promised);
     const pay=v.amt?mkPay({...v,date:v.pdate,payer:v.payer},cust(v.cust)):null;
     if(v.amt&&!pay)return false;
     const row=r||{id:uid(),no:nextReserveNo(v.date),st:'active',log:[],pays:pay?[pay]:[]};
-    Object.assign(row,{cust:v.cust,proj:pid,unit,need:r?.need||0,fine:v.fine,deadline:v.deadline,date:v.date,by:v.by,appr:v.appr,doc:{...row.doc,total:v.total}});
+    Object.assign(row,{cust:v.cust,proj:pid,unit,need:r?.need||0,fine:v.fine,deadline:v.deadline,date:v.date,by:v.by,appr:v.appr,doc:{...row.doc,total:v.total,schedule,finalAmount,finalDate:v.finalDate||v.deadline}});
     delete row.ed;lg(row,r?'ویرایش مشخصات رزرو':'ثبت رزرونامه',actor());
     if(!r)S.reservations.push(row);repairLinks();save();go('rd',row.id);
   });
   dealTools(init,r,'reservation');
   const box=$('#modal .deal-box');
+  const projectAccount=bankDoc(proj(init.project||init.unit?.split('|')[0])?.accountId);
+  mountReservationPromises(box,init.schedule??r?.doc?.schedule??[],{...projectAccount,...r?.doc});
+  const finalField=box.querySelector('[name=finalAmount]');
+  if((init.finalAmount??r?.doc?.finalAmount)===0)finalField.value='۰';
+  const formatFinal=finalField.oninput;
+  finalField.oninput=event=>{
+    const explicitZero=/^0+$/.test(N(finalField.value.trim()));
+    formatFinal.call(finalField,event);
+    if(explicitZero)finalField.value='۰';
+  };
   function showBalance(){
     const total=num(box.querySelector('[name=total]').value);
-    const paid=r?rPaid(r):num(box.querySelector('[name=amt]')?.value||0);
+    const check=box.querySelector('[name=paymentCheck]')?.value;
+    const paid=r?rPaid(r):paymentSettlement.settled({paymentCheck:check})?num(box.querySelector('[name=amt]')?.value||0):0;
+    const promised=readReservationPromises(box).reduce((sum,x)=>sum+x.amt,0);
+    const suggested=Math.max(0,total-paid-promised);
+    finalField.placeholder=money(suggested);
+    box.querySelector('[data-final-hint]').textContent='مانده پیشنهادی پس از کسر واریزی‌ها و وعده‌ها '+T(suggested)+' است. مبلغ خالی با همین مقدار و تاریخ خالی با مهلت تکمیل وجه ثبت می‌شود.';
     box.querySelector('.reserve-live').innerHTML=recordFacts([['میزان پرداختی',T(paid)],[paid>total?'مازاد واریزی':'الباقی مانده',T(Math.abs(total-paid))]]);
   }
   box.addEventListener('input',showBalance);box.addEventListener('change',showBalance);showBalance();

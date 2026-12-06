@@ -16,6 +16,27 @@
     return s ? s : fb;
   };
 
+  const declaredPayment='(طبق اعلام رزرو کننده که در صورت واریز به حساب مورد قبول می باشد)';
+  function agreementDate(value){
+    const date=normJ(value||'');
+    return date?F(date.split('/').reverse().join('/')):'........';
+  }
+  function reservationTerms(r,account={}){
+    const doc=r.doc||{},rows=(doc.schedule||[]).filter(row=>row.amt||row.date);
+    const count=r.pays?.length||0;
+    const promises=rows.map((row,i)=>{
+      const field=key=>F(row[key]??account[key]??doc[key]??'')||'........';
+      return F(count+i+1)+'- مقرر گردید مبلغ '+words(num(row.amt))+' تومان را حداکثر تا تاریخ '+agreementDate(row.date)+
+        ' به حساب '+field('payName')+' نزد بانک '+field('payBank')+'، به شماره کارت '+field('payCard')+'، شماره شبا '+field('paySheba')+
+        ' و شماره حساب '+field('payAcct')+' واریز گردد.';
+    });
+    const balance=doc.finalAmount??Math.max(0,reserveTotal(r)-rPaid(r)-rows.reduce((sum,row)=>sum+num(row.amt),0));
+    const final=F(count+promises.length+1)+'- همچنین مقرر گردید باقی‌مانده مبلغ رزرونامه، معادل '+words(balance)+' تومان، حداکثر تا تاریخ '+
+      agreementDate(doc.finalDate||r.deadline)+' تعیین و تکلیف و نسبت به تنظیم قرارداد نهایی اقدام گردد.';
+    return {promises,final};
+  }
+  window.reservationTerms=reservationTerms;
+  window.declaredReservationPayment=declaredPayment;
   function reserveFoot() {
     return `<div class="sig-row sig-2 sig-bare">
       <div><b>امضای رزروکننده</b><span>&nbsp;</span></div>
@@ -32,7 +53,6 @@
 
   function reserveDocDefaults(r, cu, p, u) {
     const d = r.doc || {};
-    const sched = Array.isArray(d.schedule) ? d.schedule : [];
     return {
       title: d.title || '',
       total: d.total != null && d.total !== '' ? Number(d.total) : (Number(u.total) || Number(u.totalRaw) || Number(r.need) || 0),
@@ -42,10 +62,6 @@
       fromBank: d.fromBank || '',
       supportPhone: d.supportPhone || PAY_DEFAULTS.supportPhone,
       refundMonths: d.refundMonths != null && d.refundMonths !== '' ? Number(d.refundMonths) : PAY_DEFAULTS.refundMonths,
-      schedule: [0, 1, 2, 3].map((i) => ({
-        amt: sched[i]?.amt != null && sched[i]?.amt !== '' ? Number(sched[i].amt) : 0,
-        date: sched[i]?.date || '',
-      })),
       payBank: d.payBank || PAY_DEFAULTS.payBank,
       payCard: d.payCard || PAY_DEFAULTS.payCard,
       paySheba: d.paySheba || PAY_DEFAULTS.paySheba,
@@ -68,25 +84,18 @@
   function paidLinesHtml(r, x) {
     const pays = [...(r.pays || [])].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     if (!pays.length) {
-      return `<p class=art>مبلغ ${dots(24)} در تاریخ ${dots(12)} از بانک ${dots(10)} به شماره ${dots(18)} به حساب ${esc(x.payName)} نزد بانک ${esc(x.payBank)}، به شماره شبا ${F(x.paySheba)}، طبق اعلام رزروکننده، واریز گردیده است.</p>`;
+      return `<p class=art>مبلغ ${dots(24)} در تاریخ ${dots(12)} از بانک ${dots(10)} به شماره ${dots(18)} به حساب ${esc(x.payName)} نزد بانک ${esc(x.payBank)}، به شماره شبا ${F(x.paySheba)}، واریز گردیده است. ${declaredPayment}</p>`;
     }
     return pays.map((p) => {
       const fromBank = fillOr(x.fromBank, '........');
       const ref = fillOr(p.ref, '................');
-      return `<p class=art>مبلغ ${esc(WW(p.amt))} در تاریخ ${F(p.date)} از بانک ${esc(fromBank)} به شماره ${F(ref)} به حساب ${esc(x.payName)} نزد بانک ${esc(x.payBank)}، به شماره شبا ${F(x.paySheba)}، طبق اعلام رزروکننده، واریز گردیده است.</p>`;
+      return `<p class=art>مبلغ ${esc(WW(p.amt))} در تاریخ ${F(p.date)} از بانک ${esc(fromBank)} به شماره ${F(ref)} به حساب ${esc(x.payName)} نزد بانک ${esc(x.payBank)}، به شماره شبا ${F(x.paySheba)}، واریز گردیده است. ${declaredPayment}</p>`;
     }).join('');
-  }
-
-  function remainingHtml(r, x, paidSumAmt) {
-    const rem = Math.max(0, Math.round(Number(x.total) || 0) - Math.round(paidSumAmt));
-    const remTxt = rem > 0 ? WW(rem) : (Number(x.total) ? 'صفر تومان' : dots(28));
-    const dl = r.deadline ? F(r.deadline) : dots(12);
-    return `<p class=art>همچنین مقرر گردید باقی‌مانده مبلغ رزرونامه، معادل ${esc(remTxt)}، حداکثر تا تاریخ ${dl} تسویه و نسبت به تنظیم قرارداد نهایی اقدام گردد.</p>`;
   }
 
   function reserveDoc(r, cu, p, u) {
     const x = reserveDocDefaults(r, cu, p, u);
-    const paidSumAmt = sum(r.pays || [], (pay) => pay.amt);
+    const terms=reservationTerms(r,x);
     const fine = Number(r.fine ?? RF());
     const floorUnit = `طبقه ${fillOr(x.floor, '....')}– واحد ${fillOr(F(x.unitNo), '....')}`;
     const totalTxt = Number(x.total) > 0 ? WW(x.total) : dots(36);
@@ -96,7 +105,8 @@
     const body = `${head}
 <p class=art>${who} به شماره ملی ${F(cu.nid || dots(10))} و شماره همراه ${F(cu.phone || dots(11))} جهت رزرو یک واحد آپارتمان واقع در ${esc(floorUnit)} به نشانی ${esc(fillOr(x.loc, '................................'))} به مبلغ کل ${esc(totalTxt)}، مبالغ زیر را پرداخت نموده‌اند:</p>
 ${paidLinesHtml(r, x)}
-${remainingHtml(r, x, paidSumAmt)}
+${terms.promises.map(t=>'<p class=art>'+esc(t)+'</p>').join('')}
+<p class=art>${esc(terms.final)}</p>
 <p class=art>در صورت عدم واریز هر یک از مبالغ مذکور در سررسیدهای تعیین‌شده، رزرو‌نامه حاضر خودبه‌خود منفسخ و از درجه اعتبار ساقط خواهد شد.</p>
 <p class=art-title>شرایط و ضوابط رزرو واحد</p>
 <p class=art><b>۱.</b> رزرو واحد صرفاً به‌منظور اختصاص موقت واحد به متقاضی و فراهم نمودن فرصت لازم جهت انجام امور مالی و قراردادی بوده و تا زمان تسویه کامل مبلغ و تنظیم قرارداد نهایی، هیچ‌گونه تعهد قطعی نسبت به انتقال واحد ایجاد نمی‌نماید.</p>

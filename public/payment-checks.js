@@ -1,3 +1,20 @@
+let paymentSettlement=settlementIndex();
+function refreshSettlement(){
+  paymentSettlement=settlementIndex([...(S.settlementChecks||[]),...(S.paymentChecks||[]),...(S.checks||[])],S.reservations,S.settlementLinks);
+  for(const c of S.contracts)for(const i of c.inst||[])if(i.parts)i.paid=paymentSettlement.paid(i);
+}
+function pendingCheckText(payment){
+  if(paymentSettlement.settled(payment))return '';
+  const ch=paymentSettlement.check(payment);
+  const statuses={pending:'در جریان',bounced:'برگشتی',returned:'مسترد',cancelled:'باطل'};
+  return T(payment.amt)+' بابت چک '+(statuses[ch?.status]||'وصول‌نشده')+' · سررسید '+(ch?.dueDate?F(ch.dueDate):'ثبت نشده');
+}
+function checkHints(rows){
+  const pending=rows.filter(p=>!paymentSettlement.settled(p));
+  const lines=pending.map(p=>'<small class="check-balance-hint">'+esc(pendingCheckText(p))+'</small>').join('');
+  if(pending.length<=2)return lines;
+  return '<details class="check-breakdown"><summary>'+T(sum(pending,p=>p.amt))+' بابت '+F(pending.length)+' چک · سررسیدها</summary>'+lines+'</details>';
+}
 function paymentCheckList(){
   if(S.paymentChecks)return S.paymentChecks;
   const parties=new Map((S.parties||[]).map(p=>[p.id,p.custId]));

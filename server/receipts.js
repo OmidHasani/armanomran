@@ -1,3 +1,12 @@
-export const received = i => Array.isArray(i.parts) ? i.parts.reduce((n,p)=>n+p.amt,0) : i.paid ? i.amt : 0;
-export const contractReceived = c => (c.inst||[]).reduce((s,i)=>s+received(i),0)+(c.movements||[]).reduce((s,m)=>s+(m.type==='in'?m.amt:0),0);
-export const outstanding = i => Math.max(0,i.amt-received(i));
+import settlementIndex from './settlement.cjs';
+import {Check, Reservation} from './models.js';
+
+// Load only the checks used by this dossier, including payments carried over from a reservation.
+export async function dossierSettlement(contract,reservation){
+  const origin=contract?.reservationId
+    ?await Reservation.findById(contract.reservationId).select('pays').lean():reservation;
+  const rows=[...(origin?.pays||[]),...(contract?.movements||[]),...(contract?.inst||[]).flatMap(i=>i.parts||[])];
+  const ids=[...new Set(rows.map(r=>r.paymentCheck).filter(Boolean))];
+  const checks=ids.length?await Check.find({_id:{$in:ids}}).select('status dueDate').lean():[];
+  return settlementIndex(checks,origin?[origin]:[]);
+}

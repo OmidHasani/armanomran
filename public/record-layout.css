@@ -96,3 +96,17 @@
 .reserve-record .reserve-payments dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:.5rem;margin:.75rem 0}
 .reserve-payments dl div,.reserve-live div{min-width:0;overflow-wrap:anywhere}
 .reserve-payments dd,.reserve-live dd{margin:0}.reserve-payments dt,.reserve-live dt{font-size:.82rem;color:#486659}
+.reservation-promise{min-width:0;margin:0 0 .75rem;padding:.75rem;border:1px solid #d5e5dd;border-radius:.5rem}
+.reservation-promise legend{padding:0 .4rem;font-weight:600}.reservation-promise [data-remove]{margin-top:.5rem}
+
+.reserve-terms{padding:.8rem;overflow-wrap:anywhere}.reserve-terms p{margin:0 0 .6rem}
+.check-balance-hint{display:block;color:#716047;font-size:.78rem;line-height:1.55;font-weight:400;overflow-wrap:anywhere}
+.movement-list{display:grid;min-width:0}.movement-line{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;align-items:center;gap:clamp(.3rem,2vw,1.2rem);padding:.65rem .25rem;border-bottom:1px solid #dfe6e2}
+.movement-line>div{min-width:0;overflow-wrap:anywhere}.movement-line small,.movement-line time{display:block}.movement-line small{font-size:.77rem}.movement-line button{white-space:nowrap;justify-self:end}
+.schedule-movement>summary{flex-wrap:nowrap}
+.schedule-movement>summary .sy-main,.schedule-movement>summary .sy-meta{width:auto;min-width:0}
+.schedule-movement .sy-meta{justify-content:flex-end;column-gap:.45rem}
+.schedule-movement .plan-status{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+@media(max-width:520px){.schedule-movement>summary{gap:.4rem;padding-inline:.6rem}.schedule-movement .sy-count{display:none}.schedule-movement .sy-badge{padding-inline:.4rem}.schedule-movement .sy-amt{overflow-wrap:anywhere}}
+
+.check-breakdown{font-size:.78rem;color:#716047}.check-breakdown summary{cursor:pointer}
