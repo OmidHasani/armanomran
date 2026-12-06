@@ -273,8 +273,11 @@ input.fa-num,textarea.fa-num,.grid input.fa-num{
 .paper.legal .legal-meta{width:100%;font-size:inherit;margin-bottom:2px}
 .paper.legal .bism{text-align:center;font-weight:700;margin:4px 0;font-size:inherit}
 .paper.legal h4{font-size:calc(var(--legal-fs) + 2pt);margin:4px 0 10px;font-weight:800}
-.paper.legal .art-title{font-weight:800;margin:10px 0 3px;text-align:justify;font-size:inherit}
-.paper.legal .art{margin:0 0 3px;text-align:justify;font-size:inherit}
+.paper.legal .art-title{font-weight:800;margin:10px 0 3px;text-align:justify;text-align-last:right;text-justify:inter-word;direction:rtl;font-size:inherit}
+.paper.legal .art{margin:0 0 3px;text-align:justify;text-align-last:right;text-justify:inter-word;direction:rtl;font-size:inherit}
+.paper.legal .ltr-num{direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+.paper.legal .legal-meta{border:1px solid #222;border-collapse:collapse;table-layout:fixed;margin:0 0 8pt}
+.paper.legal .legal-meta td{white-space:nowrap;vertical-align:middle}
 .paper.legal .note-box{margin-top:8px}
 .paper.legal .bank-line{margin-top:6px;font-weight:700}
 .paper.legal p{margin:0 0 3px}
@@ -293,8 +296,9 @@ input.fa-num,textarea.fa-num,.grid input.fa-num{
   display:flex;flex-direction:column;gap:0;
 }
 .legal-page-body{flex:1 1 auto}
-.legal-page-foot{margin-top:auto;padding-top:10px;flex:0 0 auto}
+.legal-page-foot{margin-top:auto;padding-top:16pt;flex:0 0 auto}
 .sig-row{display:grid;gap:8px;margin-top:4px}
+.paper.legal .sig-row.sig-gap{margin-top:22pt;margin-bottom:8pt}
 .sig-row.sig-4{grid-template-columns:repeat(4,1fr)}
 .sig-row.sig-2{grid-template-columns:1fr 1fr}
 .sig-row > div,.sig-row.sig-bare > div{
@@ -1262,7 +1266,8 @@ td.is-due{color:var(--late);font-weight:700}
   }
   .legal-page:last-child{page-break-after:auto;break-after:auto}
   .legal-page-inner{padding:12mm 14mm;height:297mm;min-height:297mm;display:flex;flex-direction:column}
-  .legal-page-foot{margin-top:auto;padding-top:8pt;page-break-inside:avoid}
+  .legal-page-foot{margin-top:auto;padding-top:18pt;page-break-inside:avoid}
+  .paper.legal .sig-row.sig-gap{margin-top:22pt}
   .sig-row > div,.sig-row.sig-bare > div{min-height:0;border:0;padding:0 4px}
   .paper.legal .art-title{margin:8pt 0 2pt}
   .paper.legal h4{margin:2pt 0 8pt}

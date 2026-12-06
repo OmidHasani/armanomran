@@ -99,12 +99,20 @@
       </div>
     </section>`).join('');
   }
+  /** اعداد و تاریخ را یک‌تکه و چپ‌به‌راست نگه می‌دارد تا در جملهٔ فارسی جابه‌جا یا برعکس نشوند. */
+  function ltrNum(value) {
+    const s = String(value ?? '');
+    if (!/[0-9۰-۹]/.test(s)) return s;
+    return s.replace(/[A-Za-z]*[0-9۰-۹]+(?:[\/\-][A-Za-z0-9۰-۹]+)*/g, (m) => `<bdi dir="ltr" class="ltr-num">${m}</bdi>`);
+  }
   function legalHead(no, date, bism, title) {
+    const num = ltrNum(esc(no || ''));
+    const when = ltrNum(F(date || ''));
     return `<div class="legal-head">
-      <table class="legal-meta" width="100%" cellspacing="0" cellpadding="0" style="width:100%;border:0;margin:0 0 2pt;border-collapse:collapse">
+      <table class="legal-meta" width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;border:1px solid #222;margin:0 0 8pt;table-layout:fixed">
         <tr>
-          <td style="border:0;text-align:right;padding:0">شماره: ${esc(no)}</td>
-          <td style="border:0;text-align:left;padding:0">تاریخ: ${F(date)}</td>
+          <td width="50%" style="width:50%;border:0;border-left:1px solid #222;text-align:right;padding:4pt 8pt;white-space:nowrap;vertical-align:middle;direction:rtl">شماره: ${num}</td>
+          <td width="50%" style="width:50%;border:0;text-align:left;padding:4pt 8pt;white-space:nowrap;vertical-align:middle;direction:rtl">تاریخ: ${when}</td>
         </tr>
       </table>
       <p class=bism>${bism}</p>
@@ -128,7 +136,7 @@
 </td>`;
     }).join('');
     const pnHtml = pn ? `<p style="text-align:center;font-size:10pt;margin:6pt 0 0;font-family:${LEGAL_FONT}">${esc(pn)}</p>` : '';
-    return `<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;margin-top:8pt;border:0"><tr>${cells}</tr></table>${pnHtml}`;
+    return `<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;margin-top:22pt;border:0"><tr>${cells}</tr></table>${pnHtml}`;
   }
 
   /** اندازه فونت را برای برگه‌های A4 طوری تنظیم می‌کند که جا شود و متن تا پایین کشیده شود */
@@ -210,13 +218,15 @@ html,body{
   line-height:${lh};
   direction:rtl;text-align:justify;
 }
-p{margin:0 0 2pt;padding:0;font-family:${LEGAL_FONT} !important;font-size:${size};line-height:${lh};text-align:justify}
+p{margin:0 0 2pt;padding:0;font-family:${LEGAL_FONT} !important;font-size:${size};line-height:${lh};text-align:justify;text-align-last:right;text-justify:inter-word;direction:rtl}
 h4{text-align:center;font-size:${title};margin:2pt 0 8pt;font-weight:700;font-family:${LEGAL_FONT} !important}
 .bism{text-align:center;font-weight:700;margin:2pt 0;font-size:${size}}
-.legal-head{margin-bottom:6pt}
-.legal-meta{width:100%;border:0;border-collapse:collapse;margin:0 0 2pt;font-size:${size}}
-.art-title{font-weight:700;margin:8pt 0 2pt;text-align:justify;font-size:${size}}
-.art{margin:0 0 2pt;text-align:justify;font-size:${size}}
+.legal-head{margin-bottom:8pt}
+.legal-meta{width:100%;border:1px solid #222;border-collapse:collapse;margin:0 0 8pt;font-size:${size};table-layout:fixed}
+.legal-meta td{white-space:nowrap;vertical-align:middle}
+.ltr-num{direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+.art-title{font-weight:700;margin:8pt 0 2pt;text-align:justify;text-align-last:right;direction:rtl;font-size:${size}}
+.art{margin:0 0 2pt;text-align:justify;text-align-last:right;text-justify:inter-word;direction:rtl;font-size:${size}}
 .note-box{margin-top:6pt}
 .bank-line{font-weight:700;margin-top:4pt}
 .legal-page{
@@ -230,9 +240,12 @@ h4{text-align:center;font-size:${title};margin:2pt 0 8pt;font-weight:700;font-fa
   padding:12mm 14mm;display:flex;flex-direction:column;box-sizing:border-box;
 }
 .legal-page-body{flex:1 1 auto}
-.legal-page-foot{margin-top:auto;padding-top:8pt;flex:0 0 auto}
-.sig-row{display:block;margin-top:4pt}
-.sig-bare>div,.sig-row.sig-bare>div{border:0!important;min-height:0!important;padding:0 4pt!important}
+.legal-page-foot{margin-top:auto;padding-top:18pt;flex:0 0 auto}
+.sig-row{display:table;width:100%;margin-top:22pt;border-spacing:16pt 0}
+.sig-row>div{display:table-cell;text-align:center;vertical-align:bottom}
+.sig-bare>div,.sig-row.sig-bare>div{border:0!important;min-height:0!important;padding:0 8pt!important}
+.sig-row b{display:block;margin-bottom:28pt;font-weight:700}
+.sig-row span{display:block;border-top:1px solid #666;padding-top:4pt}
 .legal-pn{text-align:center;font-size:10pt;margin-top:6pt}
 table{border-collapse:collapse}
 td,th{font-family:${LEGAL_FONT} !important}
@@ -393,6 +406,7 @@ ${body}
   window.leaseFoot = leaseFoot;
   window.investFoot = investFoot;
   window.legalPages = legalPages;
+  window.ltrNum = ltrNum;
   window.legalHead = legalHead;
   window.fitLegalPages = fitLegalPages;
   window.buildWordHtml = buildWordHtml;
