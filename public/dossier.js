@@ -149,8 +149,8 @@ function editYear(cid,yearKey){
     {k:'day',l:'روز ثابت ماه (اختیاری)'},
     {k:'first',l:'اولین سررسید جدید (اختیاری)',j:1},
     {k:'step',l:'فاصله از اولین سررسید جدید (ماه)',d:'1'},
-  ],{},async v=>{
-    const yearSum=num(v.yearSum);
+  ],{yearSum:yearNow},async v=>{
+    const yearSum=num(v.yearSum)===yearNow?0:num(v.yearSum);
     const eachInput=num(v.each);
     const dayRaw=String(v.day||'').trim();
     const day=Number(N(dayRaw)),step=Number(N(v.step||1));

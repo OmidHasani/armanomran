@@ -264,7 +264,7 @@
     return {blob:await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),fields,notes,clauses};
   }
   function rowBlank(){return {id:'',caption:'',values:{}}}
-  const view=()=>`<section class="source-form"><header class="source-toolbar"><div><button data-action="back">بازگشت به پرونده</button><h2>${titles[kindOf()]}</h2></div><div><button data-action="raw">فرم خام Word</button><button data-action="print" disabled>چاپ</button><button class="pri" data-action="word" disabled>دانلود Word</button></div></header><details class="source-editor"><summary>اطلاعات درج‌شده در سند</summary><form></form></details><p role="status" class="source-status">در حال آماده‌سازی سند…</p><div class="source-preview" dir="ltr"></div></section>`;
+  const view=()=>`<section class="source-form"><header class="source-toolbar"><div><button data-action="back">بازگشت به پرونده</button><h2>${titles[kindOf()]}</h2></div><div><button data-action="raw">فرم خام Word</button><button data-action="print" disabled>چاپ</button><button class="pri" data-action="word" disabled>دانلود Word</button></div></header><details open class="source-editor"><summary>اطلاعات درج‌شده در سند</summary><form></form></details><p role="status" class="source-status">در حال آماده‌سازی سند…</p><div class="source-preview" dir="ltr"></div></section>`;
   // docx-preview honors explicit Word breaks but does not paginate growing payment lists.
   async function paginatePreview(preview){
     await document.fonts.load('13pt ContractNazanin');

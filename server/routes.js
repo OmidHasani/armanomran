@@ -144,6 +144,14 @@ api.get('/meta/options', (req, res) => {
   });
 });
 
+async function sessionUser(user){
+  const profile=publicUser(user);
+  // Older leads store their sales representative as a name or username.
+  const aliases=[...new Set([user.name,user.username].filter(Boolean))];
+  const matches=await User.find({active:{$ne:false},$or:[{name:{$in:aliases}},{username:{$in:aliases}}]}).select('name username').lean();
+  profile.leadAliases=aliases.filter(alias=>matches.filter(u=>u.name===alias||u.username===alias).length===1);
+  return profile;
+}
 api.post('/auth/login', loginLimit, wrap(async (req, res) => {
   const username = String(req.body?.username || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
@@ -163,7 +171,7 @@ api.post('/auth/login', loginLimit, wrap(async (req, res) => {
   });
   await unitAccess(user);req.user=user;await enter(req,user);
   await User.updateOne({ _id: user._id }, { lastLoginAt: new Date() });
-  res.json({ user: publicUser(user) });
+  res.json({ user: await sessionUser(user) });
 }));
 
 api.post('/auth/logout', requireAuth, wrap(async (req, res) => {
@@ -201,9 +209,9 @@ api.get('/admin/activity',requireAuth,requirePerm('admin'),wrap(async(req,res)=>
   const sessions=await Visit.find(filter,{_id:0}).sort({last:-1}).skip(sessionPage*30).limit(31).lean();
   res.json({events:events.slice(0,50),more:events.length>50,sessions:sessions.slice(0,30),moreSessions:sessions.length>30,now:new Date()});
 }));
-api.get('/auth/me', requireAuth, (req, res) => {
-  res.json({ user: publicUser(req.user) });
-});
+api.get('/auth/me', requireAuth, wrap(async (req, res) => {
+  res.json({ user: await sessionUser(req.user) });
+}));
 
 api.post('/auth/password', requireAuth, wrap(async (req, res) => {
   const current = String(req.body?.current || '');

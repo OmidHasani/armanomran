@@ -733,29 +733,33 @@ function form(title,fields,init,ok){const m=$('#modal');init=init||{};
   if(f.t==='check')return `<label class="chk-lab ${f.w?'w':''}">${fieldHtml(f)}</label>`;
   return `<label class="${f.w?'w':''}">${f.l}${requiredHint(f)}${fieldHtml(f)}</label>`;
  }).join('')}</div><div class=act><button type=button class=pri id=ok>ذخیره</button><button type=button onclick="closeM()">انصراف</button></div></div>`;
- openM();const el=k=>m.querySelector(`[name=${k}]`),fm=v=>v?F((+v).toLocaleString('en')).replace(/,/g,'٬'):'';
+ openM();const el=k=>m.querySelector(`[name=${k}]`),fm=v=>v===''||v==null?'':money(num(v));
  initCboxes(m);
  fields.forEach(f=>{
   if(f.t==='html'||!f.k)return;
   const e=el(f.k);if(!e)return;
   const v=init[f.k]??f.d??'';
-  if(f.t==='check'){e.checked=!!v;if(f.on){e.onchange=()=>f.on(m,0);f.on(m,1)}return}
+  if(f.t==='check'){e.checked=!!v;if(f.on)e.onchange=()=>f.on(m,0);return}
   const faKey=/^(bc|area|storageArea|no|ref|acct|nid|phone|card|iban|number|branch|chequeNo|vcPhone|count|step|dur|day|latePctDaily|fine|need|amt)$/.test(f.k)||f.t==='fa'||f.j;
   e.value=f.t=='money'?fm(v):f.j?F(v||''):faKey?F(String(v??'')):v;
   if(f.t==='select'){e.value=String(v);if(!v&&e.selectedIndex<0)e.selectedIndex=0}if(f.t==='search')syncCbox(e);
   if(f.j){if(f.clearable)e.dataset.clearable='1';e.setAttribute('aria-haspopup','dialog');e.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();dpick(e)}};e.readOnly=true;e.style.cursor='pointer';e.placeholder=e.placeholder||'انتخاب از تقویم';e.onclick=ev=>{ev.preventDefault();dpick(e)}}
-  if(f.t=='money'){e.classList.add('fa-num');e.oninput=()=>{e.value=fm(num(e.value));ensureMoneyWords(e);if(f.on)f.on(m,0)};ensureMoneyWords(e)}
+  if(f.t=='money'){e.classList.add('fa-num');e.oninput=()=>{e.value=e.value.trim()?fm(num(e.value)):'';ensureMoneyWords(e);if(f.on)f.on(m,0)};ensureMoneyWords(e)}
   else if(faKey&&e.tagName==='INPUT')bindFaDigits(e);
-  if(f.on&&f.t!=='money'){e.onchange=()=>f.on(m,0);f.on(m,1)}
-  else if(f.on&&f.t=='money')f.on(m,1);
+  if(f.on&&f.t!=='money')e.onchange=()=>f.on(m,0);
  });
+ // Hydrate all controls before running dependent totals and selectors.
+ fields.forEach(f=>{if(f.on&&f.k&&el(f.k))f.on(m,1)});
  m.querySelectorAll('input[inputmode=numeric],input[inputmode=decimal],input[inputmode=tel],input.fa-num').forEach(el=>{if(el.type!=='checkbox')bindFaDigits(el)});
+ const initialText=new Map(fields.filter(f=>f.k&&el(f.k)).map(f=>[f.k,el(f.k).value]));
  const checks=fields.find(f=>f.bind)?.bind(m);
  $('#ok').onclick=async()=>{const v={};if(checks){try{v.paymentCheck=checks()}catch(e){toast(e.message);return}}for(const f of fields){
   if(f.t==='html'||f.skip||!f.k)continue;
   const e=el(f.k);if(!e)continue;
   if(f.t==='check'){v[f.k]=!!e.checked;continue}
-  const x=e.value.trim();v[f.k]=f.t=='money'?num(x):x;
+  const x=e.value.trim();
+  const unchangedText=!f.j&&f.t!=='select'&&f.t!=='search'&&typeof init[f.k]==='string'&&e.value===initialText.get(f.k);
+  v[f.k]=f.t==='money'?num(x):unchangedText?init[f.k]:x;
   if(f.r&&!(f.k==='acct'&&v.paymentCheck)&&!v[f.k]&&v[f.k]!==0){const control=e.closest('[data-cbox]')?.querySelector('.cbox-trig')||e;control.focus();toast('«'+f.l+'» را وارد کنید');return}
   if(f.j&&v[f.k]){v[f.k]=normJ(x);if(!v[f.k]){toast('تاریخ «'+f.l+'» معتبر نیست (مثال: ۱۴۰۵/۰۸/۱۰)');return}}
  }
@@ -1732,17 +1736,17 @@ function calcInstPrice(base,extraOn,profitOn,extraPct,profitPct){
   const profitAmt=profitOn?Math.round(afterExtra*pp/100):0;
   return{base:b,extraOn:!!extraOn,extraPct:ep,extraAmt,afterExtra,profitOn:!!profitOn,profitPct:pp,profitAmt,total:afterExtra+profitAmt};
 }
-function contractPricePanelHtml(){
-  return `<div class=cprice id=cprice>
+function contractPricePanelHtml(extraPct=INST_EXTRA_PCT,profitPct=INST_PROFIT_PCT){
+  return `<div class=cprice id=cprice data-extra-pct="${extraPct}" data-profit-pct="${profitPct}">
     <div class=cprice-h>مدل پرداخت اقساطی</div>
     <p class=fd style="margin:0 0 8px">اگر خریدار اقساطی پرداخت می‌کند، هر مورد را جدا تیک بزنید تا به مبلغ اضافه شود.</p>
     <label class=cprice-row>
-      <span class=cprice-chk><input type=checkbox name=extraOn> هزینه مازاد اقساطی <b>${F(INST_EXTRA_PCT)}٪</b> از قیمت پایه</span>
+      <span class=cprice-chk><input type=checkbox name=extraOn> هزینه مازاد اقساطی <b>${F(extraPct)}٪</b> از قیمت پایه</span>
       <strong data-extra>اعمال نشده</strong>
     </label>
     <div class=cprice-sub data-after-extra hidden>مبلغ پس از هزینه مازاد: <b></b></div>
     <label class=cprice-row>
-      <span class=cprice-chk><input type=checkbox name=profitOn> سود اقساطی <b>${F(INST_PROFIT_PCT)}٪</b> از مبلغ به‌روزشده</span>
+      <span class=cprice-chk><input type=checkbox name=profitOn> سود اقساطی <b>${F(profitPct)}٪</b> از مبلغ به‌روزشده</span>
       <strong data-profit>اعمال نشده</strong>
     </label>
     <div class=cprice-final>مبلغ نهایی قرارداد <b data-final>۰</b> <span>تومان</span></div>
@@ -1755,8 +1759,8 @@ function syncContractPrice(m){
   const base=num(m.querySelector('[name=base]')?.value);
   const extraOn=!!m.querySelector('[name=extraOn]')?.checked;
   const profitOn=!!m.querySelector('[name=profitOn]')?.checked;
-  const r=calcInstPrice(base,extraOn,profitOn);
   const root=m.querySelector('#cprice');
+  const r=calcInstPrice(base,extraOn,profitOn,root?.dataset.extraPct,root?.dataset.profitPct);
   if(root){
     const ex=root.querySelector('[data-extra]');
     const pr=root.querySelector('[data-profit]');
@@ -1797,7 +1801,7 @@ function addC(pre){pre=pre||{};
   bankField(),{k:'depositLabel',l:'عنوان پرداخت اولیه',t:'select',d:depositDefault,o:[[depositDefault,depositDefault],['قرض‌الحسنه','قرض‌الحسنه']]},
   {k:'date',l:'تاریخ قرارداد',d:todayJ(),r:1,j:1},
   section('قیمت و برنامه پرداخت'),{k:'base',l:'قیمت پایه واحد (تومان)',t:'money',r:1,on:(m)=>syncContractPrice(m)},
-  {t:'html',html:'<details class=price-options><summary>هزینه و سود اقساطی (اختیاری)</summary>'+contractPricePanelHtml()+'</details>'},
+  {t:'html',html:'<details class=price-options><summary>هزینه و سود اقساطی (اختیاری)</summary>'+contractPricePanelHtml(editing?.extraPct,editing?.profitPct)+'</details>'},
   {k:'extraOn',t:'check',skipRender:1,on:(m)=>syncContractPrice(m)},
   {k:'profitOn',t:'check',skipRender:1,on:(m)=>syncContractPrice(m)},
   {k:'total',t:'money',skipRender:1,r:1,l:'قیمت تمام‌شده واحد'},
@@ -1817,7 +1821,7 @@ function addC(pre){pre=pre||{};
   {k:'note',l:'توضیحات',t:'area',w:1}
  ],{type:'lease',extraOn:false,profitOn:false,...pre,base:startBase,total:startBase,cash:pre.cash||0,count:pre.count??'0',_boxClass:'box-wide'},v=>{
  const owners=readOwnership(v.cust);if(!owners)return false;
- const price=calcInstPrice(v.base,v.extraOn,v.profitOn);
+ const price=calcInstPrice(v.base,v.extraOn,v.profitOn,editing?.extraPct,editing?.profitPct);
  v.total=price.total;
  if(!(v.total>0)){toast('قیمت تمام‌شده واحد معتبر نیست');return false}
  const cash=Math.max(0,num(v.cash)),down=Math.max(0,num(v.down));
@@ -2409,11 +2413,11 @@ function rd(){const r=S.reservations.find(x=>x.id==V.id);if(!r)return res();cons
  return `<section class="record-page reserve-record" dir="rtl"><div class=top><h2>پرونده رزرو ${r.no}</h2><div class="noprint reservation-actions"><button onclick="go('res')">بازگشت</button> ${a&&canAct('pay_add')?`<button class="pri" onclick="payR('${r.id}')">ثبت پرداخت</button>`: ''} <details class="record-menu action-menu"><summary>اقدام‌های پرونده</summary><div><button onclick="msgs('${r.id}')">پیام‌های آماده</button> <button onclick="openDoc('${r.id}','res')">رزرونامه (چاپ)</button>${a&&canAct('res_write')?` <button onclick="addR({editId:'${r.id}'})">ویرایش رزرو</button> <button class=x onclick="cancelR('${r.id}')">درخواست لغو</button>`:''}${canAct('cont_add')?` <button class=pri onclick="toC('${r.id}')">تبدیل به قرارداد</button>`:''}${canAct('res_write')?` <button class="btn-ghost danger" onclick="delR('${r.id}')">حذف کامل</button>`:''}</div></details></div></div>
  <header class="record-head"><span class="record-kind">رزروکننده</span><h2>${esc(c.name)}</h2><span class="badge ${a?'warn':''}">${RS[r.st]}</span></header>
  <section class="record-overview">${checkHints(r.pays)}<dl>${recordFacts([['ملک',unitTxt(r.proj,r.unit)],['شماره تماس',c.phone],['مهلت تکمیل وجه',r.deadline],['مبلغ کل',T(reserveTotal(r))],['میزان پرداختی',T(pd)],[pd>reserveTotal(r)?'مازاد واریزی':'الباقی مانده',T(Math.abs(reserveTotal(r)-pd))]])}</dl>${a&&d<0&&rem>0?`<p class="bad-txt">${F(-d)} روز از مهلت تکمیل وجه گذشته است</p>`:''}</section>
- <details class="record-fold"><summary>توافق مالی و مشخصات ثبت</summary><dl>${recordFacts([['پرداخت‌شده',T(pd)],['ثبت‌کننده',r.by],['تأییدکننده',r.appr],['تاریخ ثبت',r.date]])}</dl></details>
+ <details open class="record-fold"><summary>توافق مالی و مشخصات ثبت</summary><dl>${recordFacts([['پرداخت‌شده',T(pd)],['ثبت‌کننده',r.by],['تأییدکننده',r.appr],['تاریخ ثبت',r.date]])}</dl></details>
  ${k?`<h3>فرآیند لغو و استرداد</h3><div class=st style="margin-bottom:10px">علت: ${esc(k.reason)}<br>پرداختی ${T(pd)} − کسر ${T(k.fine)} = <b>قابل استرداد ${T(k.refund)}</b></div><div class=fcs>${CS.map((s,i)=>{const h=k.h[i];return `<div class="fc ${h?'okish':i==cur?'today':''}"><b>${F(i+1)} — ${s}</b><span class=fd>${h?F(h.d)+' – '+esc(h.by)+(h.doc?' – سند '+F(h.doc):''):i==cur?'مرحله جاری':'در انتظار'}</span></div>`}).join('')}</div>${r.st=='cancelling'?`<button class="pri noprint" onclick="nextC('${r.id}')">انجام مرحله: ${CS[cur]}</button>`:''}`:''}
- <details class="record-fold"><summary>وعده‌های پرداخت و تعیین تکلیف مانده</summary><div class="reserve-terms">${(()=>{const terms=reservationTerms(r,{...bankDoc(proj(r.proj)?.accountId),...r.doc});return [...terms.promises,terms.final].map(line=>'<p>'+esc(line)+'</p>').join('')})()}${a&&canAct('res_write')?`<button class="sm" onclick="addR({editId:'${r.id}'})">ویرایش وعده‌ها و مانده</button>`:''}</div></details>
- <details class="record-fold"><summary>پرداخت‌های ثبت‌شده <span>${F(r.pays.length)}</span></summary><div class="reserve-payments">${r.pays.map((p,idx)=>`<article><header><strong>${T(p.amt)}</strong><time>${esc(F(p.date))}</time></header>${checkHints([p])}<dl>${recordFacts([['شناسه',p.id],['فیش / پیگیری',p.ref],['صاحب حساب مبدأ',p.payer],['حساب مبدأ',p.acct],['حساب شرکت',bankName(p.accountId)],['وضعیت',PS[p.s]],['رابطه',p.rel],['تأییدکننده',p.appv]])}</dl>${a&&canAct('pay_edit')?`<button class="sm" onclick="editReservationPayment('${r.id}',${idx})">ویرایش</button>`:''}</article>`).join('')||empty('هنوز پرداختی ثبت نشده است.')}</div>
- </details><details class="record-fold"><summary>تاریخچه پرونده</summary>${tbl(['تاریخ','ساعت','کاربر','رویداد'],(r.log||[]).map(l=>`<tr><td>${F(l.d)}</td><td>${F(l.h)}</td><td>${esc(l.by)}</td><td style="white-space:normal">${esc(l.t)}</td></tr>`).join('')||'<tr><td colspan=4>—</td></tr>')}</details></section>`}
+ <details open class="record-fold"><summary>وعده‌های پرداخت و تعیین تکلیف مانده</summary><div class="reserve-terms">${reservationPromiseCards(r)}${a&&canAct('res_write')?`<button class="sm" onclick="addR({editId:'${r.id}'})">ویرایش وعده‌ها و مانده</button>`:''}</div></details>
+ <details open class="record-fold"><summary>پرداخت‌های ثبت‌شده <span>${F(r.pays.length)}</span></summary><div class="reserve-payments">${r.pays.map((p,idx)=>`<article><header><strong>${T(p.amt)}</strong><time>${esc(F(p.date))}</time></header>${checkHints([p])}<dl>${recordFacts([['شناسه',p.id],['فیش / پیگیری',p.ref],['صاحب حساب مبدأ',p.payer],['حساب مبدأ',p.acct],['حساب شرکت',bankName(p.accountId)],['وضعیت',PS[p.s]],['رابطه',p.rel],['تأییدکننده',p.appv]])}</dl>${a&&canAct('pay_edit')?`<button class="sm" onclick="editReservationPayment('${r.id}',${idx})">ویرایش</button>`:''}</article>`).join('')||empty('هنوز پرداختی ثبت نشده است.')}</div>
+ </details><details open class="record-fold"><summary>تاریخچه پرونده</summary>${tbl(['تاریخ','ساعت','کاربر','رویداد'],(r.log||[]).map(l=>`<tr><td>${F(l.d)}</td><td>${F(l.h)}</td><td>${esc(l.by)}</td><td style="white-space:normal">${esc(l.t)}</td></tr>`).join('')||'<tr><td colspan=4>—</td></tr>')}</details></section>`}
 // سرنخ‌ها و قیف فروش
 const LS=['جذب (آگهی/تماس)','هدایت به کانال اطلاع‌رسانی','درخواست بازدید','بازدید انجام شد','جلسه با مسئول فروش','بازدید مجدد','تصمیم به خرید','رزرو','قرارداد','لغو / از دست رفته'],SRC=['دیوار','تلفن ثابت شرکت','موبایل','ایتا','بله','تلگرام','معرفی','سایر'];
 const VISIT_STAGES=new Set([2,5]);
@@ -2750,16 +2754,24 @@ function facV(c){const f=c.fac;return `<section class="units-panel noprint">
 </section>`}
 // پرونده مشتری، گزارش‌ها، پشتیبان
 const KY=['تصویر کارت ملی','تصویر شناسنامه','شبا/حساب بانکی متعلق به خود مشتری','نشانی و شماره تماس تأییدشده','فرم اعلام پرداخت امضاشده'];
-const setK=(id,k,v)=>{const c=cust(id);if(!c.id)return;(c.kyc=c.kyc||{})[k]=!!v;if(!v)delete c.kyc[k];save();render()};
+const setK=(id,k,v)=>{if(!canAct('cust_write'))return;const c=cust(id);if(!c.id)return;(c.kyc=c.kyc||{})[k]=!!v;if(!v)delete c.kyc[k];save();render()};
 const addN=id=>form('ثبت تماس / یادداشت',[{k:'d',l:'تاریخ',d:todayJ(),j:1,r:1},{k:'t',l:'شرح تماس یا پیگیری',t:'area',w:1,r:1},{k:'by',l:'ثبت‌کننده',r:1,d:S.me||ME.name||''}],0,v=>{S.me=v.by;const c=cust(id);if(!c.id)return false;(c.notes=c.notes||[]).push(v);save();render()});
+function editCustomerNote(id,index){
+  if(!canAct('cust_write'))return;
+  const note=cust(id).notes?.[index];
+  if(!note)return;
+  form('ویرایش پیگیری مشتری',[{k:'d',l:'تاریخ',j:1,r:1},{k:'by',l:'ثبت‌کننده',r:1},{k:'t',l:'شرح پیگیری',t:'area',r:1,w:1}],note,async values=>{
+    Object.assign(note,values);render();return persistOk('تغییرات پیگیری ذخیره شد');
+  });
+}
 function cuV(){const c=S.customers.find(x=>x.id==V.id);if(!c)return custV();const cs=S.contracts.filter(x=>ownerList(x).some(o=>o.customer===c.id)),rv=S.reservations.filter(x=>x.cust==c.id),ls=S.leads.filter(x=>x.cust==c.id),k=c.kyc||{};
- return `<div class=top><h2>${esc(c.name)}</h2><div><button onclick="go('cust')">بازگشت</button><details class='action-menu'><summary>عملیات مشتری</summary><div> ${canAct('res_write')?`<button onclick="addR({cust:'${c.id}'})">رزرو</button>`:''} ${canAct('cont_add')?`<button onclick="addC({cust:'${c.id}'})">قرارداد</button>`:''} ${(can('acct')||can('admin'))?`<button class=btn-soft onclick="openAcctForCustomer('${c.id}')">حسابداری / پرداخت</button>`:''} ${canAct('cust_write')?`<button class=pri onclick="addN('${c.id}')">ثبت تماس</button>`:''} ${canAct('cust_write')?`<button class="btn-ghost danger" onclick="delCu('${c.id}')">حذف کامل پرونده</button>`:''}</div></details></div></div><p>کد ملی ${F(c.nid)} | پدر: ${esc(c.father||'—')} | ☎ <a class=ph href="tel:${N(c.phone)}">${F(c.phone)}</a> | ${esc(c.addr||'')} | کد پستی ${esc(F(c.postal||'—'))}</p>
+ return `<div class=top><h2>${esc(c.name)}</h2><div>${canAct('cust_write')?`<button class=pri onclick="editCu('${c.id}')">ویرایش مشخصات مشتری</button>`:''} <button onclick="go('cust')">بازگشت</button><details class='action-menu'><summary>عملیات مشتری</summary><div> ${canAct('res_write')?`<button onclick="addR({cust:'${c.id}'})">رزرو</button>`:''} ${canAct('cont_add')?`<button onclick="addC({cust:'${c.id}'})">قرارداد</button>`:''} ${(can('acct')||can('admin'))?`<button class=btn-soft onclick="openAcctForCustomer('${c.id}')">حسابداری / پرداخت</button>`:''} ${canAct('cust_write')?`<button class=pri onclick="addN('${c.id}')">ثبت تماس</button>`:''} ${canAct('cust_write')?`<button class="btn-ghost danger" onclick="delCu('${c.id}')">حذف کامل پرونده</button>`:''}</div></details></div></div><section class="customer-identity"><h3>مشخصات مشتری</h3><dl>${recordFacts(CF.map(f=>[f.l,c[f.k]||'—']))}</dl></section>
  <div class=stats><div class=st><b>${F(cs.length)}</b><span>قرارداد</span></div><div class=st><b>${money(sum(S.contracts,x=>sum(x.inst,i=>sum(receipts(x,i).filter(p=>p.owner===c.id&&paymentSettlement.settled(p)),p=>p.amt))+sum((x.movements||[]).filter(m=>m.type==='in'&&paymentSettlement.settled(m)&&ownerOn(x,m.date)===c.id),m=>m.amt)))}</b><span>پرداخت‌شده</span></div><div class=st><b>${money(sum(cs,x=>x.total-paidSum(x)))}</b><span>مانده کل قراردادهای مرتبط</span></div><div class=st><b>${F(rv.length)}</b><span>رزرو</span></div></div>
- ${customerChecks(c.id)}${previousContracts(c.id)}${filesPanel('customer',c.id)}<h3>مدارک و احراز هویت (${F(KY.filter(x=>k[x]).length)} از ${F(KY.length)})</h3><div class=wrap style="padding:8px 12px">${KY.map(x=>`<label style="display:flex;gap:8px;align-items:center"><input type=checkbox style="width:auto" ${k[x]?'checked':''} onchange="setK('${c.id}','${x}',this.checked)"> ${x}</label>`).join('')}</div>
+ ${customerChecks(c.id)}${previousContracts(c.id)}${filesPanel('customer',c.id)}<h3>مدارک و احراز هویت (${F(KY.filter(x=>k[x]).length)} از ${F(KY.length)})</h3><div class=wrap style="padding:8px 12px">${KY.map(x=>`<label style="display:flex;gap:8px;align-items:center"><input type=checkbox style="width:auto" ${k[x]?'checked':''} ${canAct('cust_write')?'':'disabled'} onchange="setK('${c.id}','${x}',this.checked)"> ${x}</label>`).join('')}</div>
  ${ls.length?`<h3>سرنخ</h3>`+tbl(['منبع','مرحله','مسئول','هماهنگ‌کننده بازدید','پیگیری بعدی',''],ls.map(l=>`<tr><td>${esc(l.src||'')}</td><td>${LS[l.stage]}</td><td>${esc(l.rep||'—')}</td><td>${esc(l.vcName||'—')}${l.vcPhone?' – '+F(l.vcPhone):''}</td><td>${l.next?F(l.next):'—'}</td><td><button class=sm onclick="go('lv','${l.id}')">پرونده سرنخ</button></td></tr>`).join('')):''}
  <h3>رزروها</h3>${rv.length?tbl(['شماره','واحد','پرداخت‌شده','وضعیت',''],rv.map(r=>`<tr><td>${r.no}</td><td>${esc(unitTxt(r.proj,r.unit))}</td><td>${money(rPaid(r))}</td><td>${RS[r.st]}</td><td><button class=sm onclick="go('rd','${r.id}')">پرونده</button></td></tr>`).join('')):empty('رزروی ندارد.')}
  <h3>قراردادها</h3>${cs.length?tbl(['شماره','نوع','واحد','سهم این مشتری','مبلغ کل','پرداخت‌شده','مانده',''],cs.map(x=>`<tr><td>${x.no}</td><td>${typeName(x.type)}</td><td>${esc(unitTxt(x.proj,x.unit))}</td><td>${F(ownerList(x).find(o=>o.customer===c.id).share/1000)} دانگ</td><td>${money(x.total)}</td><td>${money(paidSum(x))}</td><td>${money(x.total-paidSum(x))}</td><td><button class=sm onclick="go('cd','${x.id}')">باز کردن</button></td></tr>`).join('')):empty('قراردادی ندارد.')}
- <h3>تاریخچه تماس‌ها و پیگیری‌ها</h3>${(c.notes||[]).length?tbl(['تاریخ','ثبت‌کننده','شرح'],[...c.notes].reverse().map(n=>`<tr><td>${F(n.d)}</td><td>${esc(n.by)}</td><td style="white-space:normal">${esc(n.t)}</td></tr>`).join('')):empty('هنوز تماسی ثبت نشده است.')}`}
+ <h3>تاریخچه تماس‌ها و پیگیری‌ها</h3>${(c.notes||[]).length?tbl(['تاریخ','ثبت‌کننده','شرح',''],[...c.notes].reverse().map((n,i)=>`<tr><td>${F(n.d)}</td><td>${esc(n.by)}</td><td style="white-space:normal">${esc(n.t)}</td><td>${canAct('cust_write')?`<button onclick="editCustomerNote('${c.id}',${c.notes.length-1-i})">ویرایش</button>`:''}</td></tr>`).join('')):empty('هنوز تماسی ثبت نشده است.')}`}
 const dmDoc=(c,cu)=>{const L=(c.inst||[]).filter(i=>!i.paid&&diff(i.date)<=30);return `<div class=hd><span>شماره: ${c.no}</span><span>تاریخ: ${F(todayJ())}</span></div><h4>یادآوری / اظهارنامه پرداخت اقساط</h4><p>${esc(cu.name)} گرامی (کد ملی ${F(cu.nid)})؛ با سلام و احترام</p><p>بر اساس قرارداد ${c.no} مورخ ${F(c.date)} مربوط به ${esc(unitTxt(c.proj,c.unit))}، اقساط زیر سررسید شده یا نزدیک به سررسید است. خواهشمند است تا تاریخ‌های مقرر، وجه را از حساب بانکی متعلق به خودتان واریز و شماره پیگیری را به دفتر شرکت اعلام فرمایید. در صورت نیاز به هماهنگی، همکاران ما آماده راهنمایی هستند.</p>${L.length?tbl(['ردیف','شرح','مبلغ اصل','تخمین جریمه','سررسید','وضعیت'],L.map((i,k)=>{const d=diff(i.date),days=Math.max(0,-d),pct=instLatePct(c,i),fee=calcLateFee(i.amt,pct,days);return `<tr><td>${F(k+1)}</td><td>${esc(i.title)}</td><td>${money(balance(i))}</td><td>${days&&pct?money(fee)+` (${F(days)} روز × ${F(pct)}٪)`:'—'}</td><td>${F(i.date)}</td><td>${d<0?F(-d)+' روز تأخیر':d==0?'امروز':F(d)+' روز مانده'}</td></tr>`}).join('')):'<p>قسط سررسیدشده‌ای وجود ندارد.</p>'}<p>جمع اصل مبالغ: <b>${TW(sum(L,balance))}</b></p>${Number(c.latePctDaily)?`<p class=fd>نرخ جریمه دیرکرد قرارداد: ${F(c.latePctDaily)}٪ از مبلغ قسط به‌ازای هر روز تأخیر.</p>`:''}${sg([COMPANY,'خریدار'])}`};
 const rcDoc=(c,cu,i)=>{
   if(i.parts)return '<h4>رسید واریزهای '+esc(i.title)+'</h4><p>قرارداد '+esc(c.no)+'</p>'+receiptTable(c,[i])+'<p>جمع اصل دریافتی '+T(collected(i))+' — مانده قسط '+T(balance(i))+'</p>'+sg([COMPANY,'تحویل‌گیرنده']);
@@ -2788,12 +2800,12 @@ const schedDoc=(c,cu)=>{
 function rstr(inp){if(!can('admin'))return toast('فقط مدیر می‌تواند بازیابی کند');const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const parsed=JSON.parse(r.result);const data=prepImport(parsed.data||parsed);if(!confirm('اطلاعات فعلی با فایل پشتیبان جایگزین شود؟'))return;applyState(data,S._v||0);save();render();toast('در حال بازیابی روی سرور…')}catch(e){toast('فایل پشتیبان معتبر نیست')}};r.readAsText(f);inp.value=''}
 function repV(){if(!can('rep')&&!can('admin'))return empty('به گزارش‌ها دسترسی ندارید');const lv=l=>Math.max(...[l.stage,...(l.h||[]).map(x=>x.s)].filter(s=>s<9).concat([0])),LL=S.leads,od=S.contracts.flatMap(c=>(c.inst||[]).filter(i=>!i.paid&&diff(i.date)<0)),ag=[[1,30],[31,60],[61,1e9]].map(([a,b])=>sum(od.filter(i=>{const d=-diff(i.date);return d>=a&&d<=b}),balance)),rv=S.reservations,grp=(f)=>[...new Set(LL.map(f))].map(g=>{const a=LL.filter(l=>f(l)==g);return `<tr><td>${esc(g||'—')}</td><td>${F(a.length)}</td><td>${F(a.filter(l=>lv(l)>=8).length)}</td><td>${a.length?F(Math.round(a.filter(l=>lv(l)>=8).length/a.length*100))+'٪':'—'}</td></tr>`}).join('');
  return `<div class=top><h2>گزارش‌ها و پشتیبان</h2><div>${can('admin')?`<button onclick="expData()">دانلود پشتیبان</button> <label class=sm style="display:inline-block;cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:2px 9px;width:auto">بازیابی از فایل<input type=file accept=.json,.JSON hidden onchange="rstr(this)"></label>`:'<span style="color:var(--mut);font-size:12px">پشتیبان فقط برای مدیر فعال است</span>'}</div></div>
- ${inventoryReport()}<details class="report-group"><summary>وصولی و مطالبات پروژه‌ها</summary><div class=stats><div class=st><b>${money(sum(od,balance))}</b><span>مطالبات معوق (تومان)</span></div><div class=st><b>${money(ag[0])}</b><span>معوق تا ۳۰ روز</span></div><div class=st><b>${money(ag[1])}</b><span>معوق ۳۱ تا ۶۰ روز</span></div><div class=st><b>${money(ag[2])}</b><span>معوق بیش از ۶۰ روز</span></div><div class=st><b>${money(sum(rv.filter(r=>r.st=='cancel'&&r.cancel),r=>r.cancel.fine||0))}</b><span>مبالغ کسرشده بابت لغو</span></div></div>
+ ${inventoryReport()}<details open class="report-group"><summary>وصولی و مطالبات پروژه‌ها</summary><div class=stats><div class=st><b>${money(sum(od,balance))}</b><span>مطالبات معوق (تومان)</span></div><div class=st><b>${money(ag[0])}</b><span>معوق تا ۳۰ روز</span></div><div class=st><b>${money(ag[1])}</b><span>معوق ۳۱ تا ۶۰ روز</span></div><div class=st><b>${money(ag[2])}</b><span>معوق بیش از ۶۰ روز</span></div><div class=st><b>${money(sum(rv.filter(r=>r.st=='cancel'&&r.cancel),r=>r.cancel.fine||0))}</b><span>مبالغ کسرشده بابت لغو</span></div></div>
  <h3>فروش و وصولی به تفکیک پروژه</h3>${S.projects.length?tbl(['پروژه','واحد','آزاد','رزرو','فروخته','ارزش فروش','وصول‌شده','مانده'],S.projects.map(p=>{const cs=S.contracts.filter(c=>c.proj==p.id);return `<tr><td>${esc(p.name)}</td><td>${F((p.units||[]).length)}</td><td>${F((p.units||[]).filter(u=>u.st=='free').length)}</td><td>${F((p.units||[]).filter(u=>u.st=='res').length)}</td><td>${F((p.units||[]).filter(u=>u.st=='sold').length)}</td><td>${money(sum(cs,c=>c.total))}</td><td>${money(sum(cs,paidSum))}</td><td>${money(sum(cs,c=>c.total-paidSum(c)))}</td></tr>`}).join('')):empty('پروژه‌ای ثبت نشده است.')}
- </details><details class="report-group"><summary>قیف فروش و عملکرد کارشناسان</summary><h3>سرنخ‌های رسیده به هر مرحله</h3><div class=wrap style="padding:10px 14px">${LS.slice(0,9).map((s,i)=>{const n=LL.filter(l=>lv(l)>=i).length;return `<div style="display:flex;gap:10px;align-items:center;margin:4px 0"><span style="width:210px;flex:none">${s}</span><div style="flex:1;background:var(--in);border-radius:4px"><div style="width:${LL.length?n/LL.length*100:0}%;background:var(--acc);height:14px;border-radius:4px"></div></div><b style="width:36px">${F(n)}</b></div>`}).join('')||empty('سرنخی ثبت نشده است.')}</div>
+ </details><details open class="report-group"><summary>قیف فروش و عملکرد کارشناسان</summary><h3>سرنخ‌های رسیده به هر مرحله</h3><div class=wrap style="padding:10px 14px">${LS.slice(0,9).map((s,i)=>{const n=LL.filter(l=>lv(l)>=i).length;return `<div style="display:flex;gap:10px;align-items:center;margin:4px 0"><span style="width:210px;flex:none">${s}</span><div style="flex:1;background:var(--in);border-radius:4px"><div style="width:${LL.length?n/LL.length*100:0}%;background:var(--acc);height:14px;border-radius:4px"></div></div><b style="width:36px">${F(n)}</b></div>`}).join('')||empty('سرنخی ثبت نشده است.')}</div>
  <h3>عملکرد منابع جذب</h3>${LL.length?tbl(['منبع','سرنخ','به قرارداد رسیده','نرخ تبدیل'],grp(l=>l.src)):empty('داده‌ای نیست.')}
  <h3>عملکرد مسئولان فروش</h3>${LL.length?tbl(['مسئول','سرنخ','به قرارداد رسیده','نرخ تبدیل'],grp(l=>l.rep)):empty('داده‌ای نیست.')}
- </details><details class="report-group"><summary>وضعیت رزروها</summary><div class=stats><div class=st><b>${F(rv.filter(r=>r.st=='active').length)}</b><span>فعال</span></div><div class=st><b>${F(rv.filter(r=>r.st=='conv').length)}</b><span>تبدیل به قرارداد</span></div><div class=st><b>${F(rv.filter(r=>r.st=='cancelling').length)}</b><span>در حال لغو</span></div><div class=st><b>${F(rv.filter(r=>r.st=='cancel').length)}</b><span>لغو و تسویه‌شده</span></div></div></details>`}
+ </details><details open class="report-group"><summary>وضعیت رزروها</summary><div class=stats><div class=st><b>${F(rv.filter(r=>r.st=='active').length)}</b><span>فعال</span></div><div class=st><b>${F(rv.filter(r=>r.st=='conv').length)}</b><span>تبدیل به قرارداد</span></div><div class=st><b>${F(rv.filter(r=>r.st=='cancelling').length)}</b><span>در حال لغو</span></div><div class=st><b>${F(rv.filter(r=>r.st=='cancel').length)}</b><span>لغو و تسویه‌شده</span></div></div></details>`}
 // اسناد چاپی
 const sg=(a)=>`<div class=sign>${a.map(x=>`<div>${x}</div>`).join('')}</div>`;
 function doc(){if(window.SourceForms?.mapped())return SourceForms.view();const back=V.k=='res'?'res':(V.k=='acct'||V.k=='checks')?'acct':'cont';
@@ -3153,7 +3165,7 @@ function caseDetailBody(c,backView,apiBase){
     <header class="record-head"><span class="record-kind">${uiIcon('inbox')} موضوع ارجاع · ${esc(kindLabel(c.kind))}</span><h2>${esc(c.title||c.customer?.name||'پرونده ارجاع')}</h2><span class="badge">${esc(stLabel(c.status))}</span></header>
     <section class="record-overview"><dl>${recordFacts([['گیرنده',route],['فرستنده',c.referredBy],['موعد بعدی',lf?.next],['مبلغ معوق',c.chart?.overdueAmt?T(c.chart.overdueAmt):'']])}</dl>${c.body?`<p>${esc(c.body)}</p>`:''}</section>
     <section class="case-history"><div class="history-heading"><h3>${uiIcon('clock')}تاریخچه اقدامات</h3><button type="button" onclick="document.getElementById('followTitle').focus()">ثبت پیگیری جدید</button></div><div class="tl-feed">${timelineHtml(c)}</div></section>
-    ${linked?`<details class="record-fold"><summary>مشخصات و پرونده‌های مرتبط</summary><div class="linked-grid">${linked}</div></details>`:''}
+    ${linked?`<details open class="record-fold"><summary>مشخصات و پرونده‌های مرتبط</summary><div class="linked-grid">${linked}</div></details>`:''}
     ${filesPanel('workcase',c.id)}
     <section class="follow-entry" onfocusin="this.dataset.editing=1" oninput="this.dataset.editing=1" onchange="this.dataset.editing=1"><h3>${uiIcon('brief')}ثبت پیگیری جدید</h3><label>عنوان پیگیری (اختیاری)<input id="followTitle" maxlength="160"></label><label>شرح پیگیری<textarea id=ft rows=3 maxlength=4000 placeholder="چه اقدامی انجام شد؟"></textarea></label><div class=grid>
      <label>نتیجه<select id=fr>${ress.map(a=>`<option value="${a.k}">${esc(a.l)}</option>`).join('')}</select></label>

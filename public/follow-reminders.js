@@ -9,8 +9,17 @@
       const date=normJ(value);
       if(date&&date<=today)items.set(key+'|'+date,{key:key+'|'+date,title,date});
     }
-    for(const l of S.leads||[])if(l.stage<8)add('lead|'+l.id,l.name,l.next);
+    const id=meId();
+    if(!id)return [];
+    for(const l of S.leads||[]){
+      const rep=(l.rep||'').trim();
+      if(rep&&l.stage<8&&ME.leadAliases?.includes(rep))add('lead|'+l.id,l.name,l.next);
+    }
     for(const c of [...LEGAL,...WORK]){
+      const routing=(c.timeline||[]).find(e=>['assign','transfer','create'].includes(e.type));
+      const shared=!c.assignedTo&&!c.audience?.length&&ME.unitIds?.includes(c.currentUnitId);
+      const recipient=c.assignedTo===id||shared||(c.audience?.includes(id)&&ME.unitIds?.includes(c.currentUnitId));
+      if(!recipient&&c.referredById!==id&&routing?.byId!==id)continue;
       const f=lastFollowOf(c);
       if(f&&c.status!=='done')add('case|'+c.id+'|'+(f.id||''),c.title||c.customer?.name||'پرونده ارجاع',f.next);
     }

@@ -128,7 +128,7 @@ function editC(id){
   if(typeof canAct==='function'&&!canAct('cont_edit'))return toast('اجازه ویرایش قرارداد ندارید');
   const c=S.contracts.find(x=>x.id===id);if(!c)return;
   const parts=payParts(c),regs=parts.instRows.filter(i=>!recorded(i)),first=regs[0];
-  const computed=calcInstPrice(c.baseTotal||c.total,c.extraOn,c.profitOn);
+  const computed=calcInstPrice(c.baseTotal||c.total,c.extraOn,c.profitOn,c.extraPct,c.profitPct);
   const consistent=computed.total===c.total;
   const gap=regs.length>1?(pj(regs[1].date)[0]-pj(first.date)[0])*12+pj(regs[1].date)[1]-pj(first.date)[1]:1;
   addC({...c,editId:id,unit:c.proj+'|'+c.unit,extraOn:consistent&&c.extraOn,profitOn:consistent&&c.profitOn,base:consistent?(c.baseTotal||c.total):c.total,down:parts.down,cash:parts.cash,
@@ -178,6 +178,17 @@ const promiseBankFields=[
   ['payName','نام صاحب حساب'],['payBank','بانک مقصد'],['payCard','شماره کارت'],
   ['paySheba','شماره شبا'],['payAcct','شماره حساب']
 ];
+function reservationPromiseCards(r){
+  const doc=r.doc||{}, account={...bankDoc(proj(r.proj)?.accountId),...doc};
+  const rows=(doc.schedule||[]).filter(row=>row.amt||row.date);
+  const balance=doc.finalAmount??Math.max(0,reserveTotal(r)-rPaid(r)-sum(rows,row=>num(row.amt)));
+  function card(label,amount,date,facts=[]){
+    return `<article class="promise-card"><header><b>${label}</b><time dir="ltr">${esc(F(date||'—'))}</time></header><strong>${T(amount)}</strong>${facts.length?`<dl>${recordFacts(facts)}</dl>`:''}</article>`;
+  }
+  return '<div class="promise-grid">'+rows.map((row,i)=>card('وعده پرداخت '+F(i+1),row.amt,row.date,
+    promiseBankFields.map(([key,label])=>[label,row[key]??account[key]]).filter(([,value])=>value))).join('')+
+    card('مانده برای تنظیم قرارداد',balance,doc.finalDate||r.deadline)+'</div>';
+}
 function readReservationPromises(box){
   return [...box.querySelectorAll('.reservation-promise')].map(row=>{
     const value=key=>row.querySelector('[data-key="'+key+'"]').value.trim();
@@ -218,7 +229,7 @@ function addR(pre={}){
   if(!canAct('res_write'))return toast('اجازه ثبت رزرو ندارید');
   const r=S.reservations.find(x=>x.id===pre.editId);
   if(r&&r.st!=='active')return toast('این رزرو بسته شده است');
-  const init={...(r?{...r,unit:r.proj+'|'+r.unit,plannedCash:r.plannedCash,plannedInstallments:r.plannedInstallments,total:r.doc?.total??unitSaleTotal(unitOf(r.proj,r.unit))}:{}),...pre,_boxClass:'deal-box'};
+  const init={...(r?{...r,unit:r.proj+'|'+r.unit,plannedCash:r.plannedCash,plannedInstallments:r.plannedInstallments,total:reserveTotal(r)}:{}),...pre,_boxClass:'deal-box'};
   form(r?'ویرایش رزرونامه '+esc(r.no):'رزرونامه جدید',[
     section('طرف رزرو و مشخصات ملک'),{k:'project',l:'پروژه',t:'select',r:1,o:[['','انتخاب پروژه'],...S.projects.map(p=>[p.id,p.name])]},
     {k:'unit',l:'واحد',t:'select',r:1,o:unitOpts(init.unit)},{k:'cust',l:'رزروکننده',t:'select',r:1,o:customerOptions()},
@@ -233,7 +244,7 @@ function addR(pre={}){
     {k:'finalDate',l:'حداکثر تاریخ تعیین تکلیف',j:1,clearable:true,d:r?.doc?.finalDate||''},
     {t:'html',html:'<small data-final-hint></small>'},
     section('ثبت و تأیید'),{k:'by',l:'ثبت‌کننده',d:actor(),r:1},{k:'appr',l:'تأییدکننده',r:1}
-  ],init,v=>{
+  ],init,async v=>{
     const [pid,unit]=v.unit.split('|');
     if((!r||r.unit!==unit||r.proj!==pid)&&unitOf(pid,unit).st!=='free'){toast('واحد آزاد نیست');return false}
     if([v.total,v.fine,v.amt].some(x=>x<0)){toast('مبلغ منفی معتبر نیست');return false}
@@ -250,7 +261,10 @@ function addR(pre={}){
     const row=r||{id:uid(),no:nextReserveNo(v.date),st:'active',log:[],pays:pay?[pay]:[]};
     Object.assign(row,{cust:v.cust,proj:pid,unit,need:r?.need||0,fine:v.fine,deadline:v.deadline,date:v.date,by:v.by,appr:v.appr,doc:{...row.doc,total:v.total,schedule,finalAmount,finalDate:v.finalDate||v.deadline}});
     delete row.ed;lg(row,r?'ویرایش مشخصات رزرو':'ثبت رزرونامه',actor());
-    if(!r)S.reservations.push(row);repairLinks();save();go('rd',row.id);
+    if(!r){S.reservations.push(row);repairLinks();save();go('rd',row.id);return}
+    repairLinks();render();
+    if(!await persistOk('رزرونامه ذخیره شد'))return false;
+    go('rd',row.id);
   });
   dealTools(init,r,'reservation');
   const box=$('#modal .deal-box');
@@ -488,7 +502,7 @@ function groupDealFields(modal,contract){
       heading=document.createElement(optional?'summary':'h4');
       heading.innerHTML=uiIcon(icons[index++]||'cont')+'<span>'+esc(label.textContent)+'</span>';
       group.append(heading);child.replaceWith(group);
-      if(optional&&num(modal.querySelector('[name=amt]')?.value))group.open=true;
+      if(optional)group.open=true;
       const fields=document.createElement('div');fields.className='grid';group.append(fields);
     }else group?.lastElementChild.append(child);
   }

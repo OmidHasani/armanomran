@@ -1,0 +1,52 @@
+@media screen {
+  .app main,.panel,.acct-panel,.acct-range,.box fieldset {min-inline-size:0}
+  .acct-tabs.u-tools {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8rem,100%),1fr));gap:4px;padding:5px;border:1px solid #d6e2dc;background:#edf3ef;border-radius:12px;margin:12px 0 18px}
+  .acct-tabs.u-tools button {border:0;background:transparent;color:#34564b;margin:0;padding:9px 5px;min-height:42px;white-space:normal}
+  .acct-tabs.u-tools button[aria-pressed=true] {background:#214e40;color:#fff;border-radius:8px}
+  .account-filters,.acct-range {display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin-block:12px 16px}
+  .account-filters label,.acct-range label {display:grid;gap:4px;flex:1 1 9rem;max-width:18rem;min-width:0;color:#42594e;font-size:13px}
+  .account-filters select {width:100%;margin:0;min-height:40px}
+  .acct-desk .acct-split {grid-template-columns:minmax(0,1fr)}
+  .acct-kpis {gap:10px;margin-block:12px 18px}
+  .acct-kpi {display:flex;flex-direction:column-reverse;align-items:start;padding:14px;min-width:0;overflow-wrap:anywhere;gap:5px}
+  .acct-kpi span {font-size:13px}.acct-kpi b {font-size:clamp(16px,2vw,22px)}
+  .acct-panel>header {padding:12px 16px}.acct-panel>header h3 {font-size:16px}
+  .customer-identity,.promise-card {background:#fff;border:1px solid #d7e3dd;border-radius:12px;padding:16px;min-width:0}
+  .customer-identity h3 {margin-top:0}
+  .customer-identity dl,.promise-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr));gap:12px;margin:0}
+  .customer-identity dl>div {padding:7px 0;border-top:1px solid #e8eee9}
+  .customer-identity dt,.promise-card dt {font-size:12px;color:#51665a}
+  .customer-identity dd,.promise-card dd {margin:0;overflow-wrap:anywhere}
+  .promise-grid {margin:10px 0}
+  .promise-card header {display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .promise-card strong {display:block;color:#175a43;margin-block:9px;font-size:18px}
+  .promise-card dl {display:grid;gap:6px;margin:0}.promise-card dl>div {display:flex;justify-content:space-between;gap:8px}
+  .promise-card:last-child {background:#f3f8f5}
+  .wrap,.table-wrap,.activity-table {container-type:inline-size;min-width:0;max-width:100%}
+  :is(.wrap,.table-wrap,.activity-table) table {width:100%;min-width:0!important;table-layout:fixed}
+  :is(.wrap,.table-wrap,.activity-table) :is(td,th,button) {white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%}
+  .cd-tools,.dossier-tabs,.funnel,.aside-nav {flex-wrap:wrap!important}
+  .lead-board.lead-journey,.pipeline,.ref-pipe {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));overflow:visible}
+  .lead-board.lead-journey>.lb-col {min-width:0}
+  #main .dossier-tabs {overflow:visible}.dossier-tabs button {white-space:normal;flex:auto}
+  .box :is(label,.field,fieldset),#main .grid>* {min-width:0}
+  @container (max-width: 760px) {
+    :is(.wrap,.table-wrap,.activity-table) table,:is(.wrap,.table-wrap,.activity-table) tbody {display:block}
+    :is(.wrap,.table-wrap,.activity-table) thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    :is(.wrap,.table-wrap,.activity-table) tbody tr:not([hidden]) {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr));gap:6px 12px;border-bottom:1px solid #d6e2dc;padding:10px 12px}
+    :is(.wrap,.table-wrap,.activity-table) td {display:block!important;text-align:start;padding:3px 0;border:0}
+    td[data-column]:not([data-column=""])::before {content:attr(data-column);display:block;font-size:11px;color:#52675d}
+    td.row-actions {grid-column:1/-1}
+  }
+}
+@media screen and (max-width:660px) {
+  #main .top>div,.pd-bar-actions,.cd-tools {display:flex;flex-wrap:wrap;align-items:center}
+  #main .acct-tabs {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .box .grid,.box .buyer-row,.box .deal-section>.grid {grid-template-columns:minmax(0,1fr)}
+  .sheet-panel,.box,.drawer {max-inline-size:100%}
+  .paper:not(.legal) {width:100%;min-width:0;padding:12px}
+}
+@media screen {
+  .source-form .source-preview .source-page-wrapper {zoom:var(--preview-zoom,1);min-width:0;margin-inline:auto}
+  .paper.legal {zoom:var(--preview-zoom,1)}
+}

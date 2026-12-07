@@ -269,10 +269,16 @@
     return { bounds, rows, debit, credit, bal: debit - credit };
   }
 
-  function rangeToolbar(extra = '') {
-    const rangeBtns = RANGE_OPTS.map(([k, l]) =>
-      `<button type=button class=f ${ACCT_RANGE === k ? 'aria-pressed=true' : 'aria-pressed=false'} onclick="setAcctRange('${k}')">${l}</button>`).join('');
-    return `<div class="u-tools" style="margin-bottom:10px">${rangeBtns}${extra}</div>
+  function filterSelect(title,choices,current,action){
+    return `<label>${title}<select onchange="${action}(this.value)">${choices.map(([k,label])=>`<option value="${k}" ${k===current?'selected':''}>${label}</option>`).join('')}</select></label>`;
+  }
+  function rangeToolbar(checks=false) {
+    const types=[['all','همه'],['in','دریافتی'],['out','پرداختی']];
+    const statuses=[['all','همه وضعیت‌ها'],['open','در جریان'],['hot','سررسید / برگشتی'],['cleared','وصول‌شده']];
+    return `<div class="account-filters noprint">
+      ${filterSelect('بازه زمانی',RANGE_OPTS,ACCT_RANGE,'setAcctRange')}
+      ${filterSelect(checks?'نوع چک':'نوع تراکنش',types,checks?CHECK_FILTER:HOME_TYPE,checks?'setCheckFilter':'setHomeType')}
+      ${checks?filterSelect('وضعیت چک',statuses,CHECK_FOCUS,'setCheckFocus'):''}</div>
     ${ACCT_RANGE === 'custom' ? `<div class=acct-range noprint>
       <label>از تاریخ<input readonly style="cursor:pointer" value="${ACCT_FROM ? F(ACCT_FROM) : ''}" placeholder="انتخاب" onclick="dpick(this,d=>setAcctCustom('from',d))"></label>
       <label>تا تاریخ<input readonly style="cursor:pointer" value="${ACCT_TO ? F(ACCT_TO) : ''}" placeholder="انتخاب" onclick="dpick(this,d=>setAcctCustom('to',d))"></label>
@@ -459,10 +465,10 @@
 
   function acctTabs() {
     const tab = (k, l) => `<button type=button class=f ${ACCT_TAB === k ? 'aria-pressed=true' : 'aria-pressed=false'} onclick="setAcctTab('${k}')">${l}</button>`;
-    return `<div class="u-tools acct-tabs noprint">
-      ${tab('desk', 'میز کار')}${tab('ledger', 'دفتر')}${tab('checks', 'چک‌ها')}${tab('parties', 'اشخاص')}
+    return `<nav aria-label="بخش‌های حسابداری" class="u-tools acct-tabs noprint">
+      ${tab('desk', 'خلاصه مالی')}${tab('ledger', 'دفتر تراکنش‌ها')}${tab('checks', 'چک‌ها')}${tab('parties', 'طرف‌حساب‌ها')}
       <button type=button class=f onclick="bankBook()">حساب‌های بانکی</button>
-    </div>`;
+    </nav>`;
   }
 
   function acctV() {
@@ -520,8 +526,6 @@
 
   function ledgerV() {
     const rep = filteredAllLedger();
-    const typeBtns = [['all', 'همه'], ['in', 'دریافتی'], ['out', 'پرداختی']].map(([k, l]) =>
-      `<button type=button class=f ${HOME_TYPE === k ? 'aria-pressed=true' : 'aria-pressed=false'} onclick="setHomeType('${k}')">${l}</button>`).join('');
     return `<div class=top>
       <h2>دفتر</h2>
       <div>
@@ -531,7 +535,7 @@
       </div>
     </div>
     ${acctTabs()}
-    ${rangeToolbar(`<span class=vr></span>${typeBtns}`)}
+    ${rangeToolbar()}
     <div class=acct-kpis>
       <div class=acct-kpi><b>${F(rep.rows.length)}</b><span>تراکنش · ${esc(rep.bounds.label)}</span></div>
       <div class=acct-kpi><b>${money(rep.debit)}</b><span>دریافتی بازه</span></div>
@@ -566,10 +570,6 @@
     ensureAcctState();
     const rep = filteredChecks();
     const rows = rep.rows.filter(checkMatchesFocus);
-    const typeBtns = [['all', 'همه'], ['in', 'دریافتی'], ['out', 'پرداختی']].map(([k, l]) =>
-      `<button type=button class=f ${CHECK_FILTER === k ? 'aria-pressed=true' : 'aria-pressed=false'} onclick="setCheckFilter('${k}')">${l}</button>`).join('');
-    const focusBtns = [['all', 'همه وضعیت‌ها'], ['open', 'در جریان'], ['hot', 'سررسید / برگشتی'], ['cleared', 'وصول‌شده']].map(([k, l]) =>
-      `<button type=button class=f ${CHECK_FOCUS === k ? 'aria-pressed=true' : 'aria-pressed=false'} onclick="setCheckFocus('${k}')">${l}</button>`).join('');
     return `<div class=top>
       <h2>چک‌ها</h2>
       <div>
@@ -578,7 +578,7 @@
       </div>
     </div>
     ${acctTabs()}
-    ${rangeToolbar(`<span class=vr></span>${typeBtns}<span class=vr></span>${focusBtns}`)}
+    ${rangeToolbar(true)}
     <div class=acct-kpis>
       <div class=acct-kpi><b>${F(rows.length)}</b><span>فقره · ${esc(rep.bounds.label)}</span></div>
       <div class=acct-kpi><b>${money(sum(rows.filter((c) => c.type === 'in' && c.status !== 'cancelled'), (c) => c.amt))}</b><span>دریافتی</span></div>
