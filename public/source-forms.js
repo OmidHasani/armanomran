@@ -158,7 +158,7 @@
   }
   const titles={sale:'فروش قطعی',res:'رزرونامه',partner:'مشارکت در ساخت',invest:'سرمایه‌گذاری در ساخت',lease:'اجاره به شرط تملیک'};
   const cache=new Map();
-  function formatPage(xml){
+  function formatPage(xml, resize){
     const elements=(root,name)=>Array.from(root.getElementsByTagNameNS(W,name));
     function property(parent,name,first=false){
       let node=Array.from(parent.children).find(el=>el.namespaceURI===W&&el.localName===name);
@@ -169,12 +169,18 @@
       return node;
     }
     const value=(el,v)=>el.setAttributeNS(W,'w:val',v);
-    for(const size of elements(xml,'pgSz')){
-      size.setAttributeNS(W,'w:w','11906');size.setAttributeNS(W,'w:h','16838');
-      size.removeAttributeNS(W,'orient');size.setAttributeNS(W,'w:code','9');
+    if(resize){
+      for(const size of elements(xml,'pgSz')){
+        size.setAttributeNS(W,'w:w','11906');size.setAttributeNS(W,'w:h','16838');
+        size.removeAttributeNS(W,'orient');size.setAttributeNS(W,'w:code','9');
+      }
     }
-    // تاریخ و شماره‌های بلند در قطعهٔ چپ‌به‌راست می‌مانند، بدون نویسهٔ جهت‌نما.
-    // نویسهٔ جهت‌نما را ورد هم نشان می‌دهد و هم تاریخ را به آخر جمله می‌برد؛ چاپ این نویسه‌ها را ندارد.
+    // تاریخ در بند راست‌به‌چپ ورد جابه‌جا می‌شود (۱۴۰۵/۰۶/۰۲ به شکل ۰۲/۰۶/۱۴۰۵).
+    // قطعهٔ تاریخ باید چپ‌به‌راست و بدون hint خط پیچیده باشد؛ نویسهٔ جهت‌نما در قلم نستعلیق مربع نشان داده می‌شود و تاریخ را از جایش تکان می‌دهد.
+    for(const t of elements(xml,'t')){
+      const clean=t.textContent.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'');
+      if(clean!==t.textContent)t.textContent=clean;
+    }
     const token=/((?:[A-Za-z]{1,6})?[0-9۰-۹٠-٩]{4}\/[0-9۰-۹٠-٩]{1,2}\/[0-9۰-۹٠-٩]{1,2}|(?:[A-Za-z]{1,6})?[0-9۰-۹٠-٩]{6,})/g;
     for(const t of elements(xml,'t')){
       const raw=t.textContent.replace(/[\u200e\u200f\u202a\u202c\u2066\u2069]/g,'');
@@ -190,7 +196,15 @@
         if(!part)return;
         const copy=run.cloneNode(false),text=t.cloneNode(false);
         if(props)copy.append(props.cloneNode(true));
-        if(index%2)value(property(property(copy,'rPr',true),'rtl'),'0');
+        if(index%2){
+          const rPr=property(copy,'rPr',true);
+          value(property(rPr,'rtl'),'0');
+          for(const hint of Array.from(rPr.getElementsByTagNameNS(W,'hint')))hint.remove();
+          const lang=property(rPr,'lang');
+          lang.setAttributeNS(W,'w:val','en-US');
+          lang.setAttributeNS(W,'w:eastAsia','en-US');
+          lang.setAttributeNS(W,'w:bidi','en-US');
+        }
         text.textContent=part;
         text.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
         copy.append(text);fragment.append(copy);
@@ -231,11 +245,11 @@
         const account=pay.accountId?bankDoc(pay.accountId):base;
         return row('payment'+(pay.id||i),'واریز '+F(i+1),{[key]:F(i+1),payAmount:moneyWords(pay.amt),payDate:date(pay.date),payer:pay.payer||pay.name,ref:pay.ref,...bankValues(account)});
       }
-      groups.receiptOne=[payment(pays[0]||{},0,'receiptOne')];
-      groups.receiptNext=(pays.length>1?pays.slice(1):[{}]).map((pay,i)=>payment(pay,i+1,'receiptNext'));
+      groups.receiptOne=pays[0]?[payment(pays[0],0,'receiptOne')]:[];
+      groups.receiptNext=pays.slice(1).map((pay,i)=>payment(pay,i+1,'receiptNext'));
       const schedule=(d.schedule||[]).filter(s=>s.amt||s.date);
-      const n=Math.max(2,pays.length);
-      groups.promiseNo=(schedule.length?schedule:[{}]).map((s,i)=>row('promise'+i,'وعده '+F(i+1),{
+      const n=Math.max(pays.length,1);
+      groups.promiseNo=schedule.map((s,i)=>row('promise'+i,'وعده '+F(i+1),{
         promiseNo:String(n+i+1),dueAmount:moneyWords(s.amt),dueDate:date(s.date),...bankValues(hasBank(s)?s:base)}));
       v.finalNo=String(n+groups.promiseNo.length+1);
       v.remaining=moneyWords(d.finalAmount!=null&&d.finalAmount!==''?d.finalAmount:Math.max(0,reserveTotal(r)-rPaid(r)-totalOf(schedule)));
@@ -260,7 +274,7 @@
           prev.last=day;prev.count++;
         }else series.push({amt:item.amt,count:1,first:day,last:day});
       }
-      groups.count=(series.length?series:[{}]).map((g,i)=>row('series'+i,'اقساط '+F(i+1),{
+      groups.count=series.map((g,i)=>row('series'+i,'اقساط '+F(i+1),{
         count:g.count?F(g.count):'',each:moneyWords(g.amt),first:date(g.first),last:date(g.last)}));
       if(plan.lumps.length)notes.push('پرونده سررسید تسویه یکجا دارد و متن مصوب ماده ۵ فقط اقساط ماهانه را پوشش می‌دهد.');
       if(series.length&&series.reduce((sum,g)=>sum+g.count*num(g.amt),0)!==num(r.total)-deposit)
@@ -297,8 +311,37 @@
             const hint={paymentLine:'مبلغ و سررسید تعهد',receiptLine:'شرح واریز، مبلغ، تاریخ و شماره پیگیری',depositReceipt:'رسید پرداخت اولیه',depositDue:'مبلغ و سررسید پرداخت اولیه',reserveBalance:'وصولی و مانده رزرو',priceSummary:'تفکیک مبالغ',depositStatement:'مبلغ توافق‌شده و وصول‌شده'};
             return hint[key]?hint[key]+' '+blank:blank;
           }
-          return result==null||result===''?blank:String(result);
+          // فقط مقدار واقعی؛ جای خالی را نقطه‌چین نگذار تا متن قرارداد تمیز بماند.
+          return result==null||result===''?'':String(result);
         });
+      }
+    }
+    // پرانتز و برچسب‌های دور فیلد خالی را برمی‌دارد؛ اگر مقدار باشد همان می‌ماند.
+    function tidyLine(s){
+      return String(s)
+        .replace(/\(\s*\.{2,}\s*\)/g,'')
+        .replace(/\(\s*\)/g,'')
+        .replace(/به نام\s*[،,]/g,'')
+        .replace(/،?\s*به شماره پیگیری\s*[،,]/g,'،')
+        .replace(/،?\s*بلوک\s*(?=[،,]|\s*واحد)/g,' ')
+        .replace(/طبقه\s*[،,]\s*/g,'')
+        .replace(/[،,]\s*[،,]+/g,'،')
+        .replace(/\s{2,}/g,' ')
+        .replace(/\s+([،.؛])/g,'$1')
+        .replace(/^[،,\s]+|[،,\s]+$/g,'')
+        .replace(/\s+\)/g,')')
+        .replace(/\(\s+/g,'(');
+    }
+    function tidyXml(xml){
+      for(const para of Array.from(xml.getElementsByTagNameNS(W,'p'))){
+        const runs=Array.from(para.getElementsByTagNameNS(W,'t'));
+        if(!runs.length)continue;
+        const joined=runs.map(t=>t.textContent).join('');
+        const cleaned=tidyLine(joined);
+        if(cleaned===joined)continue;
+        runs[0].textContent=cleaned;
+        runs[0].setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
+        for(const t of runs.slice(1))t.textContent='';
       }
     }
     for(const path of Object.keys(zip.files).filter(n=>/^word\/(document|header\d+|footer\d+)\.xml$/.test(n))){
@@ -320,7 +363,14 @@
         const marker=Object.keys(groups).find(key=>para.textContent.includes('{{'+key+'}}'));
         if(!raw&&para.textContent.trim()==='{{priceSummary}}'&&!v.priceSummary){para.remove();continue}
         if(!marker)continue;
-        const rows=raw?[rowBlank()]:groups[marker];
+        const rows=raw?[rowBlank()]:(groups[marker]||[]);
+        if(!rows.length){
+          if(marker==='count'){
+            runs[0].textContent='ماده 5) نحوه پرداخت اجاره بهاء:';
+            for(const t of runs.slice(1))t.textContent='';
+          }else para.remove();
+          continue;
+        }
         for(const entry of rows){
           const copy=para.cloneNode(true);
           fill(copy,entry.values,entry);para.before(copy);
@@ -328,7 +378,8 @@
         para.remove();
       }
       fill(xml,{},null);
-      if(!approved)formatPage(xml);
+      if(!raw)tidyXml(xml);
+      formatPage(xml,!approved);
       zip.file(path,new XMLSerializer().serializeToString(xml));
     }
     return {blob:await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),fields,notes,clauses};
@@ -409,7 +460,7 @@
       const {blob,fields,notes,clauses}=await populate(r,k);
       if(!host.isConnected)return;
       const missing=[...fields.values()].filter(f=>!String(f.value).trim());
-      status.textContent=missing.length?F(missing.length)+' فیلد خالی است. محل آن‌ها در سند با نقطه‌چین مشخص شده است.':'اطلاعات سند جای‌گذاری شد.';
+      status.textContent=missing.length?F(missing.length)+' فیلد بدون مقدار است و در متن سند درج نشده.':'اطلاعات سند جای‌گذاری شد.';
       status.textContent=[...notes,status.textContent].join(' ');
       const write=k==='res'?(r.st==='active'&&canAct('res_write')):canAct('cont_edit');
       const config={res:window.editReserveDoc,lease:window.editLeaseDoc,invest:window.editInvestDoc}[k];
