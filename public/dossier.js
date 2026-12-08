@@ -429,6 +429,134 @@ function editReservationPayment(id,index){
   });
   addDeletePaymentButton(r.pays,p,()=>{lg(r,'حذف واریز '+p.id);const event=r.log.at(-1);return ()=>{r.log=r.log.filter(x=>x!==event)}});
 }
+let roadFor='', roadFilter='all';
+function openedJ(value){
+  if(!value)return '';
+  const d=new Date(value);
+  return Number.isNaN(d.getTime())?'':todayJ(d);
+}
+function customerEvents(c){
+  const id=c.id, events=[];
+  const push=(event)=>events.push(event);
+  const opened=openedJ(c.openedAt);
+  if(opened)push({date:opened,kind:'file',rank:0,title:'تشکیل پرونده مشتری',detail:'پرونده به نام '+c.name+' در سامانه ثبت شد.'});
+  for(const l of S.leads.filter(x=>x.cust===id)){
+    const hist=l.h||[];
+    if(!hist.length){
+      const at=openedJ(l.openedAt);
+      if(at)push({date:at,kind:'lead',rank:1,title:'ثبت سرنخ',detail:[l.src,l.rep&&'مسئول '+l.rep].filter(Boolean).join(' — '),go:`go('lv','${l.id}')`});
+    }
+    for(const ev of hist){
+      const from=ev.from!=null?LS[ev.from]:'', to=ev.s!=null?LS[ev.s]:'';
+      const moved=from&&to&&from!==to;
+      push({
+        date:ev.d||'',time:ev.h||'',kind:ev.kind==='cust'?'file':'lead',rank:ev.kind==='cust'?2:1,
+        title:leadHistKindLabel(ev.kind),
+        detail:[moved?from+' ← '+to:to,ev.note,ev.vcName&&'هماهنگ‌کننده '+ev.vcName,ev.visitAt&&'بازدید '+ev.visitAt].filter(Boolean).join(' — '),
+        meta:ev.by,go:`go('lv','${l.id}')`
+      });
+    }
+  }
+  for(const r of S.reservations.filter(x=>x.cust===id)){
+    const unit=unitTxt(r.proj,r.unit);
+    push({date:r.date,kind:'reserve',rank:2,title:'ثبت رزرونامه',detail:[r.no,unit,r.need?T(r.need):'',RS[r.st]].filter(Boolean).join(' — '),meta:[r.by&&'ثبت '+r.by,r.appr&&'تأیید '+r.appr].filter(Boolean).join(' — '),go:`go('rd','${r.id}')`});
+    for(const p of r.pays||[]){
+      const settled=paymentSettlement.settled(p);
+      push({date:p.date,kind:'pay',rank:3,title:settled?'پرداخت رزرو':'پرداخت رزرو، هنوز وصول نشده',detail:[r.no,PS[p.s]||'',p.ref&&'پیگیری '+F(p.ref)].filter(Boolean).join(' — '),amt:num(p.amt),pending:!settled,go:`go('rd','${r.id}')`});
+    }
+    const steps=r.cancel?.h||[];
+    if(r.cancel&&!steps.length)push({date:r.cancel.date,kind:'cancel',rank:4,title:'درخواست لغو رزرو',detail:[r.no,r.cancel.reason,r.cancel.refund!=null&&'قابل استرداد '+T(r.cancel.refund)].filter(Boolean).join(' — '),go:`go('rd','${r.id}')`});
+    for(const step of steps){
+      push({date:step.d||r.cancel?.date||'',kind:'cancel',rank:4,title:CS[step.s]||'مرحله لغو رزرو',detail:[r.no,step.s===0&&r.cancel?.reason,step.doc&&'سند '+F(step.doc),r.cancel?.refund!=null&&step.s===0&&'قابل استرداد '+T(r.cancel.refund)].filter(Boolean).join(' — '),meta:step.by,go:`go('rd','${r.id}')`});
+    }
+    if(r.st==='conv'){
+      const deal=S.contracts.find(x=>x.reservationId===r.id);
+      push({date:deal?.date||r.date,kind:'contract',rank:5,title:'تبدیل رزرو به قرارداد',detail:[r.no,deal?deal.no+' — '+typeName(deal.type):'',unit].filter(Boolean).join(' — '),go:deal?`go('cd','${deal.id}')`:`go('rd','${r.id}')`});
+    }
+    for(const line of r.log||[]){
+      if(/پرداخت .+ثبت شد|درخواست لغو|مرحله «|تسویه نهایی|تبدیل به قرارداد|ثبت رزرونامه/.test(line.t||''))continue;
+      push({date:line.d||'',time:line.h||'',kind:'reserve',rank:6,title:'رویداد رزرو',detail:r.no+' — '+(line.t||''),meta:line.by,go:`go('rd','${r.id}')`});
+    }
+  }
+  for(const deal of S.contracts){
+    const owners=ownerList(deal);
+    const involved=owners.some(o=>o.customer===id)||(deal.transfers||[]).some(t=>t.from===id||t.to===id)||(deal.inst||[]).some(i=>receipts(deal,i).some(p=>(p.owner||ownerOn(deal,p.date))===id))||(deal.movements||[]).some(m=>ownerOn(deal,m.date)===id);
+    if(!involved)continue;
+    const unit=unitTxt(deal.proj,deal.unit);
+    const arrived=(deal.transfers||[]).some(t=>t.to===id);
+    const first=deal.transfers?.[0]?.from||deal.cust;
+    const original=first===id||owners.some(o=>o.customer===id)&&!arrived;
+    const fromReserve=deal.reservationId&&S.reservations.some(r=>r.id===deal.reservationId&&r.cust===id);
+    if(original&&!fromReserve){
+      const share=owners.find(o=>o.customer===id);
+      push({date:deal.date,kind:'contract',rank:5,title:'ثبت قرارداد',detail:[deal.no,typeName(deal.type),unit,share&&F(share.share/1000)+' دانگ',T(deal.total)].filter(Boolean).join(' — '),go:`go('cd','${deal.id}')`});
+    }
+    for(const t of deal.transfers||[]){
+      if(t.from!==id&&t.to!==id)continue;
+      push({date:t.date,kind:'transfer',rank:5,title:t.to===id?'انتقال قرارداد به این مشتری':'واگذاری قرارداد به مشتری دیگر',detail:[deal.no,(t.fromName||'—')+' ← '+(t.toName||'—')].join(' — '),meta:t.by,go:`go('cd','${deal.id}')`});
+    }
+    for(const i of deal.inst||[]){
+      for(const p of receipts(deal,i)){
+        if(p.reservePayId)continue;
+        if((p.owner||ownerOn(deal,p.date))!==id)continue;
+        const settled=paymentSettlement.settled(p);
+        push({date:p.date,kind:'pay',rank:3,title:(settled?'واریز ':'واریز در انتظار وصول — ')+(i.title||'قسط'),detail:[deal.no,p.ref&&'پیگیری '+F(p.ref),p.fee? 'جریمه '+T(p.fee):''].filter(Boolean).join(' — '),amt:num(p.amt),pending:!settled,go:`go('cd','${deal.id}')`});
+      }
+    }
+    for(const m of deal.movements||[]){
+      if(ownerOn(deal,m.date)!==id)continue;
+      const out=m.type==='out';
+      const settled=paymentSettlement.settled(m);
+      push({date:m.date,kind:out?'transfer':'pay',rank:3,title:out?'خروج وجه از قرارداد':(settled?'واریز عمومی قرارداد':'واریز عمومی، هنوز وصول نشده'),detail:[deal.no,m.note,m.ref&&'پیگیری '+F(m.ref)].filter(Boolean).join(' — '),amt:num(m.amt),pending:!settled&&!out,go:`go('cd','${deal.id}')`});
+    }
+    const hand=deal.hand||deal.doc?.handDate;
+    if(hand&&(owners.some(o=>o.customer===id)||first===id))push({date:hand,kind:'contract',rank:7,title:'تحویل واحد',detail:deal.no+' — '+unit,go:`go('cd','${deal.id}')`});
+  }
+  (c.notes||[]).forEach((n,index)=>push({date:n.d||'',kind:'note',rank:8,title:'تماس و پیگیری',detail:n.t||'',meta:n.by,edit:canAct('cust_write')?`editCustomerNote('${id}',${index})`:''}));
+  return events.filter(e=>e.title).sort((a,b)=>{
+    const da=a.date||'9999/99/99', db=b.date||'9999/99/99';
+    if(da!==db)return da<db?-1:1;
+    const ta=a.time||'00:00', tb=b.time||'00:00';
+    if(ta!==tb)return ta<tb?-1:1;
+    return (a.rank||9)-(b.rank||9);
+  });
+}
+function setRoadFilter(id,kind){roadFor=id;roadFilter=kind;render()}
+function customerRoadmap(c){
+  if(roadFor!==c.id){roadFor=c.id;roadFilter='all'}
+  const events=customerEvents(c);
+  const kinds=[['all','همه'],['file','پرونده'],['lead','سرنخ'],['reserve','رزرو'],['pay','پرداخت'],['contract','قرارداد'],['transfer','انتقال'],['cancel','لغو'],['note','پیگیری']];
+  const labels={file:'پرونده',lead:'سرنخ',reserve:'رزرو',pay:'پرداخت',contract:'قرارداد',transfer:'انتقال',cancel:'لغو',note:'پیگیری'};
+  const shown=events.filter(e=>roadFilter==='all'||e.kind===roadFilter);
+  const paid=shown.filter(e=>e.kind==='pay'&&!e.pending).reduce((n,e)=>n+num(e.amt),0);
+  const chips=kinds.filter(([key])=>key==='all'||events.some(e=>e.kind===key)).map(([key,label])=>`<button type="button" class="${roadFilter===key?'on':''}" aria-pressed="${roadFilter===key}" onclick="setRoadFilter('${c.id}','${key}')">${label}</button>`).join('');
+  let year='', body='';
+  if(!shown.length)body='<p class="road-empty">برای این بخش هنوز رویدادی ثبت نشده است.</p>';
+  else{
+    body='<ol class="road-list">'+shown.map(e=>{
+      const y=(e.date||'').slice(0,4);
+      const mark=y&&y!==year?(year=y,`<li class="road-year"><span>${F(y)}</span></li>`):'';
+      const when=[e.date?F(e.date):'بدون تاریخ',e.time&&'ساعت '+F(e.time)].filter(Boolean).join(' — ');
+      return mark+`<li class="road-item kind-${e.kind}${e.pending?' is-pending':''}">
+        <div class="road-axis" aria-hidden="true"><i></i></div>
+        <article class="road-card">
+          <div class="road-main">
+            <div class="road-top"><time>${when}</time><span>${labels[e.kind]||'رویداد'}</span></div>
+            <h4>${esc(e.title)}</h4>
+            ${e.detail?`<p>${esc(e.detail)}</p>`:''}
+            ${e.meta||e.go||e.edit?`<footer>${e.meta?`<b>${esc(e.meta)}</b>`:''}${e.go?`<button type="button" onclick="${e.go}">پرونده</button>`:''}${e.edit?`<button type="button" onclick="${e.edit}">ویرایش</button>`:''}</footer>`:''}
+          </div>
+          ${e.kind==='pay'?`<strong class="road-amt">${money(e.amt)}<small>${e.pending?'وصول نشده':'تومان'}</small></strong>`:''}
+        </article>
+      </li>`;
+    }).join('')+'</ol>';
+  }
+  return `<section class="road" aria-label="روند پرونده مشتری">
+    <header class="road-head"><div><h3>روند پرونده</h3><p>از تشکیل پرونده تا آخرین قرارداد، پرداخت، تبدیل و لغو؛ به ترتیب تاریخ.</p></div><b>${F(shown.length)} رویداد${paid?`<small>جمع پرداخت‌های این فهرست ${T(paid)}</small>`:''}</b></header>
+    <div class="road-filters" role="group" aria-label="فیلتر روند">${chips}</div>
+    ${body}
+  </section>`;
+}
 function previousContracts(id){
   const items=S.contracts.filter(c=>c.cust!==id&&c.transfers?.some(t=>t.from===id));
   if(!items.length)return '';

@@ -13,7 +13,9 @@ const DEFAULT_DAYS = 20;
 
 function toClient(doc) {
   const { _id, createdAt, updatedAt, ...rest } = doc;
-  return { id: _id, ...rest };
+  const row = { id: _id, ...rest };
+  if (createdAt) row.openedAt = createdAt instanceof Date ? createdAt.toISOString() : createdAt;
+  return row;
 }
 
 function maxTrailing(items, pick) {

@@ -1277,3 +1277,53 @@ td.is-due{color:var(--late);font-weight:700}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
+.road{margin:18px 0 8px;padding:18px 18px 8px;background:
+  radial-gradient(520px 180px at 100% 0%,rgba(31,107,74,.08),transparent 60%),
+  var(--card);border:1px solid var(--line);border-radius:16px}
+.road-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:12px}
+.road-head h3{margin:0 0 4px;font-size:18px}
+.road-head p{margin:0;max-width:62ch;color:var(--mut);font-size:13px;line-height:1.7}
+.road-head b{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:15px;white-space:nowrap}
+.road-head small{font-weight:600;color:var(--acc-deep);font-size:12px}
+.road-filters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.road-filters button{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:5px 12px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.road-filters button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.road-empty{margin:8px 0 16px;color:var(--mut)}
+.road-list{position:relative;list-style:none;margin:0;padding:0 0 8px}
+.road-list::before{content:"";position:absolute;top:6px;bottom:12px;right:15px;width:2px;background:linear-gradient(#cfe0d6,#e6ece8)}
+.road-year{position:relative;z-index:1;display:flex;justify-content:flex-start;margin:4px 0 10px;padding-right:36px}
+.road-year span{background:var(--acc-soft);color:var(--acc-deep);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800}
+.road-item{display:grid;grid-template-columns:32px minmax(0,1fr);gap:10px;margin:0 0 12px}
+.road-axis{display:flex;justify-content:center;padding-top:18px}
+.road-axis i{width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid var(--acc);box-shadow:0 0 0 4px #fff;position:relative;z-index:1}
+.kind-lead .road-axis i{border-color:#3d6b8a}
+.kind-reserve .road-axis i{border-color:var(--warn)}
+.kind-pay .road-axis i{border-color:var(--acc)}
+.kind-contract .road-axis i{border-color:var(--acc-deep)}
+.kind-transfer .road-axis i{border-color:var(--prio)}
+.kind-cancel .road-axis i{border-color:var(--late)}
+.kind-note .road-axis i{border-color:#8aa094}
+.kind-file .road-axis i{background:var(--ink);border-color:var(--ink)}
+.road-card{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.road-main{min-width:0;flex:1}
+.road-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:4px}
+.road-top time{font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
+.road-top span{font-size:11px;font-weight:800;color:var(--acc-deep);background:var(--acc-soft);border-radius:999px;padding:1px 8px}
+.kind-cancel .road-top span{color:var(--late);background:var(--late-bg)}
+.kind-reserve .road-top span{color:#7a5410;background:var(--warn-soft)}
+.kind-note .road-top span{color:#51665a;background:var(--in)}
+.road-card h4{margin:0 0 4px;font-size:15px}
+.road-card p{margin:0;color:#31463c;font-size:13px;line-height:1.75;white-space:normal}
+.road-card footer{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.road-card footer b{font-size:12px;color:var(--mut);font-weight:600}
+.road-card footer button{font-size:12px}
+.road-amt{display:flex;flex-direction:column;align-items:flex-end;min-width:7.5rem;font-size:15px;color:var(--acc-deep);font-variant-numeric:tabular-nums}
+.road-amt small{font-size:11px;font-weight:700;color:var(--mut)}
+.is-pending .road-amt{color:var(--warn)}
+@media(max-width:720px){
+  .road{padding:14px 12px 6px}
+  .road-head{flex-direction:column}
+  .road-head b{align-items:flex-start}
+  .road-card{flex-direction:column}
+  .road-amt{align-items:flex-start}
+}
