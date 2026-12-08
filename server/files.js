@@ -1,3 +1,4 @@
+import policy from './workspace-policy.cjs';
 import { raw } from 'express';
 import mongoose from 'mongoose';
 import { Contract, Customer, LegalCase, Report } from './models.js';
@@ -72,6 +73,7 @@ export function mountFiles(api, auth, wrap) {
     .json(await DossierFile.find(req.params).select('-bytes').sort({ date: -1 }).lean())));
 
   api.post(base, raw({ type: 'application/octet-stream', limit: '8mb' }), wrap(async (req, res) => {
+    if(!policy.permittedOperation(req.user,'file_upload'))throw new AppError('اجازه بارگذاری ندارید',403);
     const buf = req.body;
     if (!Buffer.isBuffer(buf) || !buf.length) throw new AppError('فایل خالی یا نامعتبر است');
     const hex = buf.subarray(0, 8).toString('hex');
@@ -116,6 +118,7 @@ export function mountFiles(api, auth, wrap) {
 
   api.delete(base + '/:id', wrap(async (req, res) => {
     const { kind, parent, id } = req.params;
+    if(!policy.permittedOperation(req.user,'file_remove'))throw new AppError('اجازه حذف مدرک ندارید',403);
     const existing = mongoose.isObjectIdOrHexString(id) && await DossierFile.findOne({ _id: id, kind, parent }).select('title');
     if (!existing) throw new AppError('فایل پیدا نشد', 404);
     await DossierFile.deleteOne({ _id: id, kind, parent });

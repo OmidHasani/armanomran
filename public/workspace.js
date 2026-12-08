@@ -53,6 +53,7 @@ function queueContent(items) {
 }
 const openCount=stats=>['new','working','waiting'].reduce((n,k)=>n+(stats[k]?.count||0),0);
 function refreshCaseCounts() {
+  refreshLegalDesk();
   const queue=$('#workQueue');
   if(queue){
     const groups=queue.querySelectorAll('.queue-group,.queue-empty');
@@ -77,23 +78,7 @@ function caseDue(c){
   return next?diff(next):null;
 }
 function legalDash(){
-  const open=LEGAL.filter(c=>c.status!=='done');
-  const mine=inboxScoped(open,'tome');
-  const due=open.filter(c=>{const d=caseDue(c);return d!=null&&d<=0});
-  const today=open.filter(c=>caseDue(c)===0);
-  const fresh=open.filter(c=>c.status==='new');
-  const upcoming=open.filter(c=>lastFollowOf(c)?.next).sort((a,b)=>String(lastFollowOf(a).next).localeCompare(String(lastFollowOf(b).next))).slice(0,8);
-  const row=c=>{
-    const next=lastFollowOf(c)?.next;
-    const when=next?`${F(next)}${caseDue(c)<0?' — عقب‌افتاده':caseDue(c)===0?' — امروز':''}`:'موعد ثبت نشده';
-    return `<button type="button" class="follow-item" onclick="go('ld','${c.id}')"><span><b>${esc(c.title||c.customer?.name||kindLabel(c.kind))}</b><small>${esc(c.customer?.name||'')} ${c.priority==='high'?'· فوری':''}</small></span><em>${esc(when)}</em></button>`;
-  };
-  return `${deskTop('میز کار حقوقی')}
-    <section class="desk-cover legal-cover"><div><h2>پیگیری پرونده‌های ارجاعی</h2><p>${esc(actor())}، ${F(mine.length)} پرونده باز روی میز شماست و ${F(due.length)} مورد موعد رسیده یا عقب‌افتاده دارد.</p><div class="cover-actions">${can('legal')?'<button onclick="go(\'legal\')">پرونده‌های حقوقی</button>':''}${canInbox()?'<button onclick="go(\'inbox\')">صندوق ارجاعات</button>':''}${can('cont')?'<button onclick="go(\'cont\')">مشاهده قراردادها</button>':''}</div></div></section>
-    <div class="metrics">${metric('پرونده باز',open.length,'پرونده','legal','blue')}${metric('روی میز من',mine.length,'پرونده','inbox','jade')}${metric('موعد رسیده',due.length,'مورد','clock','rose')}${metric('ارجاع تازه',fresh.length,'پرونده','list','honey')}</div>
-    <div class="desk-grid"><section class="ws-panel"><header><h3>موعدهای پیگیری</h3>${today.length?`<span>${F(today.length)} مورد امروز</span>`:''}</header>${upcoming.length?`<div class="follow-list">${upcoming.map(row).join('')}</div>`:'<div class="queue-empty">'+uiIcon('clock')+'<strong>موعد پیگیری بازی ندارید</strong><span>وقتی برای پرونده موعد بعدی ثبت شود اینجا می‌آید.</span></div>'}</section>
-    <div class="desk-rail">${canInbox()?`<section class="ws-panel"><header><h3>ارجاع‌های نیازمند مشاهده</h3></header><div id="assignedPreview">${assignedPreview()}</div></section>`:''}
-    <section class="ws-panel"><header><h3>دسترسی این میز</h3></header><p class="desk-note">قراردادها فقط برای مشاهده‌اند. ثبت و تغییر پرداخت، ویرایش قرارداد و آمار فروش در این میز نیست.</p>${can('cont')?`<button class="rail-link" onclick="go('cont')">${uiIcon('cont')}فهرست قراردادها <b>${F(S.contracts.length)}</b> ‹</button>`:''}${can('legal')?`<button class="rail-link" onclick="go('legal')">${uiIcon('legal')}کارتابل حقوقی <b id="openLegal">${F(open.length)}</b> ‹</button>`:''}</section></div></div>`;
+  return deskTop('میز کار حقوقی')+'<h2>ارجاعات و مطالبات حقوقی</h2><div id="legalDesk">'+legalDeskBody()+'</div>';
 }
 function contractsDash(){
   const drafts=S.cfg?.drafts||[];
@@ -126,6 +111,7 @@ function manageDash() {
 }
 function dash(){
   const kind=typeof dashKind==='function'?dashKind():'manage';
+  if(kind==='sales')return salesDash();
   if(kind==='legal')return legalDash();
   if(kind==='contracts')return contractsDash();
   return manageDash();

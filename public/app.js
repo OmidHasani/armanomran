@@ -24,8 +24,10 @@ const nowH=()=>{const d=new Date();return[d.getHours(),d.getMinutes(),d.getSecon
 const actor=()=>ME.name||S.me||ME.username||'—';
 let LEAD_DND={id:null,from:null,dirty:false};
 const can=k=>ME.role==='admin'||(ME.perms||[]).includes(k);
+const op=k=>permittedOperation(ME,k);
 const canAct=k=>{
   if(ME.role==='admin'||can('admin'))return true;
+  if(!op(k))return false;
   if((ME.perms||[]).includes(k))return true;
   if(!can('write'))return false;
   if(k==='cont_add'||k==='cont_edit')return can('cont');
@@ -508,6 +510,7 @@ window.addEventListener('beforeunload',e=>{
   e.returnValue='';
 });
 function showLogin(msg){
+  WORK=[];LEGAL=[];document.getElementById('referral-live')?.classList.remove('visible');
   document.querySelector('dialog.follow-reminder')?.close();
   $('#boot').hidden=true;$('#shell').hidden=true;$('#login').hidden=false;
   const err=$('#loginErr');
@@ -546,17 +549,19 @@ function remember(){try{sessionStorage.setItem('armanView',JSON.stringify(V))}ca
 function go(n,id){setMenu(false);if(id&&['cd','rd','cv','ad','ld','wd'].includes(n))api('/api/view-event',{method:'POST',body:JSON.stringify({view:n,id})}).catch(()=>{});V={n,id};Q='';if(n!=='pd'){UNIT_EDIT=null;UNIT_DUP_HINT=null;UNIT_FILTER='all'}if(n!=='cd'){INST_EDIT=null;INST_FOCUS_ID=null;MOVEMENT_FOCUS=false}remember();if(n==='dash'){loadReferralSources();if(dashKind()==='legal'||can('legal'))loadLegal()}if(n==='admin'){loadUsers();loadOrgUnits()}if(n==='legal'||n==='ld')loadLegal();if(n==='inbox'||n==='wd'||n==='dash'&&canInbox())loadInbox();render();scrollTo(0,0)}
 const canSaveData=()=>can('admin')||can('acct')||can('write')||['cont_add','cont_edit','pay_add','pay_edit','cust_write','proj_write','res_write','lead_write'].some(canAct);
 const isUnitHead=()=>!!ME.isUnitHead||(ME.headOfUnitIds||[]).length>0||ORG_UNITS.some(u=>u.headId&&u.headId===ME.id);
-const canInbox=()=>can('inbox')||can('legal')||can('admin')||(ME.unitIds||[]).length>0||isUnitHead();
-const canRefer=()=>can('write')||can('admin')||can('legal')||can('inbox')||isUnitHead();
+const canInbox=()=>op('inbox')&&(can('inbox')||can('legal')||can('admin')||(ME.unitIds||[]).length>0||isUnitHead());
+const canRoute=()=>can('write')||can('admin')||can('legal')||can('inbox')||isUnitHead();
+const canRefer=()=>op('case_create')&&canRoute();
 function edKey(){return V.k==='rc'&&V.i?('rc_'+V.i):V.k}
 function openRc(cid,iid){V={n:'doc',id:cid,k:'rc',i:iid};remember();render();scrollTo(0,0)}
-function firstNav(){const labels={manage:'میز کار',legal:'میز کار حقوقی',contracts:'میز کار قراردادها'};const all=[['dash',labels[dashKind()]||'میز کار'],['lead','سرنخ‌ها و قیف فروش'],['proj','پروژه‌ها و واحدها'],['cust','مشتریان'],['cont','قراردادها'],['res','رزرونامه‌ها'],['acct','حسابداری'],['inbox','صندوق ارجاعات'],['brief','گزارش‌نویسی'],['legal','واحد حقوقی'],['rep','گزارش‌ها و پشتیبان']];const see=k=>k==='dash'?can('dash')||can('legal')||canInbox():k==='legal'?can('legal'):k==='inbox'?canInbox():k==='cont'?can('cont')||canAct('cont_add')||canAct('cont_edit'):k==='cust'?can('cust')||canAct('cust_write'):k==='proj'?can('proj')||canAct('proj_write'):k==='res'?can('res')||canAct('res_write'):k==='lead'?can('lead')||canAct('lead_write'):can(k);return all.filter(([k])=>see(k))}
+function firstNav(){const labels={sales:'میز کار فروش',manage:'میز کار',legal:'میز کار حقوقی',contracts:'میز کار قراردادها'};const all=[['dash',labels[dashKind()]||'میز کار'],['lead','سرنخ‌ها و قیف فروش'],['proj','پروژه‌ها و واحدها'],['cust','مشتریان'],['cont','قراردادها'],['res','رزرونامه‌ها'],['acct','حسابداری'],['inbox','صندوق ارجاعات'],['brief','گزارش‌نویسی'],['legal','واحد حقوقی'],['rep','گزارش‌ها و پشتیبان']];const see=k=>k==='dash'?op('dash')&&(can('dash')||can('legal')||canInbox()):k==='legal'?can('legal'):k==='inbox'?canInbox():k==='cont'?can('cont')||canAct('cont_add')||canAct('cont_edit'):k==='cust'?can('cust')||canAct('cust_write'):k==='proj'?can('proj')||canAct('proj_write'):k==='res'?can('res')||canAct('res_write'):k==='lead'?can('lead')||canAct('lead_write'):can(k);return all.filter(([k])=>see(k))}
 function render(){refreshSettlement();document.querySelector('#main').dataset.view=V.n;const nav=firstNav(),act={cv:'cust',rep:'rep',rd:'res',pd:'proj',cd:'cont',ld:'legal',wd:'inbox',lv:'lead',ad:'acct',admin:'admin',bd:'brief',doc:V.k=='res'?'res':(V.k=='acct'||V.k=='checks')?'acct':'cont'}[V.n]||V.n;
+ if(!nav.length){$('#nav').innerHTML='';$('#main').innerHTML=empty('هیچ بخشی برای این حساب فعال نیست.');$('#sidefoot').innerHTML='<button onclick="logout()">خروج</button>';return}
  if(!nav.some(([k])=>k===act)){V={n:nav[0]?nav[0][0]:'dash'};remember()}
  $('#nav').innerHTML=workspaceNav(nav,act);
  const foot=$('#sidefoot');
  if(foot)foot.innerHTML=`<div class=who>${esc(ME.name||ME.username||'')}<small style="display:block;color:var(--mut);font-weight:400">${esc(roleLabel(ME.role))}</small></div><div class=sidebtns>${can('admin')?`<a class=sm href="/admin" style="display:inline-flex;align-items:center;text-decoration:none">مدیریت</a>`:''}<button type=button class=sm onclick="chPass()">تغییر رمز</button><button type=button class=sm onclick="logout()">خروج</button></div><div id=sync class=sync></div>`;
- const views={dash,lead:leadV,proj:projV,pd,cust:custV,cont,cd,res,rd,doc,rep:repV,cv:cuV,admin:()=>{location.href='/admin';return empty('در حال انتقال به پنل مدیریت…')},legal:legalV,ld:legalDetail,inbox:inboxV,wd:workDetail,lv:leadDetail,brief:typeof briefV==='function'?briefV:()=>empty('گزارش‌نویسی بارگذاری نشده'),bd:typeof briefDetail==='function'?briefDetail:()=>empty('گزارش‌نویسی بارگذاری نشده'),acct:typeof acctV==='function'?acctV:()=>empty('ماژول حسابداری بارگذاری نشده'),ad:typeof ad==='function'?ad:()=>empty('ماژول حسابداری بارگذاری نشده')};
+ const views={dash,lead:leadBoard,proj:projV,pd,cust:custV,cont,cd,res,rd,doc,rep:repV,cv:cuV,admin:()=>{location.href='/admin';return empty('در حال انتقال به پنل مدیریت…')},legal:legalV,ld:legalDetail,inbox:inboxV,wd:workDetail,lv:leadDetail,brief:typeof briefV==='function'?briefV:()=>empty('گزارش‌نویسی بارگذاری نشده'),bd:typeof briefDetail==='function'?briefDetail:()=>empty('گزارش‌نویسی بارگذاری نشده'),acct:typeof acctV==='function'?acctV:()=>empty('ماژول حسابداری بارگذاری نشده'),ad:typeof ad==='function'?ad:()=>empty('ماژول حسابداری بارگذاری نشده')};
  const view=views[V.n];
  $('#main').innerHTML=view?view():empty('به این بخش دسترسی ندارید');
  paintReferralBadges();if(V.n==='wd'||V.n==='ld')requestAnimationFrame(markDisplayedReferral);
@@ -743,7 +748,7 @@ function form(title,fields,init,ok){const m=$('#modal');init=init||{};
   const faKey=/^(bc|area|storageArea|no|ref|acct|nid|phone|card|iban|number|branch|chequeNo|vcPhone|count|step|dur|day|latePctDaily|fine|need|amt)$/.test(f.k)||f.t==='fa'||f.j;
   e.value=f.t=='money'?fm(v):f.j?F(v||''):faKey?F(String(v??'')):v;
   if(f.t==='select'){e.value=String(v);if(!v&&e.selectedIndex<0)e.selectedIndex=0}if(f.t==='search')syncCbox(e);
-  if(f.j){if(f.clearable)e.dataset.clearable='1';e.setAttribute('aria-haspopup','dialog');e.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();dpick(e)}};e.readOnly=true;e.style.cursor='pointer';e.placeholder=e.placeholder||'انتخاب از تقویم';e.onclick=ev=>{ev.preventDefault();dpick(e)}}
+  if(f.j){if(f.maxToday)e.dataset.maxToday='1';if(f.clearable)e.dataset.clearable='1';e.setAttribute('aria-haspopup','dialog');e.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();dpick(e)}};e.readOnly=true;e.style.cursor='pointer';e.placeholder=e.placeholder||'انتخاب از تقویم';e.onclick=ev=>{ev.preventDefault();dpick(e)}}
   if(f.t=='money'){e.classList.add('fa-num');e.oninput=()=>{e.value=e.value.trim()?fm(num(e.value)):'';ensureMoneyWords(e);if(f.on)f.on(m,0)};ensureMoneyWords(e)}
   else if(faKey&&e.tagName==='INPUT')bindFaDigits(e);
   if(f.on&&f.t!=='money')e.onchange=()=>f.on(m,0);
@@ -761,7 +766,7 @@ function form(title,fields,init,ok){const m=$('#modal');init=init||{};
   const unchangedText=!f.j&&f.t!=='select'&&f.t!=='search'&&typeof init[f.k]==='string'&&e.value===initialText.get(f.k);
   v[f.k]=f.t==='money'?num(x):unchangedText?init[f.k]:x;
   if(f.r&&!(f.k==='acct'&&v.paymentCheck)&&!v[f.k]&&v[f.k]!==0){const control=e.closest('[data-cbox]')?.querySelector('.cbox-trig')||e;control.focus();toast('«'+f.l+'» را وارد کنید');return}
-  if(f.j&&v[f.k]){v[f.k]=normJ(x);if(!v[f.k]){toast('تاریخ «'+f.l+'» معتبر نیست (مثال: ۱۴۰۵/۰۸/۱۰)');return}}
+  if(f.j&&v[f.k]){v[f.k]=normJ(x);if(f.maxToday&&v[f.k]>todayJ()){toast('تاریخ تولد نمی‌تواند در آینده باشد');return}if(!v[f.k]){toast('تاریخ «'+f.l+'» معتبر نیست (مثال: ۱۴۰۵/۰۸/۱۰)');return}}
  }
   const btn=$('#ok');btn.disabled=true;try{const result=await ok(v);if(result!==false&&btn.isConnected)closeM()}finally{btn.disabled=false}}}
 function lockShell(on){
@@ -837,26 +842,27 @@ function mlen(y,m){const a=m==12?[y+1,1]:[y,m+1];return Math.round((toDate(fj(a[
 function dpick(el,cb){
   document.getElementById('cal')?.remove();
   const sel=normJ(el.value),t=todayJ();
+  const [maxYear,maxMonth]=el.dataset.maxToday?pj(t):[1599,12];
   let y,m;
   try{([y,m]=pj(sel||t))}catch(_){([y,m]=pj(t))}
-  if(!(y>1300)||!(m>=1&&m<=12)){([y,m]=pj(t))}
+  if(!(y>1300)||!(m>=1&&m<=12)||y>maxYear||y===maxYear&&m>maxMonth){([y,m]=pj(t))}
   const c=document.createElement('div');c.id='cal';c.setAttribute('role','dialog');c.setAttribute('aria-modal','true');
   document.body.appendChild(c);
   const draw=()=>{
     const first=(toDate(fj(y,m,1)).getDay()+1)%7,L=mlen(y,m);let cells='';
     for(let i=0;i<first;i++)cells+='<i></i>';
-    for(let d=1;d<=L;d++){const s=fj(y,m,d);cells+=`<button type=button class="${s==sel?'s':''} ${s==t?'t':''}" data-d="${s}">${F(d)}</button>`}
-    c.innerHTML=`<div class=cb><div class=ch><button type=button aria-label="ماه قبل" data-a=pm>‹</button><select aria-label="ماه" data-month>${MN.map((name,k)=>'<option value="'+(k+1)+'" '+(m===k+1?'selected':'')+'>'+name+'</option>').join('')}</select><select aria-label="سال" data-year>${Array.from({length:299},(_,k)=>k+1301).map(n=>'<option value="'+n+'" '+(y===n?'selected':'')+'>'+F(n)+'</option>').join('')}</select><button type=button aria-label="ماه بعد" data-a=nm>›</button></div><div class=cg>${['ش','ی','د','س','چ','پ','ج'].map(x=>`<u>${x}</u>`).join('')}${cells}</div><div class=cf><button type=button data-a=t>امروز</button>${el.dataset.clearable?'<button type=button data-a=clear>پاک کردن تاریخ</button>':''}<button type=button data-a=x>بستن</button></div></div>`;
+    for(let d=1;d<=L;d++){const s=fj(y,m,d);cells+=`<button type=button class="${s==sel?'s':''} ${s==t?'t':''}" data-d="${s}" ${el.dataset.maxToday&&s>t?'disabled':''}>${F(d)}</button>`}
+    c.innerHTML=`<div class=cb><div class=ch><button type=button aria-label="ماه قبل" data-a=pm>‹</button><select aria-label="ماه" data-month>${MN.map((name,k)=>'<option value="'+(k+1)+'" '+(m===k+1?'selected':y===maxYear&&k+1>maxMonth?'disabled':'')+'>'+name+'</option>').join('')}</select><select aria-label="سال" data-year>${Array.from({length:maxYear-1300},(_,k)=>k+1301).map(n=>'<option value="'+n+'" '+(y===n?'selected':'')+'>'+F(n)+'</option>').join('')}</select><button type=button aria-label="ماه بعد" data-a=nm ${y===maxYear&&m===maxMonth?'disabled':''}>›</button></div><div class=cg>${['ش','ی','د','س','چ','پ','ج'].map(x=>`<u>${x}</u>`).join('')}${cells}</div><div class=cf><button type=button data-a=t>امروز</button>${el.dataset.clearable?'<button type=button data-a=clear>پاک کردن تاریخ</button>':''}<button type=button data-a=x>بستن</button></div></div>`;
     addDialogClose(c.firstElementChild,()=>{c.remove();el.focus()});
   };
-  c.onchange=e=>{if(e.target.matches('[data-month]'))m=Number(e.target.value);if(e.target.matches('[data-year]'))y=Number(e.target.value);draw()};
+  c.onchange=e=>{if(e.target.matches('[data-month]'))m=Number(e.target.value);if(e.target.matches('[data-year]'))y=Number(e.target.value);if(y===maxYear)m=Math.min(m,maxMonth);draw()};
   c.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();c.remove();el.focus()}});
   c.onclick=e=>{
     e.stopPropagation();
     const a=e.target.closest('[data-a]')?.dataset?.a,d=e.target.closest('[data-d]')?.dataset?.d;
     if(e.target==c||a=='x')return c.remove();
-    if(d||a=='t'||a==='clear'){const v=a==='clear'?'':d||t;el.value=F(v);c.remove();el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));if(cb)cb(v);return}
-    if(!a)return;if(a=='pm'&&--m<1){m=12;y--}if(a=='nm'&&++m>12){m=1;y++}if(y<1301){y=1301;m=1}if(y>1599){y=1599;m=12}draw();
+    if(d||a=='t'||a==='clear'){const v=a==='clear'?'':d||t;el.value=F(v);c.remove();el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));if(cb)cb(v);el.focus();return}
+    if(!a)return;if(a=='pm'&&--m<1){m=12;y--}if(a=='nm'&&++m>12){m=1;y++}if(y<1301){y=1301;m=1}if(y>maxYear||y===maxYear&&m>maxMonth){y=maxYear;m=maxMonth}draw();
   };
   draw();c.querySelector('[data-d].s,[data-d].t,[data-d]')?.focus();
 }
@@ -1186,7 +1192,7 @@ function focusUnitEdit(){
     if(inp){inp.focus();inp.select()}
   });
 }
-function addP(done){form('پروژه جدید',[...PF_PROJ,bankField()],0,v=>{askConfirm({title:'تأیید ثبت پروژه',body:`<p>پروژه <b>${esc(v.name)}</b> ثبت شود؟</p>`},async()=>{const created={id:uid(),accountId:v.accountId,name:v.name,addr:v.addr,note:v.note,vcName:v.vcName,vcPhone:N(v.vcPhone),vcNote:v.vcNote,units:[]};S.projects.push(created);render();if(!(await persistOk('پروژه در پایگاه داده ذخیره شد')))return false;if(typeof done==='function'){done(created);return false}return true});return false})}
+function addP(done){if(!op('project_create'))return toast('اجازه این عملیات را ندارید');form('پروژه جدید',[...PF_PROJ,bankField()],0,v=>{askConfirm({title:'تأیید ثبت پروژه',body:`<p>پروژه <b>${esc(v.name)}</b> ثبت شود؟</p>`},async()=>{const created={id:uid(),accountId:v.accountId,name:v.name,addr:v.addr,note:v.note,vcName:v.vcName,vcPhone:N(v.vcPhone),vcNote:v.vcNote,units:[]};S.projects.push(created);render();if(!(await persistOk('پروژه در پایگاه داده ذخیره شد')))return false;if(typeof done==='function'){done(created);return false}return true});return false})}
 function editP(){const p=proj(V.id);if(!p)return;form('ویرایش پرونده پروژه',[...PF_PROJ,bankField()],p,v=>{
   askConfirm({title:'تأیید ذخیره پروژه',body:`<p>تغییرات پروژه <b>${esc(v.name)}</b> ذخیره شود؟</p><div class=confirm-summary><p>مسئول بازدید: <b>${esc(v.vcName)}</b></p><p>شماره: <b>${F(v.vcPhone||'—')}</b></p></div>`},async()=>{Object.assign(p,{accountId:v.accountId,name:v.name,addr:v.addr,note:v.note,vcName:v.vcName,vcPhone:N(v.vcPhone),vcNote:v.vcNote});render();return persistOk('پروژه در پایگاه داده ذخیره شد')});
   return false;
@@ -1407,7 +1413,7 @@ function readUnitExtraFromForm(v){
     handReady,handDate,
   };
 }
-function saveUnitEdit(id){
+function saveUnitEdit(id){if(!op('unit_change'))return toast('اجازه تغییر واحد را ندارید');
   const p=proj(V.id);if(!p)return;const u=p.units.find(x=>x.id==id);if(!u)return;
   const parking=!!$('#ue_parking')?.checked;
   const storage=!!$('#ue_storage')?.checked;
@@ -1447,7 +1453,7 @@ function saveUnitEdit(id){
     return persistOk('واحد در پایگاه داده ذخیره شد');
   });
 }
-function addU(target,done){form('واحد جدید',[
+function addU(target,done){if(!op('unit_change'))return toast('اجازه تغییر واحد را ندارید');form('واحد جدید',[
   {k:'no',l:'شماره واحد (اختیاری)'},{k:'block',l:'بلوک / فاز'},{k:'floor',l:'طبقه',t:'select',o:UF_FLOOR},{k:'kind',l:'کاربری',t:'select',o:UF_KIND},
   {k:'area',l:'متراژ واحد (متر مربع)',r:1},{k:'rooms',l:'تعداد خواب',t:'select',o:UF_ROOMS},{k:'face',l:'موقعیت واحد',t:'select',o:UF_FACE},
   {k:'ppmRaw',l:'خام شرکتی – قیمت هر متر (تومان)',t:'money'},{k:'totalRaw',l:'خام شرکتی – قیمت کل (تومان)',t:'money'},
@@ -1515,7 +1521,7 @@ function removeReservationCore(r){
   S.reservations=S.reservations.filter(x=>x.id!==r.id);
   dropLocalCases(x=>x.reservation?.id===r.id);
 }
-function delU(id){
+function delU(id){if(!op('unit_change'))return toast('اجازه تغییر واحد را ندارید');
   if(!canAct('proj_write'))return toast('اجازه حذف ندارید');
   const p=proj(V.id);if(!p)return;const u=p.units.find(x=>x.id==id);if(!u)return;
   const cs=S.contracts.filter(c=>c.proj===p.id&&c.unit===u.id);
@@ -1539,7 +1545,7 @@ function delU(id){
     save();render();toast('واحد و وابستگی‌ها حذف شد');return true;
   });
 }
-function delP(){
+function delP(){if(!op('project_remove'))return toast('اجازه این عملیات را ندارید');
   if(!canAct('proj_write'))return toast('اجازه حذف ندارید');
   const p=proj(V.id);if(!p)return;
   const cs=S.contracts.filter(c=>c.proj===p.id);
@@ -1653,8 +1659,8 @@ function assertPayRef(ref,except){
   toast(`شماره پیگیری «${F(raw)}» تکراری است — قبلاً در ${hit.kind}${hit.no?' '+hit.no:''}${hit.who?' ('+hit.who+')':''} ثبت شده`);
   return false;
 }
-const CF=[{k:'name',l:'نام و نام خانوادگی / شرکت',r:1},{k:'father',l:'نام پدر'},{k:'nid',l:'کد ملی / شناسه ملی',r:1},{k:'bc',l:'شماره شناسنامه'},{k:'postal',l:'کد پستی',t:'fa'},{k:'phone',l:'شماره همراه',r:1},{k:'addr',l:'نشانی',t:'area',w:1}];
-const addCu=done=>{if(!canAct('cust_write'))return toast('اجازه ثبت مشتری ندارید');return form('مشتری جدید',CF,0,v=>{
+const CF=[{k:'name',l:'نام و نام خانوادگی / شرکت',r:1},{k:'father',l:'نام پدر'},{k:'nid',l:'کد ملی / شناسه ملی',r:1},{k:'bc',l:'شماره شناسنامه'},{k:'birth',l:'تاریخ تولد',j:1,clearable:true,maxToday:true},{k:'postal',l:'کد پستی',t:'fa'},{k:'phone',l:'شماره همراه',r:1},{k:'addr',l:'نشانی',t:'area',w:1}];
+const addCu=done=>{if(!op('customer_create')||!canAct('cust_write'))return toast('اجازه ثبت مشتری ندارید');return form('مشتری جدید',CF,0,v=>{
   if(!assertCustUniq(v))return false;
   askConfirm({title:'تأیید ثبت مشتری',body:`<p>مشتری <b>${esc(v.name)}</b> با کد ملی <b>${F(v.nid)}</b> ثبت شود؟</p>`},async()=>{
     const customer={id:uid(),...v,kyc:{},notes:[]};S.customers.push(customer);render();
@@ -1672,7 +1678,7 @@ const editCu=id=>{if(!canAct('cust_write'))return toast('اجازه ویرایش
   });
   return false;
 })};
-function delCu(id){
+function delCu(id){if(!op('customer_remove'))return toast('اجازه این عملیات را ندارید');
   if(S.contracts.some(c=>c.owners?.length>1&&c.owners.some(o=>o.customer===id)))return toast('ابتدا سهم این مشتری را در قرارداد مشترک بررسی کنید.');
   if(S.contracts.some(c=>c.cust!==id&&(c.transfers?.some(t=>t.from===id||t.to===id)||c.inst.some(i=>i.parts?.some(p=>p.owner===id)))))return toast('این مشتری در سابقه انتقال یا پرداخت یک قرارداد دیگر ثبت شده است.');
   if(!canAct('cust_write'))return toast('اجازه حذف ندارید');
@@ -2296,7 +2302,7 @@ const addI=(cid,yearKey)=>{
     return false;
   });
 };
-function delC(id){
+function delC(id){if(!op('contract_remove'))return toast('اجازه این عملیات را ندارید');
   if(!canAct('cont_edit'))return toast('اجازه حذف ندارید');
   const c=S.contracts.find(x=>x.id==id);if(!c)return;
   const caseN=[...WORK,...LEGAL].filter((x,i,a)=>x.contract?.id===id&&a.findIndex(y=>y.id===x.id)===i).length;
@@ -2315,7 +2321,7 @@ function delC(id){
     save();go('cont');toast('قرارداد حذف شد');return true;
   });
 }
-function delR(id){
+function delR(id){if(!op('reserve_remove'))return toast('اجازه این عملیات را ندارید');
   if(!canAct('res_write'))return toast('اجازه حذف ندارید');
   const r=S.reservations.find(x=>x.id==id);if(!r)return;
   const linked=new Set(r.pays.filter(p=>p.paymentCheck).map(p=>p.id));
@@ -2337,7 +2343,7 @@ function delR(id){
     toast('رزرو حذف شد');return true;
   });
 }
-function delLead(id){
+function delLead(id){if(!op('lead_remove'))return toast('اجازه این عملیات را ندارید');
   if(!canDeleteRec())return toast('اجازه حذف ندارید');
   const l=S.leads.find(x=>x.id==id);if(!l)return;
   askConfirm({
@@ -2353,7 +2359,7 @@ function delLead(id){
     toast('سرنخ حذف شد');return true;
   });
 }
-function canRemoveReferral(c){return can('admin')||can('work_delete')||Boolean(c?.referredById&&String(c.referredById)===meId())}
+function canRemoveReferral(c){return op('case_remove')&&(can('admin')||can('work_delete')||Boolean(c?.referredById&&String(c.referredById)===meId()))}
 async function delWorkCase(id,back){
   if(!canDeleteRec()&&!canInbox())return toast('اجازه حذف ندارید');
   const c=WORK.find(x=>x.id===id)||LEGAL.find(x=>x.id===id);
@@ -2477,7 +2483,7 @@ function leadPipeHtml(l,sel){
   return canAct('lead_write')?`<label class="stage-select">مرحله پیگیری<select onchange="pickLeadStage('${l.id}',Number(this.value))">${LS.map((name,i)=>`<option value="${i}" ${i===sel?'selected':''}>${esc(name)}</option>`).join('')}</select></label>`:'';
 }
 function leadCardHtml(l){
-  const project=proj(l.proj)?.name,write=canAct('lead_write');
+  const project=proj(l.proj)?.name,write=canAct('lead_write')&&op('lead_stage');
   const name=l.name||'سرنخ',initials=name.trim().split(/\s+/).slice(0,2).map(part=>part[0]).join('‌');
   const due=l.next&&diff(l.next);
   return `<article class="lb-card prospect-entry" dir="rtl" data-id="${l.id}" data-stage="${l.stage}" ${write?'draggable=true ondragstart="leadDragStart(event)" ondragend="leadDragEnd(event)"':''} onclick="leadCardClick(event,'${l.id}')">
@@ -2532,7 +2538,7 @@ function leadDrop(e){
   LEAD_DND.dirty=true;
   moveLeadToStage(id,to);
 }
-function moveLeadToStage(id,to){
+function moveLeadToStage(id,to){if(!op('lead_stage'))return toast('اجازه این عملیات را ندارید');
   if(!canAct('lead_write'))return toast('اجازه ویرایش ندارید');
   const l=S.leads.find(x=>x.id==id);if(!l)return;
   to=+to;const from=+l.stage;
@@ -2569,13 +2575,13 @@ function moveLeadToStage(id,to){
   });
 }
 function leadV(){
-  if(!can('lead')&&!can('admin'))return empty('به سرنخ‌ها دسترسی ندارید');
+  if(!canReadLeads())return empty('به سرنخ‌ها دسترسی ندارید');
   return `<div class="top"><h2>قیف فروش</h2>${canAct('lead_write')?'<button class="pri" onclick="addL()">سرنخ جدید</button>':''}</div>`+
     stagePipeline('lead',LS.map((l,i)=>({k:String(i),l})),S.leads);
 }
 function filtLeadStage(k){LEAD_FOCUS=k==null?null:+k;render()}
 function leadDetail(){
-  if(!can('lead')&&!can('admin'))return empty('به سرنخ‌ها دسترسی ندارید');
+  if(!canReadLeads())return empty('به سرنخ‌ها دسترسی ندارید');
   const l=S.leads.find(x=>x.id===V.id);
   if(!l)return '<button onclick="go(\'lead\')">بازگشت به قیف فروش</button>'+empty('سرنخ پیدا نشد.');
   const id=l.id,project=proj(l.proj),write=canAct('lead_write'),stage=Number(l.stage);
@@ -2583,9 +2589,9 @@ function leadDetail(){
   const visit=VISIT_STAGES.has(stage),coordinator=vcOf(l.proj);
   const phone=value=>value?`<a class="lf-phone" dir="ltr" href="tel:${esc(N(value))}">${esc(F(value))}</a>`:'ثبت نشده';
   const fact=(label,value)=>`<div><dt>${label}</dt><dd>${value||'ثبت نشده'}</dd></div>`;
-  const edit=write?`<button onclick="editL('${id}')">ویرایش مشخصات</button>`:'';
-  const linked=l.cust&&can('cust')?`<button onclick="go('cv','${l.cust}')">مشاهده پرونده مشتری</button>`:!l.cust&&write?`<button onclick="toCust('${id}')">تبدیل به مشتری</button>`:'';
-  const del=canDeleteRec()?`<button class="danger" onclick="delLead('${id}')">حذف سرنخ</button>`:'';
+  const edit=write&&op('lead_profile')?`<button onclick="editL('${id}')">ویرایش مشخصات</button>`:'';
+  const linked=l.cust&&can('cust')?`<button onclick="go('cv','${l.cust}')">مشاهده پرونده مشتری</button>`:!l.cust&&write&&canAct('cust_write')&&op('customer_create')&&op('lead_convert')?`<button onclick="toCust('${id}')">تبدیل به مشتری</button>`:'';
+  const del=canDeleteRec()&&op('lead_remove')?`<button class="danger" onclick="delLead('${id}')">حذف سرنخ</button>`:'';
   const name=l.name||'سرنخ بدون نام',h=l.h||[];
   return `<article class="lead-file" dir="rtl">
     <header class="lf-hero">
@@ -2653,6 +2659,7 @@ function saveLeadStage(id){
   if(noteEl)draft.note=noteEl.value||'';
   if(visitEl)draft.visitAt=normJ(visitEl.value)||draft.visitAt||'';
   const to=+draft.stage,from=+l.stage;
+  if(!op(to===from?'lead_follow':'lead_stage'))return toast('اجازه این تغییر را ندارید');
   if(to===from&&!(draft.note||'')&&(draft.visitAt||'')===(l.visitAt||'')){delete LEAD_DRAFT[id];return toast('تغییری برای ذخیره نیست')}
   if(VISIT_STAGES.has(to)&&!l.proj){toast('برای مرحله بازدید، ابتدا پروژه سرنخ را مشخص کنید');return}
   if(VISIT_STAGES.has(to)){
@@ -2682,7 +2689,7 @@ function saveLeadStage(id){
     return true;
   });
 }
-function markVisitDone(id){
+function markVisitDone(id){if(!op('lead_stage'))return toast('اجازه این عملیات را ندارید');
   if(!canAct('lead_write'))return toast('اجازه ویرایش ندارید');
   const l=S.leads.find(x=>x.id==id);if(!l)return;
   if(+l.stage!==2){LEAD_DRAFT[id]={stage:3,note:'بازدید انجام شد',visitAt:l.visitAt||''};return saveLeadStage(id)}
@@ -2699,7 +2706,7 @@ function markVisitDone(id){
     return true;
   });
 }
-const addL=()=>form('سرنخ جدید',lf(),0,v=>{
+const addL=()=>!op('lead_create')?toast('اجازه ثبت سرنخ ندارید'):form('سرنخ جدید',lf(),0,v=>{
   const stage=+v.stage||0;
   const phone=assertLeadPhone(v.phone);if(!phone)return false;
   if(VISIT_STAGES.has(stage)&&!v.proj){toast('برای مرحله بازدید، پروژه را انتخاب کنید');return false}
@@ -2712,7 +2719,7 @@ const addL=()=>form('سرنخ جدید',lf(),0,v=>{
   });
   return false;
 });
-const editL=id=>{const l=S.leads.find(x=>x.id==id);form('ویرایش سرنخ',lf().filter(f=>f.k!=='stage'),l,v=>{
+const editL=id=>{if(!op('lead_profile'))return toast('اجازه ویرایش مشخصات ندارید');const l=S.leads.find(x=>x.id==id);form('ویرایش سرنخ',lf().filter(f=>f.k!=='stage'),l,v=>{
   const phone=assertLeadPhone(v.phone,id);if(!phone)return false;
   askConfirm({title:'تأیید ویرایش سرنخ',body:`<p>مشخصات سرنخ <b>${esc(v.name)}</b> ذخیره شود؟</p><p class=fd>تغییر مرحله از این فرم انجام نمی‌شود؛ کارت را بکشید یا از مسیر فروش پرونده استفاده کنید.</p>`},()=>{
     const prevProj=l.proj;
@@ -2726,7 +2733,7 @@ const editL=id=>{const l=S.leads.find(x=>x.id==id);form('ویرایش سرنخ',
   });
   return false;
 })};
-const toCust=id=>{const l=S.leads.find(x=>x.id==id);form('ثبت به‌عنوان مشتری',CF,{name:l.name,phone:l.phone},v=>{
+const toCust=id=>{if(!op('lead_convert')||!op('customer_create')||!canAct('cust_write'))return toast('اجازه تبدیل به مشتری ندارید');const l=S.leads.find(x=>x.id==id);form('ثبت به‌عنوان مشتری',CF,{name:l.name,phone:l.phone},v=>{
   if(!assertCustUniq(v))return false;
   askConfirm({title:'تأیید تبدیل به مشتری',body:`<p>سرنخ <b>${esc(l.name)}</b> به‌عنوان مشتری ثبت شود؟</p>`},()=>{
     const c={id:uid(),...v,kyc:{},notes:[]};S.customers.push(c);l.cust=c.id;
@@ -2756,7 +2763,7 @@ function facV(c){const f=c.fac;return `<section class="units-panel noprint">
 const KY=['تصویر کارت ملی','تصویر شناسنامه','شبا/حساب بانکی متعلق به خود مشتری','نشانی و شماره تماس تأییدشده','فرم اعلام پرداخت امضاشده'];
 const setK=(id,k,v)=>{if(!canAct('cust_write'))return;const c=cust(id);if(!c.id)return;(c.kyc=c.kyc||{})[k]=!!v;if(!v)delete c.kyc[k];save();render()};
 const addN=id=>form('ثبت تماس / یادداشت',[{k:'d',l:'تاریخ',d:todayJ(),j:1,r:1},{k:'t',l:'شرح تماس یا پیگیری',t:'area',w:1,r:1},{k:'by',l:'ثبت‌کننده',r:1,d:S.me||ME.name||''}],0,v=>{S.me=v.by;const c=cust(id);if(!c.id)return false;(c.notes=c.notes||[]).push(v);save();render()});
-function editCustomerNote(id,index){
+function editCustomerNote(id,index){if(!op('customer_notes'))return toast('اجازه این عملیات را ندارید');
   if(!canAct('cust_write'))return;
   const note=cust(id).notes?.[index];
   if(!note)return;
@@ -3159,15 +3166,15 @@ function caseDetailBody(c,backView,apiBase){
   const acts=LEGAL_OPTS.followActions||[],subs=LEGAL_OPTS.followSubjects||[],ress=LEGAL_OPTS.followResults||[];
   const lf=lastFollowOf(c),route=[c.currentUnitName,c.assignedName||(c.audience?.length?caseHolder(c):'')].filter(Boolean).join(' / ');
   const linked=linkedRecords(c);
-  return `<article class="record-page referral-detail" data-case-id="${esc(c.id)}" dir="rtl"><div class="record-nav"><button onclick="go('${backView}')">بازگشت به ${backView==='legal'?'امور حقوقی':'صندوق ارجاعات'}</button><div>   ${canRefer()?`<button class="sm" onclick="openTransferDialog('${c.id}')">ارجاع به واحد دیگر</button>`:''}
-   ${panelMenu('وضعیت',['new','working','waiting','done'].map(s=>`<button class="${c.status===s?'pri':''} sm" onclick="setWorkStatus('${c.id}','${s}','${apiBase}')">${stLabel(s)}</button>`).join('')+(canRemoveReferral(c)?`<button class="sm x" onclick="delWorkCase('${c.id}','${backView}')">حذف ارجاع</button>`:''))}
+  return `<article class="record-page referral-detail" data-case-id="${esc(c.id)}" dir="rtl"><div class="record-nav"><button onclick="go('${backView}')">بازگشت به ${backView==='legal'?'امور حقوقی':'صندوق ارجاعات'}</button><div>   ${canRoute()&&op('case_transfer')?`<button class="sm" onclick="openTransferDialog('${c.id}')">ارجاع به واحد دیگر</button>`:''}
+   ${panelMenu('وضعیت',(op('case_status')?['new','working','waiting','done']:[]).map(s=>`<button class="${c.status===s?'pri':''} sm" onclick="setWorkStatus('${c.id}','${s}','${apiBase}')">${stLabel(s)}</button>`).join('')+(canRemoveReferral(c)?`<button class="sm x" onclick="delWorkCase('${c.id}','${backView}')">حذف ارجاع</button>`:''))}
 </div></div>
     <header class="record-head"><span class="record-kind">${uiIcon('inbox')} موضوع ارجاع · ${esc(kindLabel(c.kind))}</span><h2>${esc(c.title||c.customer?.name||'پرونده ارجاع')}</h2><span class="badge">${esc(stLabel(c.status))}</span></header>
     <section class="record-overview"><dl>${recordFacts([['گیرنده',route],['فرستنده',c.referredBy],['موعد بعدی',lf?.next],['مبلغ معوق',c.chart?.overdueAmt?T(c.chart.overdueAmt):'']])}</dl>${c.body?`<p>${esc(c.body)}</p>`:''}</section>
-    <section class="case-history"><div class="history-heading"><h3>${uiIcon('clock')}تاریخچه اقدامات</h3><button type="button" onclick="document.getElementById('followTitle').focus()">ثبت پیگیری جدید</button></div><div class="tl-feed">${timelineHtml(c)}</div></section>
+    <section class="case-history"><div class="history-heading"><h3>${uiIcon('clock')}تاریخچه اقدامات</h3><button ${op('case_follow')?'':'hidden'} type="button" onclick="document.getElementById('followTitle').focus()">ثبت پیگیری جدید</button></div><div class="tl-feed">${timelineHtml(c)}</div></section>
     ${linked?`<details open class="record-fold"><summary>مشخصات و پرونده‌های مرتبط</summary><div class="linked-grid">${linked}</div></details>`:''}
     ${filesPanel('workcase',c.id)}
-    <section class="follow-entry" onfocusin="this.dataset.editing=1" oninput="this.dataset.editing=1" onchange="this.dataset.editing=1"><h3>${uiIcon('brief')}ثبت پیگیری جدید</h3><label>عنوان پیگیری (اختیاری)<input id="followTitle" maxlength="160"></label><label>شرح پیگیری<textarea id=ft rows=3 maxlength=4000 placeholder="چه اقدامی انجام شد؟"></textarea></label><div class=grid>
+    <section ${op('case_follow')?'':'hidden'} class="follow-entry" onfocusin="this.dataset.editing=1" oninput="this.dataset.editing=1" onchange="this.dataset.editing=1"><h3>${uiIcon('brief')}ثبت پیگیری جدید</h3><label>عنوان پیگیری (اختیاری)<input id="followTitle" maxlength="160"></label><label>شرح پیگیری<textarea id=ft rows=3 maxlength=4000 placeholder="چه اقدامی انجام شد؟"></textarea></label><div class=grid>
      <label>نتیجه<select id=fr>${ress.map(a=>`<option value="${a.k}">${esc(a.l)}</option>`).join('')}</select></label>
      <label>تاریخ پیگیری بعدی<input id=fn readonly style="cursor:pointer" onclick="dpick(this)"></label>
 
@@ -3248,7 +3255,7 @@ function legalDetail(){
   if(!c)return `<div class=top><h2>پرونده حقوقی</h2><button onclick="go('legal')">بازگشت</button></div>${empty('پرونده پیدا نشد یا در حال بارگذاری است.')}`;
   return caseDetailBody(c,'legal','legal');
 }
-async function openTransferDialog(id){
+async function openTransferDialog(id){if(!op('case_transfer'))return toast('اجازه این عملیات را ندارید');
   if(!ORG_UNITS.length)await loadOrgUnits();
   if(!DIR_USERS.length)await loadDirectory();
   const c=WORK.find(x=>x.id===id)||LEGAL.find(x=>x.id===id);

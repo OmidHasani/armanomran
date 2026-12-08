@@ -1,3 +1,8 @@
+import policy from './workspace-policy.cjs';
+export function normalizeBlocked(items){
+  const valid=new Set([...PERM_DEFS.map(p=>p.k),...Object.values(policy.operationGroups).flatMap(Object.keys)]);
+  return [...new Set((Array.isArray(items)?items:[]).filter(k=>valid.has(k)))];
+}
 export const ROLES = {
   admin: 'مدیر',
   staff: 'کارشناس فروش',
@@ -6,6 +11,7 @@ export const ROLES = {
 
 export const DASH_KINDS = {
   manage: 'میز کار مدیریتی',
+  sales:'میز کار فروش',
   legal: 'میز کار حقوقی',
   contracts: 'میز کار امور قراردادها',
 };
@@ -80,13 +86,14 @@ export function hasPerm(user, key) {
   if (!user) return false;
   if (user.role === 'admin') return true;
   const perms = Array.isArray(user.perms) ? user.perms : normalizePerms(user.role, user.perms);
-  return perms.includes(key) || !!user.$locals?.unitPerms?.includes(key);
+  return policy.permittedOperation(user,key)&&(perms.includes(key) || !!user.$locals?.unitPerms?.includes(key));
 }
 
 /** Explicit action, or the legacy full-edit flag together with the related module. */
 export function canAct(user, key) {
   if (!user || !ACTION_KEYS.includes(key)) return false;
   if (user.role === 'admin' || hasPerm(user, 'admin')) return true;
+  if(!policy.permittedOperation(user,key))return false;
   if (hasPerm(user, key)) return true;
   if (!hasPerm(user, 'write')) return false;
   if (key === 'cont_add' || key === 'cont_edit') return hasPerm(user, 'cont');
@@ -119,7 +126,8 @@ export function publicUser(user) {
     roleLabel: ROLES[role],
     jobTitle: user.jobTitle || '',
     phone: user.phone || '',
-    perms: [...new Set([...perms, ...(user.$locals?.unitPerms || [])])],
+    perms: [...new Set([...perms, ...(user.$locals?.unitPerms || [])])].filter(k=>policy.permittedOperation(user,k)),
+    blocked:user.role==='admin'?[]:normalizeBlocked(user.blocked),
     unitIds: normalizeUnitIds(user.unitIds),
     headOfUnitIds,
     isUnitHead: !!user.$locals?.isUnitHead || headOfUnitIds.length > 0,

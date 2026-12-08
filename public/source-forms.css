@@ -85,3 +85,32 @@
   body:has(.source-form) :is(#shell,#main,.source-form,.source-preview,.source-page-wrapper){padding:0!important;margin:0!important;min-height:0!important;border:0!important}
   body:has(.source-form) section.source-page{height:296.8mm!important;min-height:296.8mm!important}
 }
+/* The approved reservation has a two-line header and signatures in the body. */
+.source-preview[data-kind=res] section.source-page {
+  padding: 11mm 16mm !important;
+  grid-template-rows: 12mm minmax(0, 1fr) 2mm;
+}
+.source-preview[data-kind=res] .source-page article p {
+  line-height: 1.2 !important;
+  margin-bottom: 1.5pt !important;
+}
+.source-preview[data-kind=res] .source-page article :is(p,span) {font-size:12pt!important}
+.source-form .source-preview[data-paginating] .source-page-wrapper {zoom:1!important}
+@media print {
+  body:has(.source-form) .source-preview:is([data-kind=res],[data-kind=lease]) section.source-page {
+    max-width:100%!important;
+    min-width:0!important;
+    width:100%!important;
+    break-inside:avoid;
+  }
+}
+@media print {
+  body:has(.source-form) .source-preview:is([data-kind=res],[data-kind=lease]) section.source-page {
+    aspect-ratio:210/296.5;
+    min-height:0!important;
+    height:auto!important;
+  }
+}
+@media print {
+  .source-preview:is([data-kind=res],[data-kind=lease]) .source-page article {zoom:.92}
+}

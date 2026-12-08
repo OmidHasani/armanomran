@@ -661,7 +661,7 @@
     };
   }
 
-  function addParty() {
+  function addParty() {if(!op('party_change'))return toast('اجازه این عملیات را ندارید');
     if (!canAcctWrite()) return toast('اجازه ثبت ندارید');
     form('شخص حسابداری جدید', partyFields(), { kind: 'cust' }, (v) => {
       ensureAcctState();
@@ -678,7 +678,7 @@
     });
   }
 
-  function editParty(id) {
+  function editParty(id) {if(!op('party_change'))return toast('اجازه این عملیات را ندارید');
     if (!canAcctWrite()) return toast('اجازه ویرایش ندارید');
     const p = partyOf(id);
     if (!p) return;
@@ -696,7 +696,7 @@
     });
   }
 
-  function delParty(id) {
+  function delParty(id) {if(!op('party_change'))return toast('اجازه این عملیات را ندارید');
     if (!canAcctWrite()) return toast('اجازه حذف ندارید');
     const p = partyOf(id);
     if (!p) return;
@@ -772,16 +772,16 @@
     }
   }
 
-  function editManualLedger(id){
+  function editManualLedger(id){if(!op('ledger_change'))return toast('اجازه این عملیات را ندارید');
     const row=S.ledger.find(r=>r.id===id);
     if(row&&!isCheckRow(row))quickPay(null,row);
   }
 
-  function addLedger(partyId, type) {
+  function addLedger(partyId, type) {if(!op('ledger_change'))return toast('اجازه این عملیات را ندارید');
     quickPay({ party: partyId, type: type || 'in' });
   }
 
-  function delLedger(id) {
+  function delLedger(id) {if(!op('ledger_change'))return toast('اجازه این عملیات را ندارید');
     if (!canAcctWrite()) return toast('اجازه حذف ندارید');
     const row = (S.ledger || []).find((r) => r.id === id);
     if (!row) return;
@@ -840,7 +840,7 @@
     return fields;
   }
 
-  function saveNewCheck(v, type) {
+  function saveNewCheck(v, type) {if(!op('check_change'))return toast('اجازه این عملیات را ندارید');
     if (!(v.amt > 0)) { toast('مبلغ معتبر نیست'); return false; }
     const party = resolvePartyRef(v.party);
     if (!party) { toast('طرف حساب معتبر نیست'); return false; }
@@ -901,7 +901,7 @@
     quickCheck({ type: type || 'in' });
   }
 
-  function editCheck(id) {
+  function editCheck(id) {if(!op('check_change'))return toast('اجازه این عملیات را ندارید');
     if (!canAcctWrite()) return toast('اجازه ویرایش ندارید');
     const ch = checkOf(id);
     if (!ch) return;
@@ -946,7 +946,7 @@
     });
   }
 
-  function delCheck(id) {
+  function delCheck(id) {if(!op('check_change'))return toast('اجازه این عملیات را ندارید');
     if(paymentCheckUses().some(r=>r.check===id))return toast('ابتدا اتصال چک را در پرداخت مربوط به آن ویرایش کنید.');
     if (!canAcctWrite()) return toast('اجازه حذف ندارید');
     const ch = checkOf(id);

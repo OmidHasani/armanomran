@@ -16,10 +16,7 @@
       if(rep&&l.stage<8&&ME.leadAliases?.includes(rep))add('lead|'+l.id,l.name,l.next);
     }
     for(const c of [...LEGAL,...WORK]){
-      const routing=(c.timeline||[]).find(e=>['assign','transfer','create'].includes(e.type));
-      const shared=!c.assignedTo&&!c.audience?.length&&ME.unitIds?.includes(c.currentUnitId);
-      const recipient=c.assignedTo===id||shared||(c.audience?.includes(id)&&ME.unitIds?.includes(c.currentUnitId));
-      if(!recipient&&c.referredById!==id&&routing?.byId!==id)continue;
+      if(!referralParticipant(c,id,ME.unitIds||[]))continue;
       const f=lastFollowOf(c);
       if(f&&c.status!=='done')add('case|'+c.id+'|'+(f.id||''),c.title||c.customer?.name||'پرونده ارجاع',f.next);
     }
@@ -27,13 +24,18 @@
   }
   async function poll(){
     if(busy||document.hidden||document.querySelector('#shell').hidden||!ME.username)return;
-    const items=pending();
+    const owner=meId(),items=pending();
     if(!items.length){dialog?.close();return}
     if(!dialog&&document.querySelector('#modal.on,.sheet.on'))return;
     busy=true;
     try{
       const hidden=new Set(await api('/api/follow-reminders'));
-      const row=items.find(r=>!hidden.has(r.key));
+      if(document.hidden||meId()!==owner)return;
+      let row;
+      for(const candidate of pending().filter(r=>!hidden.has(r.key))){
+        if(await api('/api/follow-reminders/check',{method:'POST',body:JSON.stringify({key:candidate.key})})){row=candidate;break}
+      }
+      if(owner!==meId()||document.hidden||document.querySelector('#shell').hidden)return;
       if(dialog?.dataset.key===row?.key)return;
       dialog?.close();
       if(!row||document.querySelector('#shell').hidden)return;
@@ -54,5 +56,5 @@
       document.body.append(el);el.showModal();el.querySelector('.pri').focus();
     }catch{}finally{busy=false}
   }
-  setInterval(poll,5000);document.addEventListener('visibilitychange',poll);
+  setInterval(poll,15000);document.addEventListener('visibilitychange',poll);
 })();

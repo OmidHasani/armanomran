@@ -249,7 +249,7 @@ function bankBook(){
   <div class="act">${can('acct')?'<button class="pri" onclick="editBank(-1)">＋ حساب جدید</button>':''}<button onclick="closeM()">بستن</button></div></div>`;
   openM();
 }
-function editBank(index){
+function editBank(index){if(!op('account_change'))return toast('اجازه این عملیات را ندارید');
   if(!can('acct')&&!can('admin'))return;
   const accounts=S.cfg.accounts||=[],fields=[['bank','نام بانک'],['holder','صاحب حساب'],['branch','کد شعبه'],['number','شماره حساب'],['card','شماره کارت'],['iban','شماره شبا']];
   form('مشخصات حساب بانکی',fields.map(([k,l])=>({k,l,r:k==='bank'||k==='holder'})),accounts[index],v=>{
@@ -280,7 +280,7 @@ async function removeDraft(n){if(await confirmUI({title:'حذف پیش‌نوی�
 function filesPanel(kind,parent,opts){
   const mine=!!(opts&&opts.mine);
   const labels=kind==='customer'?[...KY,'سایر مدارک']:kind==='workcase'?['پیوست ارجاع','نامه / مدرک','فیش / رسید','سایر']:kind==='report'?['پیوست گزارش','سند','تصویر','سایر']:['قرارداد امضاشده','الحاقیه','فیش پرداخت','سایر مدارک'];
-  const canUp=kind==='report'?mine:kind==='workcase'?(can('write')||canRefer()||canInbox()):kind==='customer'?canAct('cust_write'):canAct('cont_edit');
+  const canUp=op('file_upload')&&(kind==='report'?mine:kind==='workcase'?(can('write')||canRefer()||canInbox()):kind==='customer'?canAct('cust_write'):canAct('cont_edit'));
   const open=kind==='contract'||kind==='report'?'open':'';
   const summary=kind==='workcase'?'پیوست‌های ارجاع':kind==='report'?'پیوست‌های گزارش':'مدارک و پیوست‌های پرونده';
   return `<details ${open} class="file-fold" ontoggle="if(this.open)listFiles(this)" data-kind="${kind}" data-parent="${esc(parent)}" data-mine="${mine?'1':''}"><summary>${summary}</summary><div class="files-body"><div class="file-results"></div>${canUp?`<div class="upload-row"><label>نوع مدرک<select>${labels.map(l=>'<option>'+esc(l)+'</option>').join('')}</select></label><label>PDF، تصویر، Word یا Excel — تا ۸ مگابایت<input type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx"></label><button onclick="uploadFiles(this.closest('details'))">بارگذاری</button></div>`:''}<p role="status"></p></div></details>`;
@@ -289,7 +289,7 @@ const filesUrl=el=>'/api/files/'+el.dataset.kind+'/'+encodeURIComponent(el.datas
 async function listFiles(el){
   try{
     const rows=await api(filesUrl(el));
-    const canDel=el.dataset.kind==='report'?el.dataset.mine==='1':el.dataset.kind==='workcase'?(can('write')||canRefer()||canInbox()):el.dataset.kind==='customer'?canAct('cust_write'):canAct('cont_edit');
+    const canDel=op('file_remove')&&(el.dataset.kind==='report'?el.dataset.mine==='1':el.dataset.kind==='workcase'?(can('write')||canRefer()||canInbox()):el.dataset.kind==='customer'?canAct('cust_write'):canAct('cont_edit'));
     el.querySelector('.file-results').innerHTML=rows.map(f=>`<div class="bank-row"><div><a href="${filesUrl(el)}/${f._id}">${esc(f.title)}</a><small>${esc(f.category)} — ${F(Math.ceil(f.size/1024))} کیلوبایت</small></div>${canDel?`<button class="sm x" onclick="removeFile(this.closest('details'),'${f._id}')">حذف</button>`:''}</div>`).join('')||'<p>هنوز فایلی پیوست نشده است.</p>';
   }catch(e){el.querySelector('[role=status]').textContent=e.message}
 }

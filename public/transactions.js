@@ -138,7 +138,7 @@ function validContractNumber(c,no){
   if(!/^[\u0600-\u06FFa-zA-Z0-9_\-/\s]{1,40}$/.test(no)||S.contracts.some(x=>x.id!==c.id&&refKey(x.no)===refKey(no))){toast('شماره قرارداد نامعتبر یا تکراری است');return false}
   return true;
 }
-function editContractNumber(id){
+function editContractNumber(id){if(!op('contract_number'))return toast('اجازه این عملیات را ندارید');
   const c=S.contracts.find(c=>c.id===id);
   if(!c||!canAct('cont_edit'))return;
   form('تغییر شماره قرارداد',[{k:'no',l:'شماره قرارداد',r:1}],c,async v=>{
@@ -225,7 +225,7 @@ function mountReservationPromises(box,initial,defaults){
     append({});host.lastElementChild.querySelector('input').focus();
   };
 }
-function addR(pre={}){
+function addR(pre={}){if(!pre.editId&&!op('reserve_create'))return toast('اجازه ثبت رزرو ندارید');
   if(!canAct('res_write'))return toast('اجازه ثبت رزرو ندارید');
   const r=S.reservations.find(x=>x.id===pre.editId);
   if(r&&r.st!=='active')return toast('این رزرو بسته شده است');
@@ -352,7 +352,7 @@ async function toggleReferralSound(btn){
 }
 document.addEventListener('pointerdown',()=>{if(meId()&&soundEnabled()&&audioAlarm?.state!=='running')enableAlarm().catch(()=>{})});
 function updateReferralAlerts(){
-  const alerts=WORK.flatMap(c=>(c.notices||[]).map(n=>({key:c.id+':'+n.key,title:c.title,kind:n.kind})));
+  const alerts=WORK.filter(c=>referralParticipant(c,meId(),ME.unitIds||[])).flatMap(c=>(c.notices||[]).filter(n=>n.popup!==false).map(n=>({key:c.id+':'+n.key,title:c.title,kind:n.kind})));
   if(noticeUser!==meId()){lastAlerts.clear();noticeUser=meId()}
   const fresh=alerts.filter(n=>!lastAlerts.has(n.key));
   lastAlerts=new Set(alerts.map(n=>n.key));
@@ -459,6 +459,7 @@ function compactQueue(title,items){
 }
 let referredSources=new Set();
 function localizeNode(root){
+  if((root.parentElement||root).closest?.('.source-form:has(.source-preview[data-kind="res"]),.source-form:has(.source-preview[data-kind="lease"])'))return;
   if(root.nodeType===3){
     if(!root.parentElement?.closest('script,style,textarea,[contenteditable=true]:focus,code')&&/[0-9٠-٩]/.test(root.data))
       root.data=root.data.replace(/[0-9٠-٩]/g,c=>'۰۱۲۳۴۵۶۷۸۹'[c.charCodeAt(0)>=1632?c.charCodeAt(0)-1632:Number(c)]);
@@ -566,6 +567,7 @@ function flowBody(){
 }
 let sourceRequest=0;
 async function loadReferralSources(){
+  if(dashKind()==='sales'||dashKind()==='legal'||!can('dash'))return;
   const seq=++sourceRequest;
   try{
     const keys=await api('/api/referral-sources');

@@ -237,3 +237,4 @@ td .muted{color:var(--mut);font-size:12px}
 .audit-card p{margin:0;overflow-wrap:anywhere}
 
 @media(max-width:980px){.shell{grid-template-columns:minmax(0,1fr)}.aside,.aside-nav,.content,.panel{min-width:0;max-width:100%}.table-wrap,.activity-table{max-width:100%;overflow-x:auto}}
+.access-editor{display:grid;gap:8px;min-width:0}.access-editor details{border:1px solid #d5e0dc;border-radius:9px;padding:8px 12px}.access-editor summary{cursor:pointer;font-weight:650;padding:4px}.access-rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:7px;margin:8px 0}.access-editor .access-row,.access-editor .access-op{margin:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;font-weight:normal}.access-editor .access-op{justify-content:flex-start}.access-row select{max-width:54%;width:auto;font-size:.8rem}.access-editor input[type=checkbox]{width:auto}.access-editor [hidden]{display:none!important}

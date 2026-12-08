@@ -1,5 +1,6 @@
 import {dossierSettlement} from './receipts.js';
 import { Check, Contract, Customer, Ledger, LegalCase, Meta, Party, Project, Reservation, User } from './models.js';
+import policy from './workspace-policy.cjs';
 import { hasPerm, normalizeUnitIds } from './perms.js';
 import { ensureLegalUnit, getUnitByCode, getUnitById, listUnits } from './units.js';
 import { AppError } from './validate.js';
@@ -315,14 +316,14 @@ export function personalNotices(c,user,seen=[]){
   const id=String(user._id),events=c.timeline||[];
   const routing=events.find(e=>['assign','transfer','create'].includes(e.type));
   const direct=String(c.assignedTo||'')===id;
-  const shared=!c.assignedTo&&!c.audience?.length&&normalizeUnitIds(user.unitIds).includes(String(c.currentUnitId));
-  const recipient=direct||shared||c.audience?.includes(id);
+  const unitMember=normalizeUnitIds(user.unitIds).includes(String(c.currentUnitId));
+  const recipient=direct||unitMember&&(c.audience?.length?c.audience.includes(id):!c.assignedTo);
   const follows=events.filter(e=>e.type==='follow');
   if(!follows.length)follows.push(...(c.follows||[]));
   const result=[];
   function add(kind,event){
     const key=kind+'-'+(event?.id||c.id);
-    if(!seen.includes(id+':'+key))result.push({kind,key,at:event?.createdAt||c.referredAt,eventId:event?.id,excerpt:(event?.note||c.body||'').slice(0,200),by:event?.by||c.referredBy});
+    if(!seen.includes(id+':'+key))result.push({kind,key,popup:policy.referralParticipant(c,id,normalizeUnitIds(user.unitIds)),at:event?.createdAt||c.referredAt,eventId:event?.id,excerpt:(event?.note||c.body||'').slice(0,200),by:event?.by||c.referredBy});
   }
   if(recipient&&String(routing?.byId||c.referredById)!==id)add('incoming',routing);
   if(String(c.referredById||'')===id){
@@ -389,6 +390,7 @@ export async function workStats(user, query = {}) {
 }
 
 export async function createWorkCase(body, user) {
+  if(!policy.permittedOperation(user,'case_create'))throw new AppError('اجازه این عملیات ارجاع را ندارید',403);
   const kindRaw = String(body?.kind || 'text');
   const kind = kindRaw === 'manual' ? 'text' : kindRaw;
   if (!['installment', 'reservation', 'contract', 'payment', 'check', 'report', 'text'].includes(kind)) {
@@ -621,6 +623,7 @@ export async function createWorkCase(body, user) {
 }
 
 export async function updateWorkStatus(id, status, user) {
+  if(!policy.permittedOperation(user,'case_status'))throw new AppError('اجازه این عملیات ارجاع را ندارید',403);
   if (!CASE_STATUS.some((s) => s.k === status)) throw new AppError('وضعیت نامعتبر است');
   const item = await LegalCase.findById(id);
   if (!item) throw new AppError('ارجاع پیدا نشد', 404);
@@ -645,6 +648,7 @@ export async function updateWorkStatus(id, status, user) {
 }
 
 export async function addWorkFollowUp(id, body, user) {
+  if(!policy.permittedOperation(user,'case_follow'))throw new AppError('اجازه این عملیات ارجاع را ندارید',403);
   const item = await LegalCase.findById(id);
   if (!item) throw new AppError('ارجاع پیدا نشد', 404);
   const lid = hasPerm(user, 'legal') ? await legalUnitId() : '';
@@ -693,6 +697,7 @@ export async function addWorkFollowUp(id, body, user) {
 }
 
 export async function transferWorkCase(id, body, user) {
+  if(!policy.permittedOperation(user,'case_transfer'))throw new AppError('اجازه این عملیات ارجاع را ندارید',403);
   const item = await LegalCase.findById(id);
   if (!item) throw new AppError('ارجاع پیدا نشد', 404);
   const lid = hasPerm(user, 'legal') ? await legalUnitId() : '';
@@ -734,6 +739,7 @@ export async function transferWorkCase(id, body, user) {
 }
 
 export async function assignWorkCase(id, body, user) {
+  if(!policy.permittedOperation(user,'case_assign'))throw new AppError('اجازه این عملیات ارجاع را ندارید',403);
   const item = await LegalCase.findById(id);
   if (!item) throw new AppError('ارجاع پیدا نشد', 404);
   const lid = hasPerm(user, 'legal') ? await legalUnitId() : '';
@@ -765,6 +771,7 @@ export async function unitsForRefer() {
 }
 
 export async function deleteWorkCase(id, user) {
+  if(!policy.permittedOperation(user,'case_remove'))throw new AppError('اجازه این عملیات ارجاع را ندارید',403);
   const item = await LegalCase.findById(id);
   if (!item) throw new AppError('ارجاع پیدا نشد', 404);
   const lid = hasPerm(user, 'legal') ? await legalUnitId() : '';
@@ -779,6 +786,7 @@ export async function deleteWorkCase(id, user) {
 
 /** Cascade purge when CRM entities are removed. */
 export async function purgeWorkCases(refs = {}, user) {
+  if(!policy.permittedOperation(user,'case_remove'))throw new AppError('اجازه این عملیات ارجاع را ندارید',403);
   if (!(user.role === 'admin' || hasPerm(user, 'admin') || hasPerm(user, 'write'))) {
     throw new AppError('اجازه حذف ارجاع‌های وابسته را ندارید', 403);
   }

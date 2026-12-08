@@ -615,3 +615,16 @@ test('contract movements validate account and tracking code independently of ins
   c.movements[1].ref='80002';c.movements[1].accountId='missing';
   assert.throws(()=>validateState(data),/حساب بانکی/);
 });
+
+test('customer birth date is optional, clears, and normalizes a valid Jalali date',()=>{
+  const data=base(), customer=data.customers[0];
+  assert.equal(validateState(data).customers[0].birth,undefined);
+  customer.birth='۱۳۷۴/۷/۹';
+  assert.equal(validateState(data).customers[0].birth,'1374/07/09');
+  customer.birth='';
+  assert.equal(validateState(data).customers[0].birth,'');
+  for(const birth of ['1374/07/31','1402/12/30','1599/01/01']){
+    customer.birth=birth;
+    assert.throws(()=>validateState(data),/customers\.0\.birth/);
+  }
+});

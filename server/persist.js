@@ -103,6 +103,7 @@ function customerDoc(customer) {
     father: customer.father || '',
     nid: customer.nid,
     bc: customer.bc || '',
+    birth: customer.birth || '',
     phone: customer.phone,
     addr: customer.addr || '',
     notes: customer.notes || [],

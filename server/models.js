@@ -47,6 +47,7 @@ const noteSchema = new Schema({
 
 const customerSchema = new Schema({
   postal: String,
+  birth: { type: String, default: '' },
   _id: String,
   name: { type: String, required: true },
   father: { type: String, default: '' },
@@ -292,7 +293,8 @@ const userSchema = new Schema({
   name: { type: String, required: true },
   role: { type: String, enum: ['admin', 'staff', 'legal'], required: true },
   perms: { type: [String], default: [] },
-  dashKind: { type: String, enum: ['', 'manage', 'legal', 'contracts'], default: '' },
+  blocked: {type:[String],default:[]},
+  dashKind: { type: String, enum: ['', 'manage', 'legal', 'contracts','sales'], default: '' },
   unitIds: { type: [String], default: [] },
   active: { type: Boolean, default: true },
   jobTitle:String,phone:String,lastLoginAt: Date,
@@ -303,7 +305,7 @@ userSchema.index({ role: 1, active: 1 });
 
 const orgUnitSchema = new Schema({
   perms:{type:[String],default:[]},
-  dashKind:{type:String,enum:['','manage','legal','contracts'],default:''},
+  dashKind:{type:String,enum:['','manage','legal','contracts','sales'],default:''},
   _id: String,
   name: { type: String, required: true },
   code: { type: String, required: true, unique: true, lowercase: true, trim: true },

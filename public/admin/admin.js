@@ -3,7 +3,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
 const ROLE_LABEL = { admin: 'مدیر', staff: 'کارشناس فروش', legal: 'واحد حقوقی' };
-const DASH_LABEL = { manage: 'میز مدیریتی', legal: 'میز حقوقی', contracts: 'میز قراردادها' };
+const DASH_LABEL = { sales:'میز فروش', manage: 'میز مدیریتی', legal: 'میز حقوقی', contracts: 'میز قراردادها' };
 const PERM_DEFS = [
   { k: 'dash', l: 'داشبورد', g: 'view' },
   { k: 'lead', l: 'سرنخ‌ها', g: 'view' },
@@ -381,35 +381,40 @@ function settingsHtml() {
   </section>`;
 }
 
-function permChecks(selected, role, { adminKey = true } = {}) {
-  const set = new Set(role === 'admin' ? PERM_DEFS.map((p) => p.k) : (selected || []));
-  const locked = role === 'admin';
-  const group = (title, items) => `<div class="perm-group"><b>${esc(title)}</b><div class="checks">${items.map((p) => `
-    <label><input type="checkbox" data-p="${p.k}" data-g="${p.g}" ${set.has(p.k) ? 'checked' : ''} ${locked ? 'disabled' : ''}> ${esc(p.l)}</label>
-  `).join('')}</div></div>`;
-  const view = PERM_DEFS.filter((p) => p.g === 'view');
-  const act = PERM_DEFS.filter((p) => p.g === 'act');
-  const power = PERM_DEFS.filter((p) => p.g === 'power' && (adminKey || p.k !== 'admin'));
-  return `<div class="perm-groups" id="permBox">${group('دیدن بخش‌ها', view)}${group('اقدام‌ها — بدون تیک، همان بخش فقط خواندنی است', act)}${group('اختیار کلی', power)}</div>`;
+function permChecks(selected,role,{adminKey=true,blocked=[]}={}){
+  const personal=adminKey,locked=role==='admin',chosen=new Set(selected||[]),denied=new Set(blocked);
+  const title={view:'مشاهده بخش‌ها',act:'عملیات پرونده‌ها',power:'اختیارات مدیریتی'};
+  function permission(p){
+    if(!personal)return '<label><input type="checkbox" data-p="'+p.k+'" '+(chosen.has(p.k)?'checked':'')+'> '+esc(p.l)+'</label>';
+    const value=locked||!denied.has(p.k)&&chosen.has(p.k)?'grant':denied.has(p.k)?'deny':'inherit';
+    return '<label class="access-row"><span>'+esc(p.l)+'</span><select data-permission="'+p.k+'" '+(locked?'disabled':'')+'>'+
+      [['inherit','طبق واحد و سایر مجوزها'],['grant','مجاز'],['deny','غیرمجاز']].map(([key,l])=>'<option value="'+key+'" '+(key===value?'selected':'')+'>'+l+'</option>').join('')+'</select></label>';
+  }
+  const modules=Object.entries(title).map(([key,l])=>'<details open><summary>'+l+'</summary><div class="access-rows">'+PERM_DEFS.filter(p=>p.g===key&&(personal||p.k!=='admin')).map(permission).join('')+'</div></details>').join('');
+  const limits=personal?'<p class="hint">عملیات جزئی در محدوده مجوز بخش اجرا می‌شوند. برداشتن تیک، آن عملیات را برای همین کاربر محدود می‌کند.</p>'+Object.entries(operationGroups).map(([group,items])=>'<details><summary>'+esc(group)+'</summary><div class="access-rows">'+Object.entries(items).map(([k,l])=>'<label class="access-op"><input data-operation="'+k+'" type="checkbox" '+(locked||!denied.has(k)?'checked':'')+' '+(locked?'disabled':'')+'>'+esc(l)+'</label>').join('')+'</div></details>').join(''):'';
+  return '<div class="access-editor" id="permBox"><input type="search" data-access-search placeholder="جستجوی دسترسی…" aria-label="جستجوی دسترسی">'+modules+limits+'</div>';
 }
-function bindPermBox(root) {
-  const write = root.querySelector('[data-p=write]');
-  const acts = [...root.querySelectorAll('[data-g=act]')];
-  const sync = () => {
-    if (!write || write.disabled) return;
-    acts.forEach((el) => {
-      if (write.checked) el.checked = true;
-      el.disabled = write.checked;
-    });
+function bindPermBox(root){
+  const input=root.querySelector('[data-access-search]');
+  if(!input)return;
+  input.oninput=()=>{
+    const q=input.value.trim();
+    for(const group of input.parentElement.querySelectorAll('details')){
+      let matches=0;
+      for(const row of group.querySelectorAll('label')){
+        row.hidden=!!q&&!((row.querySelector('span')?.textContent||row.textContent)+' '+group.querySelector('summary').textContent).includes(q);
+        if(!row.hidden)matches++;
+      }
+      group.hidden=!matches;if(q&&matches)group.open=true;
+    }
   };
-  write?.addEventListener('change', sync);
-  sync();
 }
 function dashSelect(name, value, inheritLabel) {
   const current = value || '';
   return `<select name="${name}">
     <option value="" ${current === '' ? 'selected' : ''}>${esc(inheritLabel)}</option>
     <option value="manage" ${current === 'manage' ? 'selected' : ''}>میز کار مدیریتی — فروش، موجودی واحد و درآمد</option>
+    <option value="sales" ${current === 'sales' ? 'selected' : ''}>میز کار فروش — سرنخ‌ها، تماس و بازدید</option>
     <option value="legal" ${current === 'legal' ? 'selected' : ''}>میز کار حقوقی — ارجاع‌ها و پیگیری، بدون آمار فروش</option>
     <option value="contracts" ${current === 'contracts' ? 'selected' : ''}>میز کار امور قراردادها — ثبت قرارداد، بدون موجودی و درآمد</option>
   </select>`;
@@ -453,7 +458,7 @@ function userForm(init) {
       <div class="field"><label>سمت سازمانی</label><input name="jobTitle" value="${esc(init.jobTitle||'')}"></div><div class="field"><label>شماره تماس</label><input name="phone" inputmode="tel" value="${esc(init.phone||'')}"></div>
       <div class="field span2"><label>میز کار این کاربر</label>${dashSelect('dashKind', init.dashKind, 'پیش‌فرض نقش و واحد')}<small class="hint">خالی یعنی واحد حقوقی میز حقوقی ببیند و بقیه میز مدیریتی. اگر واحد سازمانی میز دیگری دارد، تا وقتی اینجا چیزی انتخاب نشود همان اعمال می‌شود.${init.dash ? ` میز مؤثر الان: ${esc(DASH_LABEL[init.dash] || init.dash)}.` : ''}</small></div>
       <div class="field span2"><label>عضویت در واحدهای سازمانی</label>${unitChecks(init.unitIds)}</div>
-      <div class="field span2"><label>دسترسی‌های فردی (علاوه بر دسترسی واحدهای عضو)</label>${permChecks(init.perms, init.role || 'staff')}</div>
+      <div class="field span2"><label>دسترسی‌های فردی و عملیات مجاز</label>${permChecks(init.personalPerms||init.perms, init.role || 'staff',{blocked:init.blocked})}</div>
       ${editing ? `<div class="field span2"><label class="checkline"><input name="active" type="checkbox" ${init.active !== false ? 'checked' : ''}> حساب فعال باشد (غیرفعال = عدم ورود)</label></div>` : ''}
     </div>
     <div class="drawer-actions">
@@ -482,7 +487,8 @@ function userForm(init) {
       password: box.querySelector('[name=password]').value,
       role: box.querySelector('[name=role]').value,
       dashKind: box.querySelector('[name=dashKind]').value,
-      perms: $$('#permBox [data-p]:checked').map((e) => e.dataset.p),
+      perms: $$('#permBox [data-permission]').filter(e=>e.value==='grant').map(e=>e.dataset.permission),
+      blocked: [...$$('#permBox [data-permission]').filter(e=>e.value==='deny').map(e=>e.dataset.permission),...$$('#permBox [data-operation]:not(:checked)').map(e=>e.dataset.operation)],
       unitIds: $$('#unitBox [data-u]:checked').map((e) => e.dataset.u),
     };
     if (editing) payload.active = !!box.querySelector('[name=active]')?.checked;

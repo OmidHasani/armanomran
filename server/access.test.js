@@ -139,3 +139,32 @@ test('payment-only staff may append a general movement without altering an earli
   body.contracts[0].movements[0].amt++;
   assert.throws(()=>mergeState(payer,body,prior),/تراکنش/);
 });
+
+test('personal popups distinguish case participants from shared-inbox readers',async()=>{
+  const {personalNotices}=await import('./workcases.js');
+  const {referralParticipant}= (await import('./workspace-policy.cjs')).default;
+  const c={id:'c',currentUnitId:'team',referredById:'sender',timeline:[{type:'follow',id:'f',byId:'writer'},{type:'create',id:'r',byId:'sender'}]};
+  const reader={_id:'reader',role:'admin',unitIds:['team']};
+  assert.equal(personalNotices(c,reader)[0].popup,false);
+  for(const id of ['sender','writer'])assert.equal(referralParticipant(c,id,[]),true);
+  assert.equal(referralParticipant(c,'reader',['team']),false);
+  assert.equal(personalNotices({...c,assignedTo:'reader'},reader)[0].popup,true);
+  assert.equal(referralParticipant({...c,audience:['reader']},'reader',['team']),true);
+  assert.equal(referralParticipant({...c,audience:['reader']},'reader',[]),false);
+});
+
+test('personal operation limits survive inherited full editing and apply to state writes',()=>{
+  const user={role:'staff',perms:['lead'],blocked:['lead_stage','lead_remove'], $locals:{unitPerms:['write']}};
+  const {body,prior}=submit(user,()=>{});
+  body.leads[0].name='نام تازه';
+  assert.equal(mergeState(user,body,prior).leads[0].name,'نام تازه');
+  body.leads[0].stage++;
+  assert.throws(()=>mergeState(user,body,prior),{status:403});
+  body.leads=[];
+  assert.throws(()=>mergeState(user,body,prior),{status:403});
+});
+
+test('sales desk follows the user selection and unit defaults',()=>{
+  assert.equal(resolveDashKind({...clerk,dashKind:'sales'}),'sales');
+  assert.equal(resolveDashKind({...clerk,dashKind:'',$locals:{dashKind:'sales'}}),'sales');
+});

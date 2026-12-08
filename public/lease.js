@@ -66,7 +66,7 @@
     const dur = fillOr(c.dur, '........');
     const title = fillOr(d.title || 'آقای/خانم', 'آقای/خانم');
     const father = fillOr(cu.father, dots(20));
-    const birth = fillOr(d.birth, '..../..../........');
+    const birth = fillOr(d.birth || cu.birth, '..../..../........');
     const phone = fillOr(d.phone || cu.phone, dots(20));
     const addr = fillOr(d.addr || cu.addr, dots(44));
     const handDate = fillOr(d.handDate || c.hand || c.date, '..../..../........');
@@ -224,7 +224,7 @@ ${art9}
     }
     return {
       title: d.title || '',
-      birth: d.birth || '',
+      birth: d.birth || cu.birth || '',
       addr: d.addr || cu.addr || '',
       phone: d.phone || cu.phone || '',
       loc: d.loc || [p.name, p.addr].filter(Boolean).join(' - '),

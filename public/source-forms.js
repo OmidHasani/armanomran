@@ -3,7 +3,7 @@
   const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
   const blank = '................';
   const labels = {
-    chequeNo:'شماره قرارداد در بند چک‌ها',rentTotal:'کل مال‌الاجاره',priceSummary:'تفکیک قیمت و برنامه پرداخت',reserveBalance:'وصولی و مانده رزرو',depositStatement:'وضعیت پرداخت اولیه',saleCondition:'مشخصات و وضعیت تکمیل واحد',deedTerms:'شرایط پرداخت و انتقال سند',deedFine:'تعهد پرداخت در دفترخانه',attendance:'شرایط حضور در دفترخانه',saleRefund:'شرایط استرداد وجه',delayFine:'خسارت روزانه',delayDays:'تأخیر در تحویل به ازای هر روز',partyPerson:'نام و عنوان طرف قرارداد',name:'نام مشتری',person:'نام و عنوان طرف قرارداد',nid:'کد ملی',phone:'شماره همراه',floor:'طبقه',unitNo:'شماره واحد',
+    dueAmount:'مبلغ وعده',dueDate:'تاریخ وعده',finalDate:'تاریخ تعیین تکلیف',face:'جهت جغرافیایی',last:'آخرین سررسید',chequeNo:'شماره قرارداد در بند چک‌ها',rentTotal:'کل مال‌الاجاره',priceSummary:'تفکیک قیمت و برنامه پرداخت',reserveBalance:'وصولی و مانده رزرو',depositStatement:'وضعیت پرداخت اولیه',saleCondition:'مشخصات و وضعیت تکمیل واحد',deedTerms:'شرایط پرداخت و انتقال سند',deedFine:'تعهد پرداخت در دفترخانه',attendance:'شرایط حضور در دفترخانه',saleRefund:'شرایط استرداد وجه',delayFine:'خسارت روزانه',delayDays:'تأخیر در تحویل به ازای هر روز',partyPerson:'نام و عنوان طرف قرارداد',name:'نام مشتری',person:'نام و عنوان طرف قرارداد',nid:'کد ملی',phone:'شماره همراه',floor:'طبقه',unitNo:'شماره واحد',
     loc:'نشانی ملک',total:'مبلغ کل',holder:'نام صاحب حساب',bank:'بانک مقصد',iban:'شبا',card:'شماره کارت',acct:'شماره حساب',
     payAmount:'مبلغ پرداخت',payDate:'تاریخ پرداخت',fromBank:'بانک مبدأ',ref:'شماره پیگیری',schedule:'مبالغ و سررسیدهای رزرو',
     remaining:'مانده رزرو',deadline:'مهلت رزرو',fee:'هزینه انصراف',refund:'مهلت استرداد',support:'تلفن پشتیبانی',
@@ -13,7 +13,7 @@
     section:'بخش ثبتی',registryCity:'شهر ثبتی',landArea:'مساحت عرصه',deed:'شماره سند',municipal:'کد نوسازی',landPost:'کد پستی ملک',
     water:'انشعاب آب',power:'انشعاب برق',gas:'انشعاب گاز',telephone:'خط تلفن',notary:'شماره دفترخانه',notaryAddr:'نشانی دفترخانه',
     district:'منطقه شهرداری',representative:'نام و عنوان نماینده مالکان',city:'شهر تنظیم سند',dur:'مدت به ماه',area:'متراژ واحد',
-    start:'آغاز اجاره',end:'پایان اجاره',handDate:'تاریخ تحویل',depositLabel:'عنوان ودیعه',depositTotal:'ودیعه دریافت‌شده',
+    start:'آغاز اجاره',end:'پایان اجاره',handDate:'تاریخ تحویل',depositLabel:'عنوان ودیعه',depositTotal:'مبلغ توافق‌شده قرض‌الحسنه',
     refundCount:'تعداد اقساط استرداد',coolDays:'مهلت فسخ',payer:'نام پرداخت‌کننده',groupTotal:'جمع اقساط',each:'مبلغ هر قسط',
     count:'تعداد اقساط',first:'اولین سررسید',day:'روز پرداخت',lumpDate:'سررسید تسویه',lumpAmount:'مبلغ تسویه'
   };
@@ -200,13 +200,82 @@
       if(!Array.from(run.children).some(n=>n.localName!=='rPr'))run.remove();
     }
   }
+  function approvedModel(r,k){
+    const res=k==='res', d=r.doc||{}, p=proj(r.proj)||{}, u=unitOf(r.proj,r.unit);
+    const c=cust(r.cust), notes=[], groups={};
+    const moneyWords=value=>value==null||value===''?'':words(num(value));
+    const start=d.start||r.date, months=parseInt(N(r.dur||''),10);
+    const cleanName=a=>a.name==='—'?'':a.name;
+    const person=[d.title==='آقای/خانم'?'':d.title,cleanName(c)].filter(Boolean).join(' ');
+    const v={no:r.no,date:date(r.date),name:cleanName(c),person,father:c.father,nid:c.nid,
+      birth:date(d.birth||c.birth),addr:d.addr||c.addr,phone:d.phone||c.phone,loc:d.loc||p.addr,
+      floor:d.floor??u.floor,block:d.block||u.block,unitNo:d.unitNo||(u.no==='—'?'':u.no),
+      area:d.area||u.area||'',face:u.face,start:date(start),dur:Number.isFinite(months)?F(months):'',
+      end:date(d.end||(months>0&&normJ(start)?addM(start,months):'')),
+      handDate:date(d.handDate||r.hand||u.handDate),deadline:date(r.deadline)};
+    const row=(id,caption,values)=>({id,caption,values});
+    const defaultBank={payName:'فریده بهزادی',payBank:'مسکن',payCard:'6280231545915190',paySheba:'IR930140040000013010694761',payAcct:'13010694761'};
+    const keys={holder:'payName',bank:'payBank',card:'payCard',iban:'paySheba',acct:'payAcct'};
+    const accountId=r.accountId||p.accountId;
+    const hasBank=b=>Object.values(keys).some(key=>b[key]);
+    const base=hasBank(d)?d:accountId?bankDoc(accountId):defaultBank;
+    function bankValues(account){
+      return Object.fromEntries(Object.entries(keys).map(([field,key])=>[field,res&&account[key]?F(account[key]):account[key]]));
+    }
+    Object.assign(v,bankValues(base));
+    if(res){
+      v.total=moneyWords(reserveTotal(r));
+      const pays=(r.pays||[]).filter(pay=>paymentSettlement.settled(pay));
+      if(pays.length!==(r.pays||[]).length)notes.push('فقط پرداخت‌های وصول‌شده در بندهای واریز درج شده‌اند.');
+      function payment(pay,i,key){
+        const account=pay.accountId?bankDoc(pay.accountId):base;
+        return row('payment'+(pay.id||i),'واریز '+F(i+1),{[key]:F(i+1),payAmount:moneyWords(pay.amt),payDate:date(pay.date),payer:pay.payer||pay.name,ref:pay.ref,...bankValues(account)});
+      }
+      groups.receiptOne=[payment(pays[0]||{},0,'receiptOne')];
+      groups.receiptNext=(pays.length>1?pays.slice(1):[{}]).map((pay,i)=>payment(pay,i+1,'receiptNext'));
+      const schedule=(d.schedule||[]).filter(s=>s.amt||s.date);
+      const n=Math.max(2,pays.length);
+      groups.promiseNo=(schedule.length?schedule:[{}]).map((s,i)=>row('promise'+i,'وعده '+F(i+1),{
+        promiseNo:String(n+i+1),dueAmount:moneyWords(s.amt),dueDate:date(s.date),...bankValues(hasBank(s)?s:base)}));
+      v.finalNo=String(n+groups.promiseNo.length+1);
+      v.remaining=moneyWords(d.finalAmount!=null&&d.finalAmount!==''?d.finalAmount:Math.max(0,reserveTotal(r)-rPaid(r)-totalOf(schedule)));
+      v.finalDate=date(d.finalDate||r.deadline);
+      if(r.fine!=null&&num(r.fine)!==40000000)notes.push('مبلغ انصراف پرونده با چهل میلیون تومانِ بند ۳ نسخه حقوقی متفاوت است.');
+    }else{
+      const owners=ownerList(r);
+      groups.partyPerson=owners.map(o=>{
+        const a=cust(o.customer), primary=o.customer===r.cust;
+        return row('o'+o.customer,'مستأجر '+cleanName(a),{partyPerson:(primary?person:cleanName(a))+(owners.length>1?' (سهم '+F(o.share/1000)+' دانگ)':''),
+          nid:a.nid,father:a.father,birth:primary?v.birth:date(a.birth),phone:primary?v.phone:a.phone,addr:primary?v.addr:a.addr});
+      });
+      v.name=owners.map(o=>cleanName(cust(o.customer))).filter(Boolean).join(' و ');
+      const plan=groupInstForLease(r.inst||[]);
+      const deposit=plan.deposits.length?totalOf(plan.deposits):num(d.qarzTotal)||totalOf(d.qarzPays||[]);
+      v.depositTotal=moneyWords(deposit);
+      v.rentTotal=moneyWords(num(r.total)-deposit);
+      const series=[];
+      for(const item of plan.groups.flatMap(g=>g.items)){
+        const day=normJ(item.date||''), prev=series.at(-1);
+        if(prev&&prev.amt===item.amt&&day&&prev.first&&day===addM(prev.first,prev.count)){
+          prev.last=day;prev.count++;
+        }else series.push({amt:item.amt,count:1,first:day,last:day});
+      }
+      groups.count=(series.length?series:[{}]).map((g,i)=>row('series'+i,'اقساط '+F(i+1),{
+        count:g.count?F(g.count):'',each:moneyWords(g.amt),first:date(g.first),last:date(g.last)}));
+      if(plan.lumps.length)notes.push('پرونده سررسید تسویه یکجا دارد و متن مصوب ماده ۵ فقط اقساط ماهانه را پوشش می‌دهد.');
+      if(series.length&&series.reduce((sum,g)=>sum+g.count*num(g.amt),0)!==num(r.total)-deposit)
+        notes.push('جمع اقساط ماده ۵ با کل مال‌الاجاره ماده ۴ یکسان نیست.');
+    }
+    return {v,groups,notes};
+  }
   async function populate(r,k,raw=false){
     if(!cache.has(k)){
-      const response=await fetch('/templates/'+k+'.docx?v=4');
+      const response=await fetch('/templates/'+k+'.docx?v=legal2');
       if(!response.ok)throw Error('قالب Word در دسترس نیست');
       cache.set(k,await response.arrayBuffer());
     }
-    const zip=await JSZip.loadAsync(cache.get(k)), {v,groups,notes}=model(r,k);
+    const approved=k==='res'||k==='lease';
+    const zip=await JSZip.loadAsync(cache.get(k)), {v,groups,notes}=approved?approvedModel(r,k):model(r,k);
     const clauses=new Map();
     const fields=new Map(),overrides=r.sourceFields||{};
     const calculated=new Set(['paymentLine','receiptLine','priceSummary','reserveBalance','depositStatement','rentTotal','depositLabel','dur','area','unitNo','block','floor','phone','addr','acct','card','bank','iban','holder','name','person','partyPerson','nid','father','total','remaining','payAmount','payDate','ref','count','each','groupTotal','first','day','lumpAmount','lumpDate','fee','deadline','depositTotal','schedule','date','no']);
@@ -219,10 +288,11 @@
         t.textContent=t.textContent.replace(token,(_,key)=>{
           const local=scope&&Object.hasOwn(values,key), id=local?scope.id+'_'+key:key;
           const val=local?values[key]:v[key];
-          const locked=['total','rentTotal','depositStatement','reserveBalance','priceSummary','date','no','deadline','fee'].includes(key)||
+          const locked=approved ? (val!=null&&val!=='') : ['total','rentTotal','depositStatement','reserveBalance','priceSummary','date','no','deadline','fee'].includes(key)||
             (calculated.has(key)&&val!=null&&val!=='');
-          const result=!locked&&Object.hasOwn(overrides,id)?overrides[id]:val;
-          if(labels[key]&&(result||key!=='priceSummary'))fields.set(id,{key,id,locked,label:(local?scope.caption+' · ':'')+labels[key],base:val??'',value:result??''});
+          const storedId=approved?'legal_'+id.replace(/[^A-Za-z0-9_-]/gu,ch=>'_'+ch.codePointAt(0).toString(16)+'_'):id;
+          const result=!locked&&Object.hasOwn(overrides,storedId)?overrides[storedId]:val;
+          if(labels[key]&&(result||key!=='priceSummary'))fields.set(storedId,{key,id:storedId,locked,label:(local?scope.caption+' · ':'')+labels[key],base:val??'',value:result??''});
           if(raw){
             const hint={paymentLine:'مبلغ و سررسید تعهد',receiptLine:'شرح واریز، مبلغ، تاریخ و شماره پیگیری',depositReceipt:'رسید پرداخت اولیه',depositDue:'مبلغ و سررسید پرداخت اولیه',reserveBalance:'وصولی و مانده رزرو',priceSummary:'تفکیک مبالغ',depositStatement:'مبلغ توافق‌شده و وصول‌شده'};
             return hint[key]?hint[key]+' '+blank:blank;
@@ -236,7 +306,7 @@
       for(const [index,para] of Array.from(xml.getElementsByTagNameNS(W,'p')).entries()){
         const runs=Array.from(para.getElementsByTagNameNS(W,'t'));
         const original=runs.map(t=>t.textContent).join('').trim();
-        if(!raw&&path==='word/document.xml'&&!original.includes('{{')&&original.length>=35&&original.length<=1000&&
+        if(!approved&&!raw&&path==='word/document.xml'&&!original.includes('{{')&&original.length>=35&&original.length<=1000&&
            !para.getElementsByTagNameNS(W,'p').length&&!para.getElementsByTagNameNS(W,'br').length){
           // Keep saved edits attached to the same clause of the previous reservation template.
           const legacyIndex=k==='res'?({5:7,6:8,7:9,8:10,9:11,10:12,11:13,12:16,13:17,14:18,15:19,16:20,17:21}[index]??index):index;
@@ -258,7 +328,7 @@
         para.remove();
       }
       fill(xml,{},null);
-      formatPage(xml);
+      if(!approved)formatPage(xml);
       zip.file(path,new XMLSerializer().serializeToString(xml));
     }
     return {blob:await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),fields,notes,clauses};
@@ -280,8 +350,13 @@
         body=document.createElement('article');
         page.append(body);
         const foot=footer?footer.cloneNode(true):document.createElement('footer');
+        number++;
         const line=foot.querySelector('p')||foot;
-        line.append(document.createTextNode(' '+F(++number)));
+        if(preview.dataset.kind==='lease'){
+          const walker=document.createTreeWalker(line,NodeFilter.SHOW_TEXT);
+          for(let node;node=walker.nextNode();)node.data=node.data.replace(/(صفحه\s*)[0-9۰-۹]*$|^[0-9۰-۹]+$/u,(match,prefix)=>prefix===undefined?'':prefix);
+          line.append(document.createTextNode(' '+F(number)));
+        }else if(preview.dataset.kind!=='res')line.append(document.createTextNode(' '+F(number)));
         page.append(foot);
         source.before(page);
       }
@@ -323,12 +398,13 @@
   async function mount(){
     const host=document.querySelector('.source-form');if(!host)return;
     const r=docObj(),k=kindOf(), status=host.querySelector('[role=status]'),form=host.querySelector('form'), preview=host.querySelector('.source-preview');
+    preview.dataset.kind=k;
     const btn=a=>host.querySelector('[data-action="'+a+'"]');
     btn('back').onclick=()=>go(k==='res'?'rd':'cd',r.id);
     function download(blob,raw){
       const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=titles[k]+'-'+(raw?'خام':r.no)+'.docx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     }
-    btn('raw').onclick=async()=>{try{if(k==='res'){const response=await fetch('/templates/res-blank.docx');if(!response.ok)throw Error();download(await response.blob(),true);return;}download((await populate(r,k,true)).blob,true)}catch{toast('دریافت فرم خام انجام نشد')}};
+    btn('raw').onclick=async()=>{try{if(k==='res'||k==='lease'){const response=await fetch('/templates/'+k+'-blank.docx?v=legal2');if(!response.ok)throw Error();download(await response.blob(),true);return;}download((await populate(r,k,true)).blob,true)}catch{toast('دریافت فرم خام انجام نشد')}};
     try{
       const {blob,fields,notes,clauses}=await populate(r,k);
       if(!host.isConnected)return;
@@ -352,6 +428,7 @@
         const next={...r.sourceFields};
         for(const input of form.querySelectorAll('input')){
           const f=fields.get(input.dataset.id), value=input.value.trim();
+          if(f.locked)continue;
           if(!value||value===String(f.base))delete next[f.id];else next[f.id]=value;
         }
         for(const input of form.querySelectorAll('[data-clause]')){
@@ -361,9 +438,9 @@
         r.sourceFields=next;if(await persistOk('اطلاعات سند ذخیره شد'))render();
       };
       btn('word').disabled=false;btn('word').onclick=()=>download(blob,false);
-      preview.dataset.kind=k;
       await docx.renderAsync(blob,preview,preview,{className:'source-page',useBase64URL:true,ignoreLastRenderedPageBreak:true});
-      await paginatePreview(preview);
+      preview.dataset.paginating='';
+      try{await paginatePreview(preview)}finally{delete preview.dataset.paginating}
       btn('print').disabled=false;btn('print').onclick=()=>window.print();
     }catch(err){status.textContent='نمایش سند انجام نشد. '+err.message}
   }

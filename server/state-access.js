@@ -1,3 +1,4 @@
+import policy from './workspace-policy.cjs';
 import {allocations} from './payment-checks.js';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {hasPerm, resolveDashKind} from './perms.js';
@@ -15,7 +16,7 @@ function same(a,b){
   return equal(a??null,b??null);
 }
 function legacyAct(user,key,moduleKey){
-  return hasPerm(user,key)||(hasPerm(user,'write')&&hasPerm(user,moduleKey));
+  return policy.permittedOperation(user,key)&&(hasPerm(user,key)||(hasPerm(user,'write')&&hasPerm(user,moduleKey)));
 }
 function paySlice(i){
   return {paid:i?.parts?.some(p=>p.paymentCheck||p.reservePayId)?false:!!i?.paid,pdate:i?.pdate||'',ref:i?.ref||'',parts:i?.parts||[],lateDays:Number(i?.lateDays)||0,lateCalc:Number(i?.lateCalc)||0,lateFee:Number(i?.lateFee)||0,lateNote:i?.lateNote||''};
@@ -77,8 +78,8 @@ function mergeContracts(user,submitted,prior){
   const flags={
     add:legacyAct(user,'cont_add','cont'),
     edit:legacyAct(user,'cont_edit','cont'),
-    payAdd:hasPerm(user,'pay_add')||(hasPerm(user,'write')&&hasPerm(user,'cont')),
-    payEdit:hasPerm(user,'pay_edit')||(hasPerm(user,'write')&&hasPerm(user,'cont')),
+    payAdd:legacyAct(user,'pay_add','cont'),
+    payEdit:legacyAct(user,'pay_edit','cont'),
   };
   if(!flags.add&&!flags.edit&&!flags.payAdd&&!flags.payEdit)return null;
   const prevBy=new Map((prior||[]).map(c=>[c.id,c]));
@@ -110,8 +111,8 @@ function mergeContracts(user,submitted,prior){
 function mergeReservations(user,submitted,prior){
   const full=legacyAct(user,'res_write','res');
   if(full)return submitted;
-  const payAdd=hasPerm(user,'pay_add')||(hasPerm(user,'write')&&hasPerm(user,'res'));
-  const payEdit=hasPerm(user,'pay_edit')||(hasPerm(user,'write')&&hasPerm(user,'res'));
+  const payAdd=legacyAct(user,'pay_add','res');
+  const payEdit=legacyAct(user,'pay_edit','res');
   if(!payAdd&&!payEdit)return null;
   const prevBy=new Map((prior||[]).map(r=>[r.id,r]));
   if((submitted||[]).length!==(prior||[]).length)throw new AppError('اجازه ثبت یا حذف رزرو را ندارید',403);
@@ -143,7 +144,7 @@ export function scopedState(user,data){
     const rows=data[key];
     view[key]=[];
     if(key==='customers'&&(aggregate||deals||hasPerm(user,'acct')||hasPerm(user,'lead')))
-      view[key]=rows.map(r=>pick(r,deals?['id','name','nid','phone','father','addr','postal']:['id','name']));
+      view[key]=rows.map(r=>pick(r,deals?['id','name','nid','phone','father','addr','postal','birth']:['id','name']));
     if(key==='projects'&&(aggregate||deals||hasPerm(user,'lead')||hasPerm(user,'cont_add')))
       view[key]=rows.map(r=>({...pick(r,['id','name','addr',...(showPrices?['accountId']:[]),...(hasPerm(user,'lead')?['vcName','vcPhone','vcNote']:[])]),units:(r.units||[]).map(u=>pick(u,unitKeys))}));
     if(!aggregate)continue;
@@ -172,9 +173,49 @@ export function scopedState(user,data){
   }
   return view;
 }
+function checkOperationLimits(user,before,after){
+  if(!user.blocked?.length||user.role==='admin')return after;
+  const requireOp=key=>{
+    if(!policy.permittedOperation(user,key))throw new AppError('اجازه انجام این تغییر را ندارید',403);
+  };
+  const collections={
+    leads:['lead_create','lead_remove'],projects:['project_create','project_remove'],
+    customers:['customer_create','customer_remove'],contracts:[null,'contract_remove'],
+    reservations:['reserve_create','reserve_remove']
+  };
+  for(const [kind,[add,remove]] of Object.entries(collections)){
+    const old=new Map((before[kind]||[]).map(r=>[r.id,r]));
+    for(const row of after[kind]||[]){
+      const prev=old.get(row.id);
+      if(!prev){if(add)requireOp(add);continue}
+      old.delete(row.id);
+      const changed=(...keys)=>keys.some(k=>!same(prev[k],row[k]));
+      if(kind==='leads'){
+        const profile=changed('name','phone','rep','src','proj','loan','note','next');
+        if(profile)requireOp('lead_profile');
+        if(changed('stage','visitAt','visitDoneAt'))requireOp('lead_stage');
+        if(changed('cust'))requireOp('lead_convert');
+        if(!profile&&!changed('cust','stage','visitAt','visitDoneAt')&&changed('h'))requireOp('lead_follow');
+      }else if(kind==='customers'){
+        if(changed('kyc'))requireOp('customer_identity');
+        if(changed('notes'))requireOp('customer_notes');
+      }else if(kind==='contracts'){
+        if(changed('no'))requireOp('contract_number');
+        if(changed('doc','sourceFields'))requireOp('contract_terms');
+      }else if(kind==='reservations'&&changed('doc','sourceFields'))requireOp('reserve_terms');
+      else if(kind==='projects'&&changed('units'))requireOp('unit_change');
+    }
+    if(old.size)requireOp(remove);
+  }
+  for(const [key,op] of [['parties','party_change'],['checks','check_change'],['ledger','ledger_change']]){
+    if(!equal(before[key]||[],after[key]||[]))requireOp(op);
+  }
+  if(!equal(before.cfg?.accounts||[],after.cfg?.accounts||[]))requireOp('account_change');
+  return after;
+}
 export function mergeState(user,raw,prior){
   if(!raw||typeof raw!=='object'||!Array.isArray(raw.projects)||!Array.isArray(raw.customers)||!Array.isArray(raw.contracts)||!Array.isArray(raw.reservations))throw new AppError('اطلاعات ارسالی ناقص است');
-  if(hasPerm(user,'admin'))return raw;
+  if(hasPerm(user,'admin'))return checkOperationLimits(user,prior,raw);
   const data={...raw,cfg:{...raw.cfg}};
   const visible=scopedState(user,prior);
   const open={
@@ -199,7 +240,7 @@ export function mergeState(user,raw,prior){
     for(const r of submitted){
       const other=byId.get(r.id);
       if(!other)throw new AppError('اجازه تغییر این پرونده را ندارید',403);
-      for(const k of ['name','no','date','total','cust','unit','proj','note','owners','amt','phone','nid']){
+      for(const k of ['name','no','date','total','cust','unit','proj','note','owners','amt','phone','nid','birth']){
         if(!equal(r[k],other[k]))throw new AppError('اجازه ویرایش '+labels[key]+' را ندارید',403);
       }
     }
@@ -208,7 +249,7 @@ export function mergeState(user,raw,prior){
   if(!hasPerm(user,'cont')||!(hasPerm(user,'write')||hasPerm(user,'cont_add')||hasPerm(user,'cont_edit')))data.cfg.drafts=prior.cfg.drafts;
   if(!hasPerm(user,'acct'))data.cfg.accounts=prior.cfg.accounts;
   for(const k of ['fine','days','autoLegal','legalDays'])data.cfg[k]=prior.cfg[k];
-  return data;
+  return checkOperationLimits(user,prior,data);
 }
 export function changes(before,after,user,normalized=false){
   const events=[],prior=normalized?before:validateState(before);

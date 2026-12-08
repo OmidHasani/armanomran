@@ -2,6 +2,7 @@ import settlementIndex from './settlement.cjs';
 import {validateChecks} from './payment-checks.js';
 import sanitizeHtml from 'sanitize-html';
 import { z } from 'zod';
+import { todayJ, toDate } from './dates.js';
 
 export class AppError extends Error {
   constructor(message, status = 400) {
@@ -117,6 +118,13 @@ const KYC_KEYS = [
   'فرم اعلام پرداخت امضاشده',
 ];
 
+const birthDate = jdateOrEmpty.refine((value) => {
+  if (!value) return true;
+  const [year, month] = value.split('/').map(Number);
+  const nextMonth = month === 12 ? `${year + 1}/01/01` : `${year}/${month + 1}/01`;
+  return dateRe.test(value) && year >= 1301 && value <= todayJ() && toDate(value) < toDate(nextMonth);
+}, 'تاریخ تولد نامعتبر است').optional();
+
 const customerSchema = z.object({
   id,
   name: z.string().trim().min(1).max(200),
@@ -124,6 +132,7 @@ const customerSchema = z.object({
   father: text(200),
   nid: z.string().trim().min(1).max(30),
   bc: text(30),
+  birth: birthDate,
   phone: z.string().trim().min(3).max(30),
   addr: text(1000),
   kyc: z.record(z.boolean()).optional(),

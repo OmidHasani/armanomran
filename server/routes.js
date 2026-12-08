@@ -24,7 +24,8 @@ import {
   syncLegalReferrals,
   updateLegalStatus,
 } from './legal.js';
-import { User, LegalCase } from './models.js';
+import policy from './workspace-policy.cjs';
+import { User, LegalCase, Lead } from './models.js';
 import {
   DASH_KINDS,
   canSaveState,
@@ -33,7 +34,7 @@ import {
   normalizePerms,
   normalizeRole,
   normalizeUnitIds,
-  PERM_DEFS,
+  normalizeBlocked, PERM_DEFS,
   publicUser,
   ROLE_DEFAULTS,
   ROLES,
@@ -49,7 +50,7 @@ import {
 } from './units.js';
 import { AppError } from './validate.js';
 import {
-  seeWorkNotice,
+  serializeCase, canAccessCase, legalUnitId, seeWorkNotice,
   addWorkFollowUp,
   assignWorkCase,
   CASE_KINDS,
@@ -83,7 +84,7 @@ async function unitAccess(user){
   user.$locals=user.$locals||{};
   user.$locals.unitPerms=[...new Set(units.flatMap(u=>u.perms||[]))].filter(p=>p!=='admin');
   const kinds=units.map(u=>normalizeDashKind(u.dashKind)).filter(Boolean);
-  user.$locals.dashKind=kinds.includes('legal')?'legal':kinds.includes('contracts')?'contracts':kinds.includes('manage')?'manage':'';
+  user.$locals.dashKind=kinds.includes('legal')?'legal':kinds.includes('contracts')?'contracts':kinds.includes('sales')?'sales':kinds.includes('manage')?'manage':'';
   const headed=await MembershipUnit.find({headId:uid,active:{$ne:false}}).select('_id').lean();
   user.$locals.headOfUnitIds=[...new Set(headed.map(u=>String(u._id)))];
   user.$locals.isUnitHead=user.$locals.headOfUnitIds.length>0;
@@ -120,6 +121,7 @@ function canRefer(user) {
 }
 
 function canInbox(user) {
+  if(!policy.permittedOperation(user,'inbox'))return false;
   return hasPerm(user, 'inbox') || hasPerm(user, 'legal') || hasPerm(user, 'admin')
     || normalizeUnitIds(user.unitIds).length > 0
     || !!user.$locals?.isUnitHead || normalizeUnitIds(user.$locals?.headOfUnitIds).length > 0;
@@ -301,10 +303,11 @@ api.get('/users', requireAuth, requirePerm('admin'), wrap(async (req, res) => {
     const kinds = mine.map((u) => normalizeDashKind(u.dashKind)).filter(Boolean);
     user.$locals = {
       unitPerms: [...new Set(mine.flatMap((u) => u.perms || []))].filter((p) => p !== 'admin'),
-      dashKind: kinds.includes('legal') ? 'legal' : kinds.includes('contracts') ? 'contracts' : kinds.includes('manage') ? 'manage' : '',
+      dashKind: kinds.includes('legal') ? 'legal' : kinds.includes('contracts') ? 'contracts' : kinds.includes('sales')?'sales':kinds.includes('manage') ? 'manage' : '',
     };
     return {
       ...publicUser(user),
+      personalPerms:normalizePerms(user.role,user.perms),
       lastLoginAt: user.lastLoginAt || null,
     };
   }));
@@ -340,7 +343,7 @@ api.post('/users', requireAuth, requirePerm('admin'), wrap(async (req, res) => {
       username,
       name,
       role,
-      perms,
+      perms, blocked:normalizeBlocked(req.body.blocked),
       unitIds,
       active,
       jobTitle:String(req.body.jobTitle||'').slice(0,100),phone:String(req.body.phone||'').slice(0,40),
@@ -373,7 +376,8 @@ api.put('/users/:id', requireAuth, requirePerm('admin'), wrap(async (req, res) =
   if(req.body.phone!==undefined)user.phone=String(req.body.phone).slice(0,40);
   user.name = name;
   user.role = role;
-  user.perms = normalizePerms(role, req.body?.perms);
+  if(req.body.perms!==undefined||req.body.role!==undefined)user.perms = normalizePerms(role, req.body.perms??user.perms);
+  if(req.body.blocked!==undefined)user.blocked=normalizeBlocked(req.body.blocked);
   if (Array.isArray(req.body?.unitIds)) {
     user.unitIds = normalizeUnitIds(req.body.unitIds);
   }
@@ -419,6 +423,24 @@ api.get('/referral-sources', requireAuth, wrap(async (req,res)=>{
 const Reminder=mongoose.model('FollowReminder',new mongoose.Schema({_id:String,user:{type:String,index:true},key:String,until:Number},{versionKey:false}));
 api.get('/follow-reminders',requireAuth,wrap(async(req,res)=>{
   res.json(await Reminder.find({user:String(req.user._id),until:{$gt:Date.now()}}).distinct('key'));
+}));
+// Check the selected reminder against current ownership, even when the open tab has an older dossier.
+api.post('/follow-reminders/check',requireAuth,wrap(async(req,res)=>{
+  const key=String(req.body?.key||'');
+  const [kind,id,part,date]=key.split('|');
+  if(!id||key.length>190)return res.json(false);
+  if(kind==='lead'){
+    if(!hasPerm(req.user,'lead')&&!hasPerm(req.user,'lead_write')&&!hasPerm(req.user,'admin'))return res.json(false);
+    const {leadAliases}=await sessionUser(req.user);
+    return res.json(Boolean(await Lead.exists({_id:id,rep:{$in:leadAliases},next:part,stage:{$lt:8}})));
+  }
+  if(kind!=='case'||!canInbox(req.user)&&!hasPerm(req.user,'legal'))return res.json(false);
+  const doc=await LegalCase.findById(id).lean();
+  if(!doc||doc.removedAt||doc.status==='done')return res.json(false);
+  const c=serializeCase(doc),f=c.timeline.find(e=>e.type==='follow')||c.follows[0];
+  const related=policy.referralParticipant(c,String(req.user._id),normalizeUnitIds(req.user.unitIds));
+  if(!related||!f||String(f.id||'')!==part||f.next!==date)return res.json(false);
+  res.json(canAccessCase(req.user,doc,hasPerm(req.user,'legal')?await legalUnitId():''));
 }));
 api.post('/follow-reminders',requireAuth,wrap(async(req,res)=>{
   const {key,action}=req.body||{};
