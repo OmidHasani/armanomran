@@ -1,0 +1,331 @@
+/* Accounting modals — inherit unified dlg.css skin */
+#modal .box.acct-dialog{max-width:560px;width:min(560px,100%)}
+
+/* Accounting UI — exact match of حسابداری(1).html, scoped under #main .acct-ui */
+#main .acct-ui{
+  --okbg:var(--ok-soft,#E4F4F1);
+  --warnbg:var(--warn-soft,#FDF2E1);
+  --badbg:var(--bad-soft,#FCEBE9);
+  --blue:#2A5F7E;
+  --bluebg:#E5F0F7;
+  --sh:var(--shadow);
+  width:100%;
+  max-width:1040px;
+  margin:0 auto;
+  padding:0 0 48px;
+  color:var(--ink);
+  font:400 14px/1.7 Vazirmatn,Tahoma,sans-serif;
+  box-sizing:border-box;
+}
+#main[data-view="ad"] .acct-ui,
+#main[data-view="acct"] .acct-ui{max-width:960px}
+html.theme-dark #main .acct-ui,
+html[data-theme="dark"] #main .acct-ui{
+  --blue:#7AA7FF;
+  --bluebg:#1A2433;
+  --sh:none;
+}
+@media(prefers-color-scheme:dark){
+  html:not([data-theme="light"]) #main .acct-ui{
+    --blue:#7AA7FF;
+    --bluebg:#1A2433;
+    --sh:none;
+  }
+}
+
+#main .acct-ui .head{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+#main .acct-ui .head h1{margin:0;font-size:24px;font-weight:700;letter-spacing:-.01em}
+#main .acct-ui .sub{color:var(--mut);font-size:13px;margin-top:2px}
+#main .acct-ui .ha{display:flex;gap:8px;align-items:center;margin-inline-start:auto;flex-wrap:wrap}
+#main .acct-ui .btn{
+  height:38px;background:var(--brand);color:#fff;border:0;border-radius:10px;padding:0 16px;
+  font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;font:inherit;
+  box-shadow:none;transition:opacity .15s ease,background .15s ease,border-color .15s ease,color .15s ease
+}
+#main .acct-ui .btn:hover{opacity:.92;background:var(--brand);border-color:transparent;color:#fff}
+#main .acct-ui .btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+#main .acct-ui .btn.ghost:hover{opacity:1;background:var(--hover);border-color:var(--line);color:var(--ink)}
+#main .acct-ui .btn.soft{background:var(--soft);color:var(--brand);border:0}
+#main .acct-ui .btn.soft:hover{opacity:1;background:var(--soft);border-color:transparent;color:var(--brand)}
+#main .acct-ui .btn.dg{background:var(--bad);color:#fff}
+#main .acct-ui .btn.dg:hover{opacity:.92;background:var(--bad);border-color:transparent;color:#fff}
+#main .acct-ui .btn.sm{height:32px;padding:0 12px;font-size:12.5px;border-radius:8px}
+#main .acct-ui .ib{
+  width:38px;height:38px;border:0;background:none;border-radius:10px;cursor:pointer;
+  display:grid;place-items:center;color:var(--mut)
+}
+#main .acct-ui .ib:hover{background:var(--hover);color:var(--ink)}
+#main .acct-ui .thw{position:relative}
+#main .acct-ui .pop{
+  position:absolute;top:46px;inset-inline-end:0;width:260px;background:var(--card);
+  border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 40px rgba(10,25,18,.16);padding:14px;z-index:30
+}
+#main .acct-ui .pop[hidden]{display:none}
+#main .acct-ui .lb2{font-size:12px;color:var(--mut);margin:2px 2px 8px}
+#main .acct-ui .seg{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--bg);
+  border:1px solid var(--line);border-radius:12px;padding:3px
+}
+#main .acct-ui .seg button{border:0;background:none;border-radius:9px;height:30px;cursor:pointer;font-size:12.5px;color:var(--mut);font:inherit}
+#main .acct-ui .seg button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
+/* Tabs — straight flush underline (same as پرونده مشتری) */
+#main .acct-ui .tabs{
+  display:flex;
+  gap:24px;
+  border-bottom:1px solid var(--line);
+  margin-bottom:18px;
+  overflow-x:auto;
+  scrollbar-width:none;
+  align-items:stretch;
+}
+#main .acct-ui .tabs::-webkit-scrollbar{display:none}
+#main .acct-ui .tabs button{
+  position:relative;
+  border:0!important;
+  border-radius:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  outline:none;
+  padding:10px 0 12px!important;
+  margin:0!important;
+  color:var(--mut);
+  cursor:pointer;
+  white-space:nowrap;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  font:inherit;
+  font-weight:600;
+  line-height:1.4;
+}
+#main .acct-ui .tabs button:hover,
+#main .acct-ui .tabs button:focus,
+#main .acct-ui .tabs button:focus-visible{
+  background:transparent!important;
+  border:0!important;
+  box-shadow:none!important;
+  outline:none!important;
+  color:var(--ink);
+}
+#main .acct-ui .tabs button[aria-selected=true]{
+  color:var(--ink);
+  border-bottom:0!important;
+}
+#main .acct-ui .tabs button[aria-selected=true]::after{
+  content:"";
+  position:absolute;
+  left:0;
+  right:0;
+  bottom:-1px;
+  height:2px;
+  background:var(--brand, var(--acc));
+  border-radius:0;
+  pointer-events:none;
+}
+#main .acct-ui .tabs b{font-size:12px;font-weight:400;color:var(--mut)}
+
+#main .acct-ui .kpis{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:var(--card);
+  border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);margin-bottom:20px;overflow:hidden
+}
+#main .acct-ui .kpi{
+  display:flex;flex-direction:column-reverse;gap:6px;border:0;border-radius:0;box-shadow:none;
+  background:none;padding:20px 22px;border-inline-start:1px solid var(--line);text-align:start;
+  cursor:pointer;width:100%;color:inherit;font:inherit
+}
+#main .acct-ui .kpi:first-child{border-inline-start:0}
+#main .acct-ui .kpi:hover{background:var(--hover)}
+#main .acct-ui .kpi span{margin:0;font-size:12.5px;color:var(--mut)}
+#main .acct-ui .kpi b{
+  font-size:clamp(18px,1.9vw,24px);font-weight:700;color:var(--ink);
+  letter-spacing:-.02em;font-variant-numeric:tabular-nums
+}
+#main .acct-ui .kpi.hot b{color:var(--bad)}
+#main .acct-ui .kpi.hot span{color:var(--mut)}
+
+#main .acct-ui .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+#main .acct-ui .search{position:relative;width:260px;max-width:100%;flex:0 0 auto}
+#main .acct-ui .search input,
+#main .acct-ui .tools select,
+#main .acct-ui .chip{
+  height:38px;border:1px solid var(--line);border-radius:10px;background:var(--card);
+  padding:0 12px;color:var(--ink);font:inherit
+}
+#main .acct-ui .search input{width:100%;padding-inline-start:38px}
+#main .acct-ui .search input:focus,
+#main .acct-ui .tools select:focus{outline:none;border-color:var(--brand)}
+#main .acct-ui .search svg{position:absolute;inset-inline-start:13px;top:11px;color:var(--mut);pointer-events:none}
+#main .acct-ui .tools select{min-width:130px;max-width:170px;flex:0 0 auto}
+#main .acct-ui .chip{
+  display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 14px;cursor:pointer;
+  color:var(--mut);white-space:nowrap;flex:0 0 auto;font-weight:500;background:var(--card)
+}
+#main .acct-ui .chip b{font-weight:400;color:inherit}
+#main .acct-ui .chip[aria-pressed=true]{background:var(--soft);border-color:var(--brand);color:var(--brand);font-weight:600}
+
+#main .acct-ui .split{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;margin-bottom:16px}
+#main .acct-ui .pn{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);overflow:hidden}
+#main .acct-ui .pn>header{display:flex;align-items:center;gap:8px;padding:14px 18px;border-bottom:1px solid var(--line)}
+#main .acct-ui .pn>header h3{margin:0;font-size:14px;font-weight:600}
+#main .acct-ui .pn>header .sp{flex:1}
+#main .acct-ui .link{background:none;border:0;padding:0;color:var(--brand);font-weight:600;cursor:pointer;font:inherit}
+#main .acct-ui .link.sm{font-size:12.5px;font-weight:500;color:var(--mut)}
+#main .acct-ui .link.sm:hover{color:var(--brand)}
+
+#main .acct-ui .ls{list-style:none;padding:0;margin:0}
+#main .acct-ui .li{display:flex;align-items:center;gap:14px;padding:13px 18px;cursor:pointer}
+#main .acct-ui .li+.li{border-top:1px solid var(--line)}
+#main .acct-ui .li:hover{background:var(--hover)}
+#main .acct-ui .mn{flex:1;min-width:0}
+#main .acct-ui .mn b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#main .acct-ui .mn small{display:block;color:var(--mut);font-size:12px;line-height:1.6}
+#main .acct-ui .ico{
+  width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none;
+  background:var(--hover);color:var(--mut)
+}
+#main .acct-ui .ico.in{background:var(--okbg);color:var(--ok)}
+#main .acct-ui .amt{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+#main .acct-ui .amt.in{color:var(--ok)}
+#main .acct-ui .rt{display:grid;justify-items:end;gap:4px}
+#main .acct-ui .db{
+  width:46px;height:46px;border-radius:10px;display:grid;place-content:center;text-align:center;
+  line-height:1.2;flex:none;background:var(--hover);color:var(--mut)
+}
+#main .acct-ui .db b{font-size:16px;font-weight:700}
+#main .acct-ui .db i{font-style:normal;font-size:10.5px}
+#main .acct-ui .db.open{background:var(--bluebg);color:var(--blue)}
+#main .acct-ui .db.soon{background:var(--warnbg);color:var(--warn)}
+#main .acct-ui .db.overdue,#main .acct-ui .db.bounced{background:var(--badbg);color:var(--bad)}
+#main .acct-ui .db.cleared{background:var(--okbg);color:var(--ok)}
+#main .acct-ui .av,
+#main .acct-ui .av.s{display:none!important}
+#main .acct-ui .bal{font-size:12.5px;color:var(--mut);white-space:nowrap}
+#main .acct-ui .bal.dr{color:var(--warn)}
+#main .acct-ui .bal.cr{color:var(--blue)}
+#main .acct-ui .tag{
+  display:inline-flex;align-items:center;font-size:11.5px;font-weight:600;
+  border-radius:6px;padding:1px 8px;white-space:nowrap
+}
+#main .acct-ui .tag.in{background:var(--soft);color:var(--brand)}
+#main .acct-ui .tag.out{background:var(--hover);color:var(--mut)}
+#main .acct-ui .tag.open{background:var(--bluebg);color:var(--blue)}
+#main .acct-ui .tag.soon{background:var(--warnbg);color:var(--warn)}
+#main .acct-ui .tag.overdue,#main .acct-ui .tag.bounced{background:var(--badbg);color:var(--bad)}
+#main .acct-ui .tag.cleared{background:var(--okbg);color:var(--ok)}
+#main .acct-ui .tag.closed{background:var(--hover);color:var(--mut)}
+#main .acct-ui .money{font-weight:600;font-variant-numeric:tabular-nums;color:var(--brand);white-space:nowrap}
+#main .acct-ui .quiet{padding:28px 16px;text-align:center;color:var(--mut);font-size:13px;margin:0}
+
+#main .acct-ui .banks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#main .acct-ui .bank{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:var(--sh)}
+#main .acct-ui .bank h4{margin:0 0 4px;font-size:14px}
+#main .acct-ui .bank small{color:var(--mut)}
+#main .acct-ui .bank b{display:block;margin-top:10px;font-size:20px;color:var(--ink)}
+#main .acct-ui .bank .bank-acts{display:flex;gap:6px;margin-top:12px}
+
+#main .acct-ui .back{
+  display:inline-flex;gap:4px;align-items:center;background:none;border:0;color:var(--mut);
+  cursor:pointer;padding:6px 0;margin-bottom:18px;font:inherit;box-shadow:none;height:auto
+}
+#main .acct-ui .back:hover{color:var(--ink);background:none;border-color:transparent}
+#main .acct-ui .dtop{
+  display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;margin-bottom:18px
+}
+#main .acct-ui .dwho{flex:1 1 220px;min-width:0}
+#main .acct-ui .dtop h1{
+  margin:0;font-size:clamp(20px,2.2vw,26px);font-weight:700;line-height:1.35;
+  color:var(--ink);letter-spacing:-.01em
+}
+#main .acct-ui .meta{
+  display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;
+  color:var(--mut);font-size:13px
+}
+/* Kill global .note card chrome inside accounting */
+#main .acct-ui .note,
+#main .acct-ui .dnote{
+  margin:0;padding:0;border:0;background:none;border-radius:0;box-shadow:none;
+  color:var(--mut);font-size:13px;line-height:1.7
+}
+#main .acct-ui .dwho .dnote{margin-top:8px}
+#main .acct-ui .dtop + .payrow + .dnote,
+#main .acct-ui > .dnote{margin:0 0 16px}
+#main .acct-ui .acts{
+  display:flex;gap:8px;margin:0;flex-wrap:wrap;align-items:center;flex:0 1 auto
+}
+#main .acct-ui .payrow{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px
+}
+#main .acct-ui .paycell{
+  background:var(--card);border:1px solid var(--line);border-radius:14px;
+  padding:14px 16px;box-shadow:var(--sh);min-width:0
+}
+#main .acct-ui .paycell small{
+  display:block;color:var(--mut);font-size:12px;margin:0 0 6px;line-height:1.4
+}
+#main .acct-ui .paycell b{
+  display:block;font-size:18px;font-weight:700;color:var(--brand);
+  font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.3
+}
+#main .acct-ui .paycell.rem b{color:var(--warn)}
+#main .acct-ui .dgrid{
+  display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start
+}
+#main .acct-ui .side{
+  min-width:0;width:auto;height:auto;position:static;overflow:visible;
+  display:block;flex:none;align-self:start;
+  margin:0;padding:0;background:transparent;border:0;color:inherit
+}
+#main .acct-ui .side .pn,
+#main .acct-ui .info-card{
+  height:auto;align-self:start;flex:none;
+  padding:18px 20px;box-shadow:var(--sh)
+}
+#main .acct-ui .info-card>h3,
+#main .acct-ui .side .pn>h3{
+  margin:0 0 14px;font-size:13px;font-weight:600;color:var(--mut);letter-spacing:0
+}
+#main .acct-ui .kv{
+  display:grid;gap:0;margin:0;padding:0
+}
+#main .acct-ui .kv > div{
+  display:flex;justify-content:space-between;align-items:center;gap:16px;
+  padding:10px 0;border-top:1px solid var(--line)
+}
+#main .acct-ui .kv > div:first-child{border-top:0;padding-top:0}
+#main .acct-ui .kv > div:last-child{padding-bottom:0}
+#main .acct-ui .kv dt,
+#main .acct-ui .kv small{
+  margin:0;color:var(--mut);font-size:12.5px;font-weight:400;flex:none
+}
+#main .acct-ui .kv dd,
+#main .acct-ui .kv b{
+  margin:0;font-size:13px;font-weight:600;color:var(--ink);text-align:left;
+  min-width:0;font-variant-numeric:tabular-nums;line-height:1.45
+}
+#main .acct-ui .tbl-wrap{overflow:auto}
+#main .acct-ui table{width:100%;border-collapse:collapse;min-width:520px;background:transparent;box-shadow:none}
+#main .acct-ui th,#main .acct-ui td{
+  padding:11px 14px;text-align:right;border:0;border-top:1px solid var(--line);
+  border-bottom:0;vertical-align:middle;white-space:nowrap
+}
+#main .acct-ui th{font-size:11.5px;font-weight:600;color:var(--mut);background:var(--bg);border-top:0}
+#main .acct-ui td{font-size:13px;color:var(--ink);background:transparent}
+#main .acct-ui tr:hover td{background:var(--hover)}
+#main .acct-ui .chip:hover{border-color:var(--brand);background:var(--card);color:var(--ink)}
+#main .acct-ui .chip[aria-pressed=true]:hover{background:var(--soft);border-color:var(--brand);color:var(--brand)}
+
+@media(max-width:980px){
+  #main .acct-ui .kpis,#main .acct-ui .banks,#main .acct-ui .payrow{grid-template-columns:1fr 1fr}
+  #main .acct-ui .split,#main .acct-ui .dgrid{grid-template-columns:1fr}
+  #main .acct-ui .kpi{border-inline-start:0;border-top:1px solid var(--line)}
+  #main .acct-ui .kpi:nth-child(-n+2){border-top:0}
+}
+@media(max-width:720px){
+  #main .acct-ui{padding:0 0 40px}
+  #main .acct-ui .kpis,#main .acct-ui .banks,#main .acct-ui .payrow{grid-template-columns:1fr}
+  #main .acct-ui .search{width:100%}
+  #main .acct-ui .ha{width:100%;margin-inline-start:0}
+  #main .acct-ui .btn.add{margin-inline-start:auto}
+  #main .acct-ui .acts{width:100%}
+}

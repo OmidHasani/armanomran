@@ -45,7 +45,7 @@
     return `<div class="crm-snap">
       <div class="crm-snap-h">اطلاعات متصل از سامانه</div>
       <div class="crm-snap-grid">
-        <div><span>مشتری</span><b>${esc(cu.name || '—')}</b></div>
+        <div><span>مشتری</span><b>${esc(typeof custLabel === 'function' ? custLabel(cu) : (cu.name || '—'))}</b></div>
         <div><span>کد ملی</span><b>${F(cu.nid || '—')}</b></div>
         <div><span>نام پدر</span><b>${esc(cu.father || '—')}</b></div>
         <div><span>همراه</span><b>${F(cu.phone || '—')}</b></div>

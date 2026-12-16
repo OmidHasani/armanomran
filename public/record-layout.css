@@ -46,15 +46,15 @@
 @media screen and (max-width:620px) {
   .reserve-record .reservation-actions { width:100%; }
   .reserve-record .reservation-actions>button,.reservation-actions .action-menu>summary { font-size:12px; padding-inline:8px; }
-  .inbox-toolbar,.inbox-tools,.inbox-filter { width:100%; }
-  .inbox-scopes { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .inbox-scopes button { min-height:40px; white-space:normal; }
+  .inbox-shell:not(.ri-shell) .inbox-toolbar,.inbox-shell:not(.ri-shell) .inbox-tools,.inbox-shell:not(.ri-shell) .inbox-filter { width:100%; }
+  .inbox-shell:not(.ri-shell) .inbox-scopes { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .inbox-shell:not(.ri-shell) .inbox-scopes button { min-height:40px; white-space:normal; }
   .inbox-hero { align-items:flex-start; }
   .inbox-hero-actions { width:100%; }
-  .inbox-hero-actions button { min-height:40px; }
+  .inbox-hero-actions button:not(.ri-ib) { min-height:40px; }
   .inbox-shell .flow-rail { gap:6px; }
   .referral-detail .record-head h2 { flex:1 1 12rem; }
-  .referral-detail .follow-entry .grid { grid-template-columns:minmax(0,1fr); gap:0; }
+  .referral-detail .follow-entry .grid,.ri-detail .follow-entry .grid { grid-template-columns:minmax(0,1fr); gap:0; }
 }
 @media screen {
   .due-ticket.followup-ticket {

@@ -140,9 +140,9 @@ function briefV() {
     <header class="brief-head">
       <div>
         <h2>گزارش‌نویسی</h2>
-        <p class="brief-note">گزارش‌های خود و گزارش‌های منتشرشده برای شما.</p>
+        <p class="brief-sub">گزارش‌های خود و گزارش‌های منتشرشده برای شما.</p>
       </div>
-      <button type="button" class="pri" onclick="openBriefNew()">گزارش جدید</button>
+      <button type="button" class="btn pri" onclick="openBriefNew()">＋ گزارش جدید</button>
     </header>
     <div class="brief-tools">
       <input class="sb brief-search" type="search" aria-label="جستجوی گزارش‌ها" placeholder="جستجو در عنوان، متن، نویسنده یا واحد" value="${esc(briefQuery)}" oninput="searchBriefs(this.value)">
@@ -300,7 +300,7 @@ function briefPublish(state, units, fresh) {
   }).join('');
   return `<fieldset class="brief-publish" onchange="syncBriefPublish(this)">
     <legend>انتشار</legend>
-    <p class="brief-note">${fresh ? 'این انتخاب برای گزارش بعدی شما ذخیره می‌شود، تا وقتی خودتان عوضش کنید.' : 'تغییر انتشار فقط همین گزارش را عوض می‌کند.'}</p>
+    <div class="brief-hint">${fresh ? 'این انتخاب برای گزارش بعدی شما ذخیره می‌شود، تا وقتی خودتان عوضش کنید.' : 'تغییر انتشار فقط همین گزارش را عوض می‌کند.'}</div>
     <div class="brief-modes" role="radiogroup" aria-label="نوع انتشار">
       <label class="brief-choice${state.mode === 'private' ? ' on' : ''}">
         <input type="radio" name="visibility" value="private" ${state.mode === 'private' ? 'checked' : ''}>
@@ -323,7 +323,7 @@ function briefPublish(state, units, fresh) {
         </label>
       </div>
       <div class="brief-pick"${state.mode === 'private' || state.scope !== 'units' ? ' hidden' : ''}>
-        ${cards || `<p class="brief-note">${esc(BRIEF_OPTIONS_ERR || 'واحدی که عضوش گزارش‌نویسی داشته باشد پیدا نشد.')}${BRIEF_OPTIONS_ERR ? ' <button type="button" onclick="loadBriefOptions(true)">تلاش دوباره</button>' : ''}</p>`}
+        ${cards || `<div class="brief-hint">${esc(BRIEF_OPTIONS_ERR || 'واحدی که عضوش گزارش‌نویسی داشته باشد پیدا نشد.')}${BRIEF_OPTIONS_ERR ? ' <button type="button" class="btn ghost" onclick="loadBriefOptions(true)">تلاش دوباره</button>' : ''}</div>`}
       </div>
     </div>
     <p class="brief-reach">${esc(reachFromState(state, units))}</p>
@@ -345,14 +345,19 @@ function briefMeta(row) {
 function briefReader(row) {
   return `<section class="brief-page">
     <article class="brief-read">
-      <div class="brief-actions">
-        <button type="button" onclick="go('brief')">بازگشت به فهرست</button>
-        ${row.mine ? '<button type="button" class="pri" onclick="editBrief()">ویرایش</button>' : ''}
-      </div>
-      <h2>${esc(row.title)}</h2>
-      ${briefMeta(row)}
-      <p class="brief-note">${row.mine ? 'این گزارش برای شما قابل ویرایش است. هر ذخیره، متن قبلی و ساعت تغییر را در امنیت و اطلاعات پنل مدیریت ثبت می‌کند.' : 'این گزارش برای شما منتشر شده است. فقط نویسنده‌اش می‌تواند آن را ویرایش کند.'}</p>
-      <p class="brief-body">${esc(row.body || '')}</p>
+      <header class="brief-form-hd">
+        <div class="brief-tile" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6"/></svg></div>
+        <div>
+          <h2>${esc(row.title)}</h2>
+          ${briefMeta(row)}
+        </div>
+      </header>
+      <div class="brief-hint">${row.mine ? 'این گزارش برای شما قابل ویرایش است. هر ذخیره در امنیت و اطلاعات ثبت می‌شود.' : 'این گزارش برای شما منتشر شده است. فقط نویسنده‌اش می‌تواند آن را ویرایش کند.'}</div>
+      <div class="brief-body">${esc(row.body || '')}</div>
+      <footer class="brief-form-ft">
+        <button type="button" class="btn" onclick="go('brief')">بازگشت به فهرست</button>
+        ${row.mine ? '<button type="button" class="btn pri" onclick="editBrief()">ویرایش</button>' : ''}
+      </footer>
     </article>
     ${typeof filesPanel === 'function' ? filesPanel('report', row.id, { mine: !!row.mine }) : ''}
   </section>`;
@@ -370,19 +375,30 @@ function briefEditor(row) {
   const text = briefDraft?.text ?? row?.body ?? '';
   return `<section class="brief-page">
     <form class="brief-form" onsubmit="saveBrief(event)">
-      <div class="brief-actions">
-        <button type="button" onclick="${fresh ? "go('brief')" : 'cancelBrief()'}">انصراف</button>
+      <header class="brief-form-hd">
+        <div class="brief-tile" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6"/></svg></div>
+        <div>
+          <h2>${fresh ? 'گزارش جدید' : 'ویرایش گزارش'}</h2>
+          <p class="brief-sub">${fresh ? 'عنوان، متن و نحوه انتشار را مشخص کنید.' : 'تغییرات متن و انتشار همین گزارش ذخیره می‌شود.'}</p>
+        </div>
+      </header>
+      <div class="brief-form-bd">
+        ${row ? briefMeta(row) : '<div class="brief-hint">با ثبت، تاریخ و ساعت همین لحظه روی گزارش می‌ماند و فقط خودتان بعداً می‌توانید آن را ویرایش کنید.</div>'}
+        <div class="brief-sec">متن گزارش</div>
+        <label class="brief-fld"><span>عنوان <i class="rq" title="الزامی">*</i></span><input name="title" maxlength="180" required value="${esc(title)}" autocomplete="off" placeholder="مثلاً گزارش بازدید / وضعیت پیگیری"></label>
+        <label class="brief-fld"><span>متن گزارش <i class="rq" title="الزامی">*</i></span><textarea name="text" maxlength="20000" required placeholder="متن کامل گزارش را اینجا بنویسید…">${esc(text)}</textarea></label>
+        <div class="brief-sec">انتشار و دسترسی</div>
+        ${briefPublish(state, units, fresh)}
+        <div class="brief-sec">پیوست</div>
+        ${fresh ? `<div class="brief-files">
+          <label class="brief-fld"><span>نوع پیوست</span><select name="category"><option>پیوست گزارش</option><option>سند</option><option>تصویر</option><option>سایر</option></select></label>
+          <label class="brief-fld"><span>فایل پیوست</span><input name="files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx"><small class="brief-file-hint">PDF، تصویر، Word یا Excel — تا ۸ مگابایت</small></label>
+        </div>` : '<div class="brief-hint">پیوست‌ها را پایین همین صفحه اضافه یا حذف کنید. حذف و افزودن فایل هم در امنیت و اطلاعات ثبت می‌شود.</div>'}
       </div>
-      <h2>${fresh ? 'گزارش جدید' : 'ویرایش گزارش'}</h2>
-      ${row ? briefMeta(row) : '<p class="brief-note">با ثبت، تاریخ و ساعت همین لحظه روی گزارش می‌ماند و فقط خودتان بعداً می‌توانید آن را ویرایش کنید.</p>'}
-      <label>عنوان<input name="title" maxlength="180" required value="${esc(title)}" autocomplete="off"></label>
-      <label>متن گزارش<textarea name="text" maxlength="20000" required>${esc(text)}</textarea></label>
-      ${briefPublish(state, units, fresh)}
-      ${fresh ? `<div class="brief-files">
-        <label>نوع پیوست<select name="category"><option>پیوست گزارش</option><option>سند</option><option>تصویر</option><option>سایر</option></select></label>
-        <label>فایل پیوست — PDF، تصویر، Word یا Excel، تا ۸ مگابایت<input name="files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx"></label>
-      </div>` : '<p class="brief-note">پیوست‌ها را پایین همین صفحه اضافه یا حذف کنید. حذف و افزودن فایل هم در امنیت و اطلاعات ثبت می‌شود.</p>'}
-      <div class="brief-actions"><button class="pri" type="submit">${fresh ? 'ثبت و انتشار' : 'ذخیره تغییرات'}</button></div>
+      <footer class="brief-form-ft">
+        <button class="btn pri" type="submit">${fresh ? 'ثبت و انتشار' : 'ذخیره تغییرات'}</button>
+        <button type="button" class="btn" onclick="${fresh ? "go('brief')" : 'cancelBrief()'}">انصراف</button>
+      </footer>
     </form>
     ${row && typeof filesPanel === 'function' ? filesPanel('report', row.id, { mine: true }) : ''}
   </section>`;

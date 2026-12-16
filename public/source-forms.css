@@ -30,24 +30,28 @@
   inset: 8.5mm;
   border: .25mm solid #555;
   pointer-events: none;
+  z-index: 2;
 }
 .source-form .source-page :is(p,span,article,footer,header) {
-  font-family: ContractNazanin, 'B Nazanin', serif !important;
+  font-family: ContractNazanin, 'B Nazanin', 'BNazanin', Nazanin, serif !important;
 }
 .source-form .source-page article {
   grid-row: 2;
   height: 100%;
   margin: 0 !important;
   min-height: 0;
-  overflow: visible;
+  overflow: hidden;
   direction: rtl;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 .source-form .source-page article p {
   line-height: 1.5 !important;
   margin: 0 0 3pt !important;
   text-indent: 0 !important;
   white-space: normal !important;
+  text-align: justify;
+  text-align-last: right;
 }
 .source-form .source-page :is(header,footer) {
   margin: 0 !important;
@@ -77,40 +81,68 @@
 @page agreement{size:A4;margin:0}
 @media print{body:has(.source-form){page:agreement}}
 @media print{.follow-reminder{display:none!important}}
-.source-preview[data-kind=res] section.source-page::before{border:.8mm double #383838}
-.source-preview[data-kind=res] .source-page article p{line-height:1.28!important;margin-bottom:2pt!important;text-align:justify}
-.source-preview[data-kind=res] .source-page article :is(p,span){font-size:13pt!important}
+/* رزرونامه رسمی: کادر دوتایی، فونت نازنین، متن داخل قاب A4 */
+.source-preview[data-kind=res] section.source-page::before{
+  inset:9mm;
+  border:.7mm double #2b2b2b;
+}
+.source-preview[data-kind=res] section.source-page{
+  padding:14mm 17mm 12mm !important;
+  grid-template-rows:13mm minmax(0,1fr) 8mm;
+}
+.source-preview[data-kind=res] .source-page article{
+  overflow:hidden;
+  padding:1mm 1.5mm 0;
+}
+.source-preview[data-kind=res] .source-page article p{
+  line-height:1.35!important;
+  margin:0 0 2.2pt!important;
+  text-align:justify;
+  text-align-last:right;
+  font-size:11.5pt!important;
+}
+.source-preview[data-kind=res] .source-page article :is(p,span){
+  font-size:11.5pt!important;
+  letter-spacing:0;
+}
+.source-preview[data-kind=res] .source-page header p,
+.source-preview[data-kind=res] .source-page footer p{
+  font-size:10.5pt!important;
+  line-height:1.3!important;
+}
+.source-form .source-preview[data-paginating] .source-page-wrapper{zoom:1!important}
 @media print{
   body:has(.source-form)>:not(#shell){display:none!important}
-  body:has(.source-form) :is(#shell,#main,.source-form,.source-preview,.source-page-wrapper){padding:0!important;margin:0!important;min-height:0!important;border:0!important}
-  body:has(.source-form) section.source-page{height:296.8mm!important;min-height:296.8mm!important}
-}
-/* The approved reservation has a two-line header and signatures in the body. */
-.source-preview[data-kind=res] section.source-page {
-  padding: 11mm 16mm !important;
-  grid-template-rows: 12mm minmax(0, 1fr) 2mm;
-}
-.source-preview[data-kind=res] .source-page article p {
-  line-height: 1.2 !important;
-  margin-bottom: 1.5pt !important;
-}
-.source-preview[data-kind=res] .source-page article :is(p,span) {font-size:12pt!important}
-.source-form .source-preview[data-paginating] .source-page-wrapper {zoom:1!important}
-@media print {
-  body:has(.source-form) .source-preview:is([data-kind=res],[data-kind=lease]) section.source-page {
-    max-width:100%!important;
-    min-width:0!important;
-    width:100%!important;
-    break-inside:avoid;
+  body:has(.source-form) :is(#shell,#main,.source-form,.source-preview,.source-page-wrapper){
+    padding:0!important;margin:0!important;min-height:0!important;border:0!important;overflow:visible!important
   }
-}
-@media print {
-  body:has(.source-form) .source-preview:is([data-kind=res],[data-kind=lease]) section.source-page {
-    aspect-ratio:210/296.5;
-    min-height:0!important;
-    height:auto!important;
+  body:has(.source-form) #shell{display:block!important}
+  body:has(.source-form) section.source-page{
+    height:296.8mm!important;min-height:296.8mm!important;
+    max-width:100%!important;min-width:0!important;width:100%!important;
+    break-inside:avoid;overflow:hidden!important;
   }
+  body:has(.source-form) .source-preview[data-kind=res] section.source-page{
+    height:296.8mm!important;min-height:296.8mm!important;aspect-ratio:auto!important;
+    padding:13mm 16mm 11mm!important;
+  }
+  body:has(.source-form) .source-preview[data-kind=res] .source-page article{
+    overflow:hidden!important;
+  }
+  body:has(.source-form) .source-preview[data-kind=lease] section.source-page{
+    aspect-ratio:210/296.5;min-height:0!important;height:auto!important;
+  }
+  .source-preview[data-kind=lease] .source-page article{zoom:.92}
 }
-@media print {
-  .source-preview:is([data-kind=res],[data-kind=lease]) .source-page article {zoom:.92}
-}
+
+.source-grid .needs-value{color:#ac3227}
+.source-grid .needs-value input{border-color:#ce7763;background:#fff8f4}
+.source-form .source-status{background:#edf9f5;color:#16544b;line-height:2;border-radius:8px;padding:10px 16px}
+.source-form.draft-only .source-status{background:#fff5ee;color:#90371a}
+@media print{body:has(.draft-only) .source-preview{display:none!important}body:has(.draft-only) .source-status{display:block!important}}
+.lease-fields{border-top:1px solid #dfe9e8;padding:.8rem 0;margin-top:.5rem}
+.lease-fields summary{font-size:.92rem;color:#17504c}
+.lease-fields input{width:100%;min-width:0}
+.lease-fields input[readonly]{background:#f5f8f8;color:#354b50}
+.lease-fields label{min-width:0;line-height:1.75;font-size:.86rem}
+.source-editor [data-config],.source-editor [data-agreement]{margin:.6rem 0 .4rem .5rem}

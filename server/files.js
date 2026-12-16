@@ -3,7 +3,7 @@ import { raw } from 'express';
 import mongoose from 'mongoose';
 import { Contract, Customer, LegalCase, Report } from './models.js';
 import { canReadReport, noteReportFile, sameAuthor } from './reports.js';
-import { hasPerm, normalizeUnitIds } from './perms.js';
+import { canAct, hasPerm, normalizeUnitIds } from './perms.js';
 import { canAccessCase, legalUnitId } from './workcases.js';
 import { AppError } from './validate.js';
 
@@ -12,6 +12,7 @@ const files = new mongoose.Schema({
   parent: String,
   title: String,
   category: String,
+  note: { type: String, default: '' },
   type: String,
   bytes: Buffer,
   size: Number,
@@ -22,12 +23,12 @@ files.index({ kind: 1, parent: 1 });
 export const DossierFile = mongoose.model('DossierFile', files);
 
 function canMutateFiles(user, kind) {
-  if (hasPerm(user, 'admin') || hasPerm(user, 'write')) return true;
+  if (user.role==='admin') return true;
   if (kind === 'workcase') {
     return hasPerm(user, 'inbox') || hasPerm(user, 'legal') || normalizeUnitIds(user.unitIds).length > 0;
   }
-  if (kind === 'contract') return hasPerm(user, 'cont_edit');
-  if (kind === 'customer') return hasPerm(user, 'cust_write');
+  if (kind === 'contract') return canAct(user, 'cont_edit');
+  if (kind === 'customer') return canAct(user, 'cust_write');
   return false;
 }
 
@@ -91,10 +92,12 @@ export function mountFiles(api, auth, wrap) {
       mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     }
     if (!mime) throw new AppError('قالب فایل پشتیبانی نمی‌شود. PDF، تصویر، Word یا Excel انتخاب کنید.');
+    const note = String(req.query.note || '').trim().slice(0, 500);
     const doc = await DossierFile.create({
       ...req.params,
       title: name,
       category: String(req.query.category || 'سایر').slice(0, 120),
+      note,
       type: mime,
       bytes: buf,
       size: buf.length,

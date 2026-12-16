@@ -299,3 +299,60 @@ test('reservation transfers, cash receipts and incoming and outgoing checks have
   checks[1].status='cleared';assert.equal(book.contract(contract),18000);
   checks[0].status='bounced';assert.equal(book.contract(contract),8000);
 });
+
+test('saveState + loadState round trip via in-memory model doubles, stale edits, retry and deletion',async t=>{
+  const mongoose=(await import('mongoose')).default;
+  const {saveState,loadState}=await import('./persist.js');
+  const {ContractEvent}=await import('./contract-history.js');
+  const {Activity}=await import('./activity.js');
+  const {DossierFile}=await import('./files.js');
+  const {Meta,Contract,Customer,Project,Lead,Reservation,Party,Ledger,Check,LegalCase}=await import('./models.js');
+  const db=new Map();
+  let meta={version:0};
+  const query=rows=>({select(){return this},sort(){return this},session(){return this},lean:async()=>structuredClone(rows)});
+  for(const model of [Contract,Customer,Project,Lead,Reservation,Party,Ledger,Check,LegalCase]){
+    db.set(model,new Map());
+    t.mock.method(model,'find',()=>query([...db.get(model).values()]));
+    t.mock.method(model,'deleteMany',async q=>{for(const id of q._id.$in)db.get(model).delete(id)});
+    t.mock.method(model,'bulkWrite',async ops=>{
+      for(const op of ops){
+        const row=new model(op.replaceOne.replacement);
+        await row.validate();db.get(model).set(row._id,row.toObject());
+      }
+    });
+  }
+  t.mock.method(Meta,'findById',()=>({...query(meta),session:async()=>structuredClone(meta)}));
+  t.mock.method(Meta,'findOne',q=>query(q.requestId===meta.requestId&&q.updatedBy===meta.updatedBy?meta:null));
+  t.mock.method(Meta,'updateOne',async(q,u)=>Object.assign(meta,u.$set));
+  t.mock.method(DossierFile,'deleteMany',async()=>({}));
+  for(const model of [Activity,ContractEvent])t.mock.method(model,'insertMany',async()=>[]);
+  t.mock.method(mongoose,'startSession',async()=>({withTransaction:async fn=>fn(),endSession:async()=>{}}));
+  const actor={role:'admin',name:'مدیر آزمایش',username:'operator'};
+  const data=priorState();data.customers[0].birth='1370/12/14';
+  data.contracts.push(contract('cont0001','unit0001',{type:'lease',doc:{loc:'اصفهان'},sourceFields:{legal_face:'شرق'}}));
+  data.contracts[0].inst[0].series='series101';
+  const id='round-trip-001';
+  const first=await saveState(actor,0,data,undefined,undefined,id);assert.equal(first.version,1);
+  assert.equal((await saveState(actor,0,data,undefined,undefined,id)).version,1);
+  const loaded=(await loadState()).data;
+  assert.equal(loaded.customers[0].birth,'1370/12/14');assert.equal(loaded.projects[0].units[0].st,'sold');
+  const row=loaded.contracts[0];assert.equal(row.inst[0].series,'series101');assert.equal(row.sourceFields.legal_face,'شرق');
+  row.doc.loc='آدرس جدید';row.sourceFields.legal_face='غرب';
+  const patch={contracts:{put:[row],remove:[]}};
+  await assert.rejects(saveState(actor,0,undefined,undefined,patch),e=>e.status===409);
+  await saveState(actor,1,undefined,undefined,patch);
+  const edited=(await loadState()).data.contracts[0];
+  assert.equal(edited.doc.loc,'آدرس جدید');assert.equal(edited.sourceFields.legal_face,'غرب');
+  await saveState(actor,2,undefined,undefined,{contracts:{put:[],remove:['cont0001']}});
+  const final=await loadState();assert.equal(final.version,3);assert.equal(final.data.contracts.length,0);
+  assert.equal(final.data.projects[0].units[0].st,'free');assert.equal(final.data.customers.length,1);
+});
+test('invalid Jalali days cannot be posted to installment or lease schedules',()=>{
+ const data=priorState();const row=contract('cont0001','unit0001',{type:'lease'});
+ data.contracts.push(row);
+ row.inst[0].date='1405/07/31';
+ assert.throws(()=>validateState(data));
+ row.inst[0].date='1405/07/30';row.doc={handDate:'1404/12/30'};
+ assert.throws(()=>validateState(data));
+ row.doc.handDate='1403/12/30';assert.equal(validateState(data).contracts[0].doc.handDate,'1403/12/30');
+});

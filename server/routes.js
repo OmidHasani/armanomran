@@ -21,6 +21,8 @@ import {
   listLegalCases,
   referManual,
   saveAdminSettings,
+  closeSettledInstallmentCases,
+  syncInstallmentCasePayments,
   syncLegalReferrals,
   updateLegalStatus,
 } from './legal.js';
@@ -58,7 +60,7 @@ import {
   deleteWorkCase,
   getWorkCase,
   listWorkCases,
-  purgeWorkCases,
+
   transferWorkCase,
   updateWorkStatus,
   workStats,
@@ -116,6 +118,7 @@ function requirePerm(key) {
 }
 
 function canRefer(user) {
+  if(!policy.permittedOperation(user,'inbox'))return false;
   return hasPerm(user, 'write') || hasPerm(user, 'admin') || hasPerm(user, 'legal') || hasPerm(user, 'inbox')
     || !!user.$locals?.isUnitHead || normalizeUnitIds(user.$locals?.headOfUnitIds).length > 0;
 }
@@ -146,13 +149,27 @@ api.get('/meta/options', (req, res) => {
   });
 });
 
-async function sessionUser(user){
+async function sessionUser(user, session = null){
   const profile=publicUser(user);
   // Older leads store their sales representative as a name or username.
   const aliases=[...new Set([user.name,user.username].filter(Boolean))];
   const matches=await User.find({active:{$ne:false},$or:[{name:{$in:aliases}},{username:{$in:aliases}}]}).select('name username').lean();
   profile.leadAliases=aliases.filter(alias=>matches.filter(u=>u.name===alias||u.username===alias).length===1);
+  const impersonatorId = session?.impersonatorId ? String(session.impersonatorId) : '';
+  if (impersonatorId) {
+    const admin = await User.findById(impersonatorId).select('name username').lean();
+    profile.impersonating = true;
+    profile.impersonator = {
+      id: impersonatorId,
+      name: admin?.name || 'مدیر سیستم',
+      username: admin?.username || '',
+    };
+  }
   return profile;
+}
+
+function isSystemAdmin(user) {
+  return normalizeRole(user?.role) === 'admin';
 }
 api.post('/auth/login', loginLimit, wrap(async (req, res) => {
   const username = String(req.body?.username || '').trim().toLowerCase();
@@ -173,7 +190,7 @@ api.post('/auth/login', loginLimit, wrap(async (req, res) => {
   });
   await unitAccess(user);req.user=user;await enter(req,user);
   await User.updateOne({ _id: user._id }, { lastLoginAt: new Date() });
-  res.json({ user: await sessionUser(user) });
+  res.json({ user: await sessionUser(user, req.session) });
 }));
 
 api.post('/auth/logout', requireAuth, wrap(async (req, res) => {
@@ -212,10 +229,13 @@ api.get('/admin/activity',requireAuth,requirePerm('admin'),wrap(async(req,res)=>
   res.json({events:events.slice(0,50),more:events.length>50,sessions:sessions.slice(0,30),moreSessions:sessions.length>30,now:new Date()});
 }));
 api.get('/auth/me', requireAuth, wrap(async (req, res) => {
-  res.json({ user: await sessionUser(req.user) });
+  res.json({ user: await sessionUser(req.user, req.session) });
 }));
 
 api.post('/auth/password', requireAuth, wrap(async (req, res) => {
+  if (req.session?.impersonatorId) {
+    throw new AppError('در حالت مشاهده پرتال کاربر نمی‌توان رمز را تغییر داد', 403);
+  }
   const current = String(req.body?.current || '');
   const next = String(req.body?.next || '');
   if (next.length < 5 || next.length > 72) throw new AppError('رمز جدید باید بین ۵ تا ۷۲ کاراکتر باشد');
@@ -224,6 +244,37 @@ api.post('/auth/password', requireAuth, wrap(async (req, res) => {
   req.user.passwordHash = await bcrypt.hash(next, 12);
   await req.user.save();
   res.json({ ok: true });
+}));
+
+api.post('/auth/stop-impersonate', requireAuth, wrap(async (req, res) => {
+  const adminId = String(req.session?.impersonatorId || '');
+  if (!adminId) throw new AppError('در حال مشاهده پرتال کاربر نیستید', 400);
+  const admin = await User.findById(adminId);
+  if (!admin || !admin.active || !isSystemAdmin(admin)) {
+    throw new AppError('حساب مدیر سیستم برای بازگشت معتبر نیست', 403);
+  }
+  const fromName = req.user?.name || req.user?.username || '';
+  const fromId = String(req.user?._id || '');
+  await pulse(req, true);
+  await new Promise((resolve, reject) => {
+    req.session.regenerate((err) => (err ? reject(err) : resolve()));
+  });
+  req.session.userId = String(admin._id);
+  delete req.session.impersonatorId;
+  await new Promise((resolve, reject) => {
+    req.session.save((err) => (err ? reject(err) : resolve()));
+  });
+  await unitAccess(admin);
+  req.user = admin;
+  await enter(req, admin);
+  await Activity.create({
+    user: admin.username,
+    actor: admin.name,
+    action: 'بازگشت از پرتال کاربر',
+    target: fromId,
+    details: `بازگشت از حساب «${fromName}»`.slice(0, 200),
+  }).catch(() => {});
+  res.json({ user: await sessionUser(admin, req.session) });
 }));
 
 mountFiles(api,requireAuth,wrap);
@@ -367,16 +418,17 @@ api.put('/users/:id', requireAuth, requirePerm('admin'), wrap(async (req, res) =
   const name = String(req.body?.name || user.name).trim();
   if (name.length < 2 || name.length > 80) throw new AppError('نام کاربر را وارد کنید');
   const role = normalizeRole(req.body?.role ?? user.role);
-  if (user.role === 'admin' && role !== 'admin') {
-    const admins = await User.countDocuments({ role: 'admin' });
+  if (user.role === 'admin' && user.active && role !== 'admin') {
+    const admins = await User.countDocuments({ role: 'admin',active:true });
     if (admins <= 1) throw new AppError('نقش آخرین مدیر را نمی‌توان تغییر داد');
   }
   if(req.body.dashKind!==undefined)user.dashKind=normalizeDashKind(req.body.dashKind);
   if(req.body.jobTitle!==undefined)user.jobTitle=String(req.body.jobTitle).slice(0,100);
   if(req.body.phone!==undefined)user.phone=String(req.body.phone).slice(0,40);
   user.name = name;
+  const originalRole=user.role;
   user.role = role;
-  if(req.body.perms!==undefined||req.body.role!==undefined)user.perms = normalizePerms(role, req.body.perms??user.perms);
+  if(req.body.perms!==undefined||req.body.role!==undefined)user.perms = normalizePerms(role, req.body.perms??(req.body.role!==undefined&&req.body.role!==originalRole?undefined:user.perms));
   if(req.body.blocked!==undefined)user.blocked=normalizeBlocked(req.body.blocked);
   if (Array.isArray(req.body?.unitIds)) {
     user.unitIds = normalizeUnitIds(req.body.unitIds);
@@ -406,13 +458,47 @@ api.delete('/users/:id', requireAuth, requirePerm('admin'), wrap(async (req, res
   if (String(req.user._id) === req.params.id) throw new AppError('نمی‌توانید کاربر خودتان را حذف کنید');
   const user = await User.findById(req.params.id);
   if (!user) throw new AppError('کاربر پیدا نشد', 404);
-  if (user.role === 'admin') {
-    const admins = await User.countDocuments({ role: 'admin' });
+  if (user.role === 'admin' && user.active) {
+    const admins = await User.countDocuments({ role: 'admin',active:true });
     if (admins <= 1) throw new AppError('آخرین مدیر را نمی‌توان حذف کرد');
   }
   await syncUserUnits(user._id, []);
   await user.deleteOne();
   res.json({ ok: true });
+}));
+
+api.post('/users/:id/impersonate', requireAuth, wrap(async (req, res) => {
+  if (!isSystemAdmin(req.user) || req.session?.impersonatorId) {
+    throw new AppError('فقط مدیر سیستم می‌تواند وارد پرتال کاربران شود', 403);
+  }
+  if (!mongoose.isValidObjectId(req.params.id)) throw new AppError('کاربر پیدا نشد', 404);
+  if (String(req.user._id) === req.params.id) throw new AppError('همین حالا با این حساب وارد هستید');
+  const target = await User.findById(req.params.id);
+  if (!target) throw new AppError('کاربر پیدا نشد', 404);
+  if (!target.active) throw new AppError('حساب این کاربر غیرفعال است');
+  const adminId = String(req.user._id);
+  const adminName = req.user.name || req.user.username || 'مدیر';
+  const adminUser = req.user.username || '';
+  await pulse(req, true);
+  await new Promise((resolve, reject) => {
+    req.session.regenerate((err) => (err ? reject(err) : resolve()));
+  });
+  req.session.userId = String(target._id);
+  req.session.impersonatorId = adminId;
+  await new Promise((resolve, reject) => {
+    req.session.save((err) => (err ? reject(err) : resolve()));
+  });
+  await unitAccess(target);
+  req.user = target;
+  await enter(req, target);
+  await Activity.create({
+    user: adminUser,
+    actor: adminName,
+    action: 'ورود به پرتال کاربر',
+    target: String(target._id),
+    details: `${adminName} وارد پرتال «${target.name}» (${target.username}) شد`.slice(0, 300),
+  }).catch(() => {});
+  res.json({ user: await sessionUser(target, req.session) });
 }));
 
 api.get('/referral-sources', requireAuth, wrap(async (req,res)=>{
@@ -451,6 +537,7 @@ api.post('/follow-reminders',requireAuth,wrap(async(req,res)=>{
 }));
 api.get('/workcases', requireAuth, wrap(async (req, res) => {
   if (!canInbox(req.user)) throw new AppError('به صندوق ارجاعات دسترسی ندارید', 403);
+  await syncInstallmentCasePayments(req.user.name || req.user.username).catch(() => {});
   res.json({
     cases: await listWorkCases(req.user, {
       status: req.query.status,
@@ -465,9 +552,7 @@ api.get('/workcases', requireAuth, wrap(async (req, res) => {
   });
 }));
 
-api.post('/workcases/purge', requireAuth, wrap(async (req, res) => {
-  res.json(await purgeWorkCases(req.body || {}, req.user));
-}));
+
 
 api.delete('/workcases/:id', requireAuth, wrap(async (req, res) => {
   res.json(await deleteWorkCase(req.params.id, req.user));

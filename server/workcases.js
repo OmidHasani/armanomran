@@ -41,9 +41,10 @@ export const FOLLOW_RESULTS = [
 export const CASE_STATUS = [
   { k: 'new', l: 'ارجاع‌شده' },
   { k: 'working', l: 'در حال پیگیری' },
-  { k: 'waiting', l: 'در انتظار' },
   { k: 'done', l: 'مختومه' },
 ];
+/* legacy DB values may still be "waiting" — treat as working */
+const CASE_STATUS_ACCEPT = [...CASE_STATUS, { k: 'waiting', l: 'در حال پیگیری' }];
 
 export const CASE_KINDS = [
   { k: 'installment', l: 'قسط معوق' },
@@ -68,6 +69,7 @@ export function customerSnap(customer = {}) {
   return {
     id: customer._id || customer.id || '',
     name: customer.name || '—',
+    nick: customer.nick || '',
     nid: customer.nid || '',
     phone: customer.phone || '',
     addr: customer.addr || '',
@@ -143,9 +145,11 @@ export function serializeCase(doc) {
     ? [...timeline].sort((a, b) => new Date(b.createdAt||0)-new Date(a.createdAt||0))
     : [];
   const legacyFollows = Array.isArray(follows) && follows.length ? follows : followsFromTimeline(tl);
+  const status = rest.status === 'waiting' ? 'working' : rest.status;
   return {
     id: String(_id),
     ...rest,
+    status,
     follows: [...legacyFollows].sort((a, b) => new Date(b.createdAt||0)-new Date(a.createdAt||0)),
     timeline: tl,
     referredAt: referredAt || null,
@@ -165,8 +169,8 @@ export async function legalUnitId() {
 }
 
 export function canAccessCase(user, item, legalId = '') {
-  if (!user || !item || item.removedAt) return false;
-  if (user.role === 'admin' || hasPerm(user, 'admin')) return true;
+  if (!user || !item || item.removedAt || !policy.permittedOperation(user,'inbox')) return false;
+  if (user.role === 'admin' || hasPerm(user, 'admin') || hasPerm(user, 'inbox_all')) return true;
   const uidStr = String(user._id);
   const headed = new Set(normalizeUnitIds(user.$locals?.headOfUnitIds));
   if (item.currentUnitId && headed.has(String(item.currentUnitId))) return true;
@@ -186,7 +190,8 @@ export function canAccessCaseDoc(user, doc) {
 }
 
 async function accessFilter(user) {
-  if (user.role === 'admin' || hasPerm(user, 'admin')) return {};
+  if(!policy.permittedOperation(user,'inbox'))return {_id:{$in:[]}};
+  if (user.role === 'admin' || hasPerm(user, 'admin') || hasPerm(user, 'inbox_all')) return {};
   const uidStr = String(user._id);
   const units = normalizeUnitIds(user.unitIds);
   const headed = normalizeUnitIds(user.$locals?.headOfUnitIds);
@@ -341,9 +346,11 @@ export async function seeWorkNotice(id,key,user){
 
 export async function listWorkCases(user, query = {}) {
   const filter = { ...(await accessFilter(user)), removedAt:null };
-  if (query.status && CASE_STATUS.some((s) => s.k === query.status)) filter.status = query.status;
+  if (query.status && CASE_STATUS_ACCEPT.some((s) => s.k === query.status)) {
+    filter.status = query.status === 'working' ? { $in: ['working', 'waiting'] } : query.status;
+  }
   if (query.unitId) {
-    if (user.role !== 'admin' && !hasPerm(user, 'admin')) {
+    if (user.role !== 'admin' && !hasPerm(user, 'admin') && !hasPerm(user, 'inbox_all')) {
       const units = new Set(normalizeUnitIds(user.unitIds));
       const lid = hasPerm(user, 'legal') ? await legalUnitId() : '';
       if (!units.has(String(query.unitId)) && String(query.unitId) !== String(lid)) {
@@ -384,7 +391,9 @@ export async function workStats(user, query = {}) {
   ]);
   const by = Object.fromEntries(CASE_STATUS.map((s) => [s.k, { count: 0, amount: 0 }]));
   for (const row of rows) {
-    if (by[row._id]) by[row._id] = { count: row.n, amount: row.amt || 0 };
+    const key = row._id === 'waiting' ? 'working' : row._id;
+    if (!by[key]) continue;
+    by[key] = { count: by[key].count + row.n, amount: (by[key].amount || 0) + (row.amt || 0) };
   }
   return by;
 }
@@ -629,7 +638,7 @@ export async function updateWorkStatus(id, status, user) {
   if (!item) throw new AppError('ارجاع پیدا نشد', 404);
   const lid = hasPerm(user, 'legal') ? await legalUnitId() : '';
   if (!canAccessCase(user, item, lid)) throw new AppError('به این ارجاع دسترسی ندارید', 403);
-  const prev = item.status;
+  const prev = item.status === 'waiting' ? 'working' : item.status;
   item.status = status;
   item.updatedAt = new Date();
   if (status === 'done') item.closedAt = new Date();
@@ -684,8 +693,8 @@ export async function addWorkFollowUp(id, body, user) {
     createdAt: follow.createdAt,
   });
   if (result === 'paid') item.status = 'done';
-  else if (result === 'promised' || next) item.status = 'waiting';
-  else if (item.status === 'new') item.status = 'working';
+  else if (result === 'promised' || next) item.status = 'working';
+  else if (item.status === 'new' || item.status === 'waiting') item.status = 'working';
   if (!item.assignedTo) {
     item.assignedTo = actorId(user);
     item.assignedName = actorName(user);
@@ -731,8 +740,12 @@ export async function transferWorkCase(id, body, user) {
     item.assignedTo = '';
     item.assignedName = '';
   }
-  if (item.status === 'done') item.status = 'working';
-  else if (item.status === 'new') item.status = 'working';
+  // واحد جدید باید از «ارجاع‌شده» شروع کند تا خودش «در حال پیگیری» بزند
+  const unitChanged = String(unit.id) !== String(fromUnitId || '');
+  if (unitChanged) {
+    item.status = 'new';
+    item.closedAt = undefined;
+  }
   item.updatedAt = new Date();
   await item.save();
   return serializeCase(item.toObject());
@@ -784,24 +797,18 @@ export async function deleteWorkCase(id, user) {
   return { ok: true, id: String(id) };
 }
 
-/** Cascade purge when CRM entities are removed. */
-export async function purgeWorkCases(refs = {}, user) {
-  if(!policy.permittedOperation(user,'case_remove'))throw new AppError('اجازه این عملیات ارجاع را ندارید',403);
-  if (!(user.role === 'admin' || hasPerm(user, 'admin') || hasPerm(user, 'write'))) {
-    throw new AppError('اجازه حذف ارجاع‌های وابسته را ندارید', 403);
+// Called only for IDs actually deleted inside the CRM transaction.
+export async function removeLinkedCases(kind,removed,user,session){
+  const field={customers:'customer.id',contracts:'contract.id',reservations:'reservation.id',projects:'project.id'}[kind];
+  if(!field||!removed.length)return [];
+  const matches=await LegalCase.find({[field]:{$in:removed}}).session(session).lean();
+  if(!matches.length)return [];
+  const legalId=!hasPerm(user,'admin')&&hasPerm(user,'legal')?await legalUnitId():'';
+  for(const item of matches){
+    const allowed=hasPerm(user,'admin')||(canAccessCase(user,item,legalId)&&(hasPerm(user,'work_delete')||actorId(user)===String(item.referredById)));
+    if(!allowed||!policy.permittedOperation(user,'case_remove'))throw new AppError('پرونده ارجاع وابسته دارد و مجوز حذف آن را ندارید',403);
   }
-  const or = [];
-  const cust = (refs.customerIds || []).map(String).filter(Boolean);
-  const contracts = (refs.contractIds || []).map(String).filter(Boolean);
-  const reservations = (refs.reservationIds || []).map(String).filter(Boolean);
-  const projects = (refs.projectIds || []).map(String).filter(Boolean);
-  const ids = (refs.ids || []).map(String).filter(Boolean);
-  if (cust.length) or.push({ 'customer.id': { $in: cust } });
-  if (contracts.length) or.push({ 'contract.id': { $in: contracts } });
-  if (reservations.length) or.push({ 'reservation.id': { $in: reservations } });
-  if (projects.length) or.push({ 'project.id': { $in: projects } });
-  if (ids.length) or.push({ _id: { $in: ids } });
-  if (!or.length) return { deleted: 0 };
-  const res = await LegalCase.deleteMany({ $or: or });
-  return { deleted: res.deletedCount || 0 };
+  const ids=matches.map(item=>item._id);
+  await LegalCase.deleteMany({_id:{$in:ids}},{session});
+  return ids;
 }

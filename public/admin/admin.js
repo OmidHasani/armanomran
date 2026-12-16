@@ -15,6 +15,7 @@ const PERM_DEFS = [
   { k: 'rep', l: 'گزارش‌ها و آمار فروش', g: 'view' },
   { k: 'legal', l: 'حقوقی و پرونده‌های ارجاعی', g: 'view' },
   { k: 'inbox', l: 'صندوق ارجاعات', g: 'view' },
+  { k: 'inbox_all', l: 'مشاهده همه ارجاعات سامانه', g: 'view' },
   { k: 'brief', l: 'گزارش‌نویسی', g: 'view' },
   { k: 'cont_add', l: 'ثبت قرارداد', g: 'act' },
   { k: 'work_delete', l: 'حذف ارجاع‌های قابل مشاهده', g: 'act' },
@@ -317,6 +318,7 @@ function usersHtml() {
           <td><div class="tags">${(u.role === 'admin' ? PERM_DEFS : (u.perms || []).map((k) => PERM_DEFS.find((p) => p.k === k) || { k, l: k })).slice(0, 4).map((p) => `<span class="tag">${esc(p.l)}</span>`).join('')}${(u.role === 'admin' || (u.perms || []).length > 4) ? `<span class="tag">+${fa(u.role === 'admin' ? PERM_DEFS.length - 4 : Math.max(0, (u.perms || []).length - 4))}</span>` : ''}</div></td>
           <td>${u.lastLoginAt ? esc(new Date(u.lastLoginAt).toLocaleString('fa-IR')) : '—'}</td>
           <td style="white-space:nowrap">
+            ${u.id !== state.me.id && u.active !== false && state.me?.role === 'admin' ? `<button class="btn sm" data-portal="${u.id}" title="ورود به پرتال این کاربر">ورود به پرتال</button>` : ''}
             <button class="btn sm" data-edit="${u.id}">ویرایش</button>
             ${u.id === state.me.id ? '' : `<button class="btn sm danger" data-del="${u.id}">حذف</button>`}
           </td>
@@ -329,6 +331,20 @@ function usersHtml() {
 function bindUserTable() {
   $$('[data-edit]').forEach((b) => { b.onclick = () => userForm(state.users.find((u) => u.id === b.dataset.edit)); });
   $$('[data-del]').forEach((b) => { b.onclick = () => delUser(b.dataset.del); });
+  $$('[data-portal]').forEach((b) => { b.onclick = () => enterUserPortal(b.dataset.portal); });
+}
+
+async function enterUserPortal(id) {
+  const user = state.users.find((u) => u.id === id);
+  if (!user) return;
+  if (!confirm(`با حساب «${user.name}» وارد پرتال شوید؟\nدسترسی‌ها و دید همان کاربر را می‌بینید.`)) return;
+  try {
+    await api('/api/users/' + id + '/impersonate', { method: 'POST', body: '{}' });
+    location.assign('/');
+  } catch (e) {
+    if (e.message === 'auth') return showLogin();
+    toast(e.message);
+  }
 }
 
 function unitsHtml() {
@@ -467,8 +483,48 @@ function userForm(init) {
     </div>
   </div>`);
   const box = $('#modal .drawer');
+  const summary=document.createElement('section');
+  summary.className='effective-preview';
+  summary.setAttribute('aria-live','polite');
+  box.querySelector('#permBox').before(summary);
+  const preview=()=>{
+    const role=box.querySelector('[name=role]').value;
+    const ids=$$('#unitBox [data-u]:checked',box).map(x=>x.dataset.u);
+    const units=state.units.filter(u=>u.active!==false&&(ids.includes(u.id)||role==='legal'&&u.code==='legal'));
+    const controls=$$('#permBox [data-permission]',box);
+    const user={role,perms:controls.filter(e=>e.value==='grant').map(e=>e.dataset.permission),
+      blocked:controls.filter(e=>e.value==='deny').map(e=>e.dataset.permission),
+      $locals:{unitPerms:units.flatMap(u=>u.perms||[])}};
+    const {has,visible,action}=effectiveAccess(user);
+    const inbox=permittedOperation(user,'inbox')&&(has('inbox')||has('admin')||has('legal')||ids.length||units.length||state.units.some(u=>u.active!==false&&init.id&&u.headId===init.id));
+    const show=k=>k==='inbox'?inbox:k==='dash'?permittedOperation(user,'dash')&&(has('dash')||has('legal')||inbox):visible(k);
+    const tags=items=>items.map(l=>'<span class="tag">'+esc(l)+'</span>').join(' ')||'هیچ‌کدام';
+    const list=filter=>PERM_DEFS.filter(filter).map(p=>p.l);
+    const disabled=$$('#permBox [data-operation]:not(:checked)',box).map(e=>e.parentElement.textContent.trim());
+    const allowedOps=new Set($$('#permBox [data-operation]:checked',box).map(e=>e.dataset.operation));
+    const finance=Object.entries(operationGroups['حسابداری']).filter(([k])=>allowedOps.has(k)).map(([,label])=>label);
+    const inactive=box.querySelector('[name=active]')?.checked===false;
+    summary.innerHTML=inactive?'<b>حساب غیرفعال است و امکان ورود ندارد.</b>':
+     '<b>پیش‌نمایش دسترسی پس از ذخیره</b><div>بخش‌های قابل مشاهده</div>'+tags(list(p=>p.g==='view'&&show(p.k)))+
+     '<div>مجوزهای پایه</div>'+tags(list(p=>p.g==='act'?action(p.k):p.g==='power'&&has(p.k)))+
+     (has('acct')?'<div>حسابداری</div>'+(finance.length?tags(finance):'فقط مشاهده'):'')+
+     (disabled.length?'<div>عملیات مسدود</div>'+tags(disabled):'')+
+     (has('admin')?'<p>این حساب می‌تواند کاربران، دسترسی‌ها و پشتیبان کل سامانه را مدیریت کند.</p>':'')+
+     (has('rep')||has('dash')?'<small>گزارش‌ها و میز مدیریتی می‌توانند خلاصه اطلاعات بخش‌های مرتبط را نشان دهند.</small>':'')+
+     (units.length?'<div>واحدهای مؤثر</div>'+tags(units.map(u=>u.name)):'');
+  };
+  const readOnly=document.createElement('button');readOnly.type='button';readOnly.className='btn sm';
+  readOnly.textContent='تنظیم حسابداری فقط برای مشاهده';
+  readOnly.onclick=()=>{
+    if(box.querySelector('[name=role]').value==='admin')return toast('نقش مدیر دسترسی کامل دارد');
+    box.querySelector('[data-permission=acct]').value='grant';
+    for(const k of Object.keys(operationGroups['حسابداری']))box.querySelector('[data-operation="'+k+'"]').checked=false;
+    preview();
+  };
+  summary.after(readOnly);
+  box.addEventListener('change',preview);preview();
   const refreshPerms = (role, selected) => {
-    box.querySelector('#permBox').outerHTML = permChecks(selected, role);
+    box.querySelector('#permBox').outerHTML = permChecks(selected, role,{blocked:role==='admin'?[]:init.blocked||[]});
     bindPermBox(box);
   };
   bindPermBox(box);
@@ -645,6 +701,10 @@ async function boot() {
   try {
     const me = await api('/api/auth/me');
     state.me = me.user;
+    if (state.me?.impersonating) {
+      location.replace('/');
+      return;
+    }
     if (!hasAdmin(state.me)) {
       showLogin('فقط مدیر سیستم به این پنل دسترسی دارد');
       await api('/api/auth/logout', { method: 'POST', body: '{}' }).catch(() => {});

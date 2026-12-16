@@ -58,11 +58,25 @@ function padDate(value) {
 }
 
 const dateRe = /^(1[3-5]\d{2})\/(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/;
-const jdate = z.preprocess(padDate, z.string().regex(dateRe, 'تاریخ نامعتبر است'));
+const timeRe = /^([01]\d|2[0-3]):([0-5]\d)$/;
+function padTime(value) {
+  if (value == null || value === '') return '';
+  const raw = normalizeDigits(String(value)).trim();
+  const match = raw.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (!match) return raw;
+  return `${match[1].padStart(2, '0')}:${match[2]}`;
+}
+const jtimeOrEmpty = z.preprocess(padTime, z.string().refine((value) => value === '' || timeRe.test(value), 'ساعت نامعتبر است'));
+function calendarDate(value){
+  if(!dateRe.test(value))return false;
+  const [year,month]=value.split('/').map(Number);
+  return toDate(value)<toDate(month===12?(year+1)+'/01/01':year+'/'+(month+1)+'/01');
+}
+const jdate = z.preprocess(padDate, z.string().refine(calendarDate, 'تاریخ نامعتبر است'));
 const jdateOrEmpty = z.preprocess((value) => {
   if (value == null || value === '') return '';
   return padDate(value);
-}, z.string().refine((value) => value === '' || dateRe.test(value), 'تاریخ نامعتبر است'));
+}, z.string().refine((value) => value === '' || calendarDate(value), 'تاریخ نامعتبر است'));
 
 function cleanDoc(html) {
   if (!html) return '';
@@ -128,6 +142,7 @@ const birthDate = jdateOrEmpty.refine((value) => {
 const customerSchema = z.object({
   id,
   name: z.string().trim().min(1).max(200),
+  nick: text(80),
   postal: z.string().trim().transform(normalizeDigits).pipe(z.string().regex(/^(?:[0-9]{10})?$/,'کد پستی باید ده رقم باشد')).optional(),
   father: text(200),
   nid: z.string().trim().min(1).max(30),
@@ -155,6 +170,7 @@ const optionalPct = z.preprocess((value) => {
 const paymentCheck = id.optional();
 const instSchema = z.object({
   year: z.coerce.string().regex(/^[1-9]\d{0,2}$/).optional(),
+  series: z.string().trim().max(40).optional(),
   parts: z.array(z.object({id, paymentCheck, reservePayId:text(80).optional(), accountId:text(32).optional(), amt:z.number().int().positive().max(1e15), date:jdate, ref:text(80), owner:id, name:text(200), fee:asNumber().default(0), note:text(1000)})).max(200).optional(),
   id,
   title: z.string().trim().max(200).default(''),
@@ -215,8 +231,21 @@ const movementSchema = z.object({
   id, type:z.enum(['in','out']), date:jdate, amt:z.number().int().positive().max(1e15),
   ref:z.string().trim().min(1).max(80), accountId:text(32), note:z.string().trim().min(1).max(500)
 });
+const sideCostSchema = z.object({
+  paymentCheck,
+  id,
+  kind: z.enum(['fee', 'transfer', 'affidavit', 'other']),
+  date: jdate,
+  amt: z.number().int().positive().max(1e15),
+  ref: z.string().trim().min(1).max(80),
+  accountId: text(32),
+  note: z.string().trim().min(1).max(500),
+  by: text(200).optional(),
+  time: text(20).optional(),
+});
 const contractSchema = z.object({
   movements:z.array(movementSchema).max(10000).optional(),
+  sideCosts: z.array(sideCostSchema).max(10000).optional(),
   sourceFields: z.record(z.string().regex(/^[a-zA-Z0-9_-]{1,140}$/),text(1000)).optional(),
   installBudget:asNumber().optional(),
   owners: z.array(z.object({customer:id,share:z.number().int().min(1).max(6000)})).min(1).max(100).optional(),
@@ -375,7 +404,7 @@ const leadSchema = z.object({
 const partySchema = z.object({
   id,
   name: z.string().trim().min(1).max(200),
-  kind: z.enum(['cust', 'staff', 'contractor']),
+  kind: z.enum(['cust', 'staff', 'contractor', 'org']),
   title: text(120),
   phone: text(30),
   nid: text(30),
@@ -388,6 +417,7 @@ const ledgerSchema = z.object({
   id,
   party: id,
   date: jdate,
+  time: jtimeOrEmpty.default(''),
   type: z.enum(['in', 'out']),
   amt: asNumber(),
   desc: text(2000),
@@ -406,6 +436,7 @@ const checkSchema = z.object({
   checkDate: jdateOrEmpty.default(''),
   dueDate: jdateOrEmpty.default(''),
   regDate: jdate,
+  regTime: jtimeOrEmpty.default(''),
   bank: text(80),
   branch: text(120),
   sayad: text(40),
@@ -575,6 +606,11 @@ export function validateState(raw) {
     for(const row of contract.movements||[]){
       checkBank(row);
       rememberRef(row.ref,contract.no+' / تراکنش عمومی');
+    }
+    assertUnique(contract.sideCosts||[],'شناسه هزینه جانبی');
+    for(const row of contract.sideCosts||[]){
+      checkBank(row);
+      rememberRef(row.ref,contract.no+' / هزینه جانبی');
     }
     if(contract.installBudget>contract.total)throw new AppError('سهم اقساط از مبلغ کل بیشتر است');
     if(contract.owners){

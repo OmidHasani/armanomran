@@ -1,52 +1,373 @@
+/* Global responsive foundation — loads last; fills gaps across modules */
+
 @media screen {
-  .app main,.panel,.acct-panel,.acct-range,.box fieldset {min-inline-size:0}
-  .acct-tabs.u-tools {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8rem,100%),1fr));gap:4px;padding:5px;border:1px solid #d6e2dc;background:#edf3ef;border-radius:12px;margin:12px 0 18px}
-  .acct-tabs.u-tools button {border:0;background:transparent;color:#34564b;margin:0;padding:9px 5px;min-height:42px;white-space:normal}
-  .acct-tabs.u-tools button[aria-pressed=true] {background:#214e40;color:#fff;border-radius:8px}
-  .account-filters,.acct-range {display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin-block:12px 16px}
-  .account-filters label,.acct-range label {display:grid;gap:4px;flex:1 1 9rem;max-width:18rem;min-width:0;color:#42594e;font-size:13px}
-  .account-filters select {width:100%;margin:0;min-height:40px}
-  .acct-desk .acct-split {grid-template-columns:minmax(0,1fr)}
-  .acct-kpis {gap:10px;margin-block:12px 18px}
-  .acct-kpi {display:flex;flex-direction:column-reverse;align-items:start;padding:14px;min-width:0;overflow-wrap:anywhere;gap:5px}
-  .acct-kpi span {font-size:13px}.acct-kpi b {font-size:clamp(16px,2vw,22px)}
-  .acct-panel>header {padding:12px 16px}.acct-panel>header h3 {font-size:16px}
-  .customer-identity,.promise-card {background:#fff;border:1px solid #d7e3dd;border-radius:12px;padding:16px;min-width:0}
-  .customer-identity h3 {margin-top:0}
-  .customer-identity dl,.promise-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr));gap:12px;margin:0}
-  .customer-identity dl>div {padding:7px 0;border-top:1px solid #e8eee9}
-  .customer-identity dt,.promise-card dt {font-size:12px;color:#51665a}
-  .customer-identity dd,.promise-card dd {margin:0;overflow-wrap:anywhere}
-  .promise-grid {margin:10px 0}
-  .promise-card header {display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
-  .promise-card strong {display:block;color:#175a43;margin-block:9px;font-size:18px}
-  .promise-card dl {display:grid;gap:6px;margin:0}.promise-card dl>div {display:flex;justify-content:space-between;gap:8px}
-  .promise-card:last-child {background:#f3f8f5}
-  .wrap,.table-wrap,.activity-table {container-type:inline-size;min-width:0;max-width:100%}
-  :is(.wrap,.table-wrap,.activity-table) table {width:100%;min-width:0!important;table-layout:fixed}
-  :is(.wrap,.table-wrap,.activity-table) :is(td,th,button) {white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%}
-  .cd-tools,.dossier-tabs,.funnel,.aside-nav {flex-wrap:wrap!important}
-  .lead-board.lead-journey,.pipeline,.ref-pipe {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));overflow:visible}
-  .lead-board.lead-journey>.lb-col {min-width:0}
-  #main .dossier-tabs {overflow:visible}.dossier-tabs button {white-space:normal;flex:auto}
-  .box :is(label,.field,fieldset),#main .grid>* {min-width:0}
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  html, body {
+    overflow-x: clip;
+    max-width: 100%;
+  }
+  body {
+    padding-inline: env(safe-area-inset-inline, 0);
+  }
+  img, svg, video, canvas {
+    max-width: 100%;
+    height: auto;
+  }
+  #shell, #main, .app, main {
+    min-width: 0;
+    max-width: 100%;
+  }
+  #main, .app main {
+    overflow-x: clip;
+  }
+  #main > *,
+  #main .card,
+  #main .panel,
+  #main .file,
+  #main section {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* Accounting / filters (legacy) */
+  .app main, .panel, .acct-panel, .acct-range, .box fieldset { min-inline-size: 0; }
+  .acct-tabs.u-tools {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+    gap: 4px;
+    padding: 5px;
+    border: 1px solid #d6e2dc;
+    background: #edf3ef;
+    border-radius: 12px;
+    margin: 12px 0 18px;
+  }
+  .acct-tabs.u-tools button {
+    border: 0;
+    background: transparent;
+    color: #34564b;
+    margin: 0;
+    padding: 9px 5px;
+    min-height: 42px;
+    white-space: normal;
+  }
+  .acct-tabs.u-tools button[aria-pressed=true] {
+    background: #214e40;
+    color: #fff;
+    border-radius: 8px;
+  }
+  .account-filters, .acct-range {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 12px;
+    margin-block: 12px 16px;
+  }
+  .account-filters label, .acct-range label {
+    display: grid;
+    gap: 4px;
+    flex: 1 1 9rem;
+    max-width: 18rem;
+    min-width: 0;
+    color: #42594e;
+    font-size: 13px;
+  }
+  .account-filters select { width: 100%; margin: 0; min-height: 40px; }
+  .acct-desk .acct-split, .acct-banks { grid-template-columns: minmax(0, 1fr); }
+  .acct-kpis { margin-block: 12px 18px; }
+  .acct-kpi { min-width: 0; overflow-wrap: anywhere; }
+  .acct-panel > header { padding: 12px 16px; }
+  .acct-panel > header h3 { font-size: 16px; }
+  .acct-tools { align-items: stretch; }
+  .acct-search { width: 100%; flex: 1 1 100%; }
+
+  .customer-identity, .promise-card {
+    background: #fff;
+    border: 1px solid #d7e3dd;
+    border-radius: 12px;
+    padding: 16px;
+    min-width: 0;
+  }
+  .customer-identity h3 { margin-top: 0; }
+  .customer-identity dl, .promise-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+    gap: 12px;
+    margin: 0;
+  }
+  .customer-identity dl > div { padding: 7px 0; border-top: 1px solid #e8eee9; }
+  .customer-identity dt, .promise-card dt { font-size: 12px; color: #51665a; }
+  .customer-identity dd, .promise-card dd { margin: 0; overflow-wrap: anywhere; }
+  .promise-grid { margin: 10px 0; }
+  .promise-card header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .promise-card strong { display: block; color: #175a43; margin-block: 9px; font-size: 18px; }
+  .promise-card dl { display: grid; gap: 6px; margin: 0; }
+  .promise-card dl > div { display: flex; justify-content: space-between; gap: 8px; }
+  .promise-card:last-child { background: #f3f8f5; }
+
+  /* Tables → card layout in narrow containers */
+  .wrap, .table-wrap, .activity-table {
+    container-type: inline-size;
+    min-width: 0;
+    max-width: 100%;
+  }
+  :is(.wrap, .table-wrap, .activity-table) table {
+    width: 100%;
+    min-width: 0 !important;
+    table-layout: fixed;
+  }
+  :is(.wrap, .table-wrap, .activity-table) :is(td, th, button) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .cd-tools, .dossier-tabs, .funnel, .aside-nav { flex-wrap: wrap !important; }
+  .lead-board.lead-journey, .pipeline, .ref-pipe {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+    overflow: visible;
+  }
+  .lead-board.lead-journey > .lb-col { min-width: 0; }
+  #main .dossier-tabs { overflow: visible; }
+  .dossier-tabs button { white-space: normal; flex: auto; }
+  .box :is(label, .field, fieldset), #main .grid > * { min-width: 0; }
+
   @container (max-width: 760px) {
-    :is(.wrap,.table-wrap,.activity-table) table,:is(.wrap,.table-wrap,.activity-table) tbody {display:block}
-    :is(.wrap,.table-wrap,.activity-table) thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-    :is(.wrap,.table-wrap,.activity-table) tbody tr:not([hidden]) {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr));gap:6px 12px;border-bottom:1px solid #d6e2dc;padding:10px 12px}
-    :is(.wrap,.table-wrap,.activity-table) td {display:block!important;text-align:start;padding:3px 0;border:0}
-    td[data-column]:not([data-column=""])::before {content:attr(data-column);display:block;font-size:11px;color:#52675d}
-    td.row-actions {grid-column:1/-1}
+    :is(.wrap, .table-wrap, .activity-table) table,
+    :is(.wrap, .table-wrap, .activity-table) tbody { display: block; }
+    :is(.wrap, .table-wrap, .activity-table) thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    :is(.wrap, .table-wrap, .activity-table) tbody tr:not([hidden]) {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+      gap: 6px 12px;
+      border-bottom: 1px solid #d6e2dc;
+      padding: 10px 12px;
+    }
+    :is(.wrap, .table-wrap, .activity-table) td {
+      display: block !important;
+      text-align: start;
+      padding: 3px 0;
+      border: 0;
+    }
+    td[data-column]:not([data-column=""])::before {
+      content: attr(data-column);
+      display: block;
+      font-size: 11px;
+      color: #52675d;
+    }
+    td.row-actions { grid-column: 1 / -1; }
+  }
+
+  /* Document preview zoom */
+  .source-form .source-preview .source-page-wrapper {
+    zoom: var(--preview-zoom, 1);
+    min-width: 0;
+    margin-inline: auto;
+  }
+  .paper.legal { zoom: var(--preview-zoom, 1); }
+}
+
+/* —— Tablet & below —— */
+@media screen and (max-width: 980px) {
+  #shell #main {
+    padding-inline: clamp(12px, 2.4vw, 22px);
+  }
+  .top h2, #main > .top h2 {
+    font-size: clamp(17px, 2.6vw, 20px);
+  }
+  .metrics, .fcs {
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   }
 }
-@media screen and (max-width:660px) {
-  #main .top>div,.pd-bar-actions,.cd-tools {display:flex;flex-wrap:wrap;align-items:center}
-  #main .acct-tabs {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .box .grid,.box .buyer-row,.box .deal-section>.grid {grid-template-columns:minmax(0,1fr)}
-  .sheet-panel,.box,.drawer {max-inline-size:100%}
-  .paper:not(.legal) {width:100%;min-width:0;padding:12px}
+
+@media screen and (max-width: 760px) {
+  #shell #main {
+    padding: 12px 12px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+  #main .top > div,
+  .pd-bar-actions,
+  .cd-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  #main .acct-tabs { gap: 16px; }
+  #main .acct-banks { grid-template-columns: 1fr; }
+  .box .grid,
+  .box .buyer-row,
+  .box .deal-section > .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sheet-panel, .box, .drawer { max-inline-size: 100%; }
+  .paper:not(.legal) {
+    width: 100%;
+    min-width: 0;
+    padding: 12px;
+  }
+
+  /* Modals / sheets — edge-safe on phones */
+  #modal.on {
+    padding: max(8px, env(safe-area-inset-top, 0px))
+      max(8px, env(safe-area-inset-right, 0px))
+      max(8px, env(safe-area-inset-bottom, 0px))
+      max(8px, env(safe-area-inset-left, 0px));
+    align-items: flex-end;
+  }
+  #modal .box,
+  #modal .drawer,
+  .sheet.on .sheet-panel {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: min(92dvh, 100%);
+    margin: 0;
+    border-radius: 16px 16px 12px 12px;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .sheet.on {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .sheet.on .sheet-panel {
+    border-radius: 18px 18px 0 0;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Toolbars & chips scroll instead of crushing */
+  .u-tools,
+  .dossier-tabs,
+  .chips,
+  .seg,
+  .ri-scopes,
+  .sales-tabs,
+  .acct-tabs:not(.u-tools) {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+
+  /* Touch targets */
+  button,
+  .btn,
+  #nav button.nav,
+  summary {
+    min-height: 40px;
+  }
+  input:not([type=checkbox]):not([type=radio]):not([type=file]),
+  select,
+  textarea {
+    font-size: 16px; /* prevent iOS zoom on focus */
+  }
+
+  /* Login — single column, safe edges */
+  .login {
+    padding: max(12px, env(safe-area-inset-top, 0px)) 12px
+      max(12px, env(safe-area-inset-bottom, 0px));
+    align-items: stretch;
+  }
+  .login-frame {
+    grid-template-columns: 1fr !important;
+    width: 100% !important;
+    max-width: 440px;
+    margin-inline: auto;
+  }
+  .login .entry-art {
+    min-height: 140px;
+    padding: 18px 20px;
+  }
+  .login-card {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  /* Source forms toolbar */
+  .source-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .source-toolbar > div {
+    width: 100%;
+  }
+  .source-toolbar button { flex: 1 1 auto; }
+  .source-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
 }
-@media screen {
-  .source-form .source-preview .source-page-wrapper {zoom:var(--preview-zoom,1);min-width:0;margin-inline:auto}
-  .paper.legal {zoom:var(--preview-zoom,1)}
+
+@media screen and (max-width: 560px) {
+  #shell #main { padding-inline: 10px; }
+  .top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .top > div,
+  .head-actions,
+  .record-nav > div {
+    width: 100%;
+  }
+  .top button,
+  .head-actions button {
+    flex: 1 1 auto;
+  }
+  .kpi, .mini-stats, .acct-kpis {
+    grid-template-columns: 1fr 1fr;
+  }
+  .sig-row.sig-4,
+  .crm-snap-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  #toast {
+    inset-inline: 12px;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-width: none;
+  }
+}
+
+@media screen and (max-width: 400px) {
+  .kpi, .mini-stats, .acct-kpis {
+    grid-template-columns: 1fr;
+  }
+  .brand small { display: none; }
+}
+
+/* Landscape phones */
+@media screen and (max-height: 480px) and (orientation: landscape) {
+  .app > aside.expanded { max-height: 70dvh; }
+  #modal .box,
+  .sheet .sheet-panel {
+    max-height: 88dvh;
+  }
+  .login-frame { max-height: 100dvh; overflow: auto; }
+}
+
+/* Wide / desktop comfort */
+@media screen and (min-width: 1400px) {
+  #shell #main {
+    max-width: 1360px;
+  }
+}
+
+/* Prefer reduced motion already handled elsewhere; keep overflow tidy in print */
+@media print {
+  html, body { overflow: visible; }
 }

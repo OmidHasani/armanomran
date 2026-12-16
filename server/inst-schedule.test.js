@@ -127,11 +127,11 @@ test('multi-year monthly periods append after existing installments and keep the
   vm.runInContext(code,box);
   const c={inst:Array.from({length:12},(_,i)=>row(i+1,addM('1405/01/10',i),{amt:5000000}))};
   const v={first:'1406/01/10',end:'1420/06/10',budget:174000003};
-  const p=box.monthlyPeriod(v,'1405/12/10',488);
+  const p=box.monthlyPeriod(v,488);
   assert.equal(p.n,174);
-  assert.throws(()=>box.monthlyPeriod({...v,count:173},'1405/12/10',488));
-  assert.throws(()=>box.monthlyPeriod(v,'1406/01/10',488));
-  assert.throws(()=>box.monthlyPeriod(v,'1405/12/10',173));
+  assert.throws(()=>box.monthlyPeriod({...v,count:173},488));
+  assert.throws(()=>box.monthlyPeriod(v,173));
+  assert.equal(box.monthlyPeriod({first:'1405/01/10',count:12,each:1000},488).first,'1405/01/10');
   for(let i=0;i<p.n;i++)c.inst.push(row(i+13,addM(p.first,i),{amt:p.base+(i===p.n-1?p.total%p.n:0)}));
   assert.equal(c.inst.reduce((n,r)=>n+r.amt,0),234000003);
   assert.match(box.installmentClauses(c).join(' '),/1000003/);
@@ -150,27 +150,53 @@ test('budget confirmation triggers only when the change increases an overrun',()
   assert.equal(box.budgetWarning(c,10),null);
   const warning=box.budgetWarning(c,15);
   assert.equal(warning.warn,true);
-  assert.match(warning.body,/105/);
-  assert.match(warning.body,/<strong>5<\/strong>/);
+  assert.match(warning.body,/بیشتر می‌شود/);
+  assert.equal(warning.rows[1][1],'105');
+  assert.equal(warning.rows[2][1],'5');
   assert.equal(box.budgetWarning(c,-5,120),null);
 });
 
-test('adding a monthly period after a partial year starts at the next year',async()=>{
+function periodHarness(contract){
   const text=fs.readFileSync(new URL('../public/contract-payments.js',import.meta.url),'utf8');
+  let submit,created=0,uidN=0,confirms=[];
+  const box=vm.createContext({
+    N:context.N,F:context.F,isLumpInst:context.isLumpInst,
+    pj:vm.runInContext('pj',context),fj:vm.runInContext('fj',context),
+    normJ:context.normJ,addM:context.addM,addY:context.addY,mlen:context.mlen,
+    isScheduleYearRow:context.isScheduleYearRow,alignInstSchedule:context.alignInstSchedule,
+    instYearOf:context.instYearOf,stampInstYears:context.stampInstYears,
+    instSeqNo:context.instSeqNo,isAutoInstTitle:context.isAutoInstTitle,
+    scheduleAnchorOf:context.scheduleAnchorOf,instYearKeyFromAnchor:context.instYearKeyFromAnchor,
+    S:{contracts:[contract]},
+    num:s=>Number(context.N(s))||0,
+    canAct:()=>true,
+    T:n=>String(n),
+    words:n=>String(n),
+    form:(_title,_fields,_data,callback)=>{submit=callback},
+    toast:()=>{},
+    blankInst:data=>({paid:false,pdate:'',ref:'',...data,id:'new'+(++created)}),
+    pushInstRows:(c,rows)=>c.inst.push(...rows),
+    finishInstAdd:async()=>true,
+    confirmUI:async(opts)=>{confirms.push(opts?.title||'');return true},
+    uid:()=>'s'+(++uidN),
+    dlgNote:l=>({t:'note',l}),
+    payParts:()=>({gap:0,down:0,inst:0,cash:0}),
+  });
+  vm.runInContext(src.slice(src.indexOf('function scheduleYears('),src.indexOf('function suggestDateInYear(')),box);
+  vm.runInContext(text,box);
+  box.confirmBudget=async()=>true;
+  return {
+    box,
+    confirms,
+    addPeriod(){box.addPeriod(contract.id);return submit},
+  };
+}
+
+test('adding a monthly period after a partial year starts at the next year',async()=>{
   const c={id:'k',date:'1405/01/25',inst:Array.from({length:11},(_,i)=>row(i+1,addM('1405/01/25',i)))};
-  let submit,lastMessage,created=0;
-  Object.assign(context,{S:{contracts:[c]},num:s=>Number(context.N(s))||0,canAct:()=>true,
-    form:(_title,_fields,_data,callback)=>{submit=callback},toast:m=>{lastMessage=m},
-    blankInst:data=>({...data,id:'new'+(++created)}),
-    pushInstRows:(c,rows)=>c.inst.push(...rows),finishInstAdd:async()=>true});
-  vm.runInContext(src.slice(src.indexOf('function scheduleYears('),src.indexOf('function suggestDateInYear(')),context);
-  vm.runInContext(text,context);
-  context.confirmBudget=async()=>true;
-  context.addPeriod('k');
-  const fields={first:'1405/11/25',count:174,budget:174003};
-  assert.equal(await submit(fields),false);
-  assert.match(lastMessage,/سررسید/);
-  assert.equal(await submit({...fields,first:'1405/12/10'}),true);
+  const {addPeriod}=periodHarness(c);
+  const submit=addPeriod();
+  assert.equal(await submit({first:'1405/12/10',count:174,budget:174003}),true);
   const loaded=JSON.parse(JSON.stringify(c));
   alignInstSchedule(loaded);
   assert.equal(loaded.inst.filter(i=>i.year==='1').length,11);
@@ -178,4 +204,66 @@ test('adding a monthly period after a partial year starts at the next year',asyn
   assert.equal(loaded.inst.find(i=>i.year==='2').date,'1405/12/10');
   assert.equal(loaded.inst.filter(i=>i.year==='16').length,6);
   assert.equal(loaded.inst.slice(11).reduce((sum,i)=>sum+i.amt,0),174003);
+  assert.ok(loaded.inst.slice(11).every(i=>i.series));
+});
+
+test('overlapping monthly periods with the same due day stay separate series',async()=>{
+  const c={id:'k',date:'1405/08/12',inst:[],total:1e12};
+  const harness=periodHarness(c);
+  let submit=harness.addPeriod();
+  assert.equal(await submit({first:'1405/08/12',count:15,each:45000000}),true);
+  const seriesA=c.inst[0].series;
+  assert.equal(c.inst.length,15);
+  assert.ok(c.inst.every(i=>i.series===seriesA&&i.amt===45000000));
+  submit=harness.addPeriod();
+  assert.equal(await submit({first:'1405/08/12',count:12,each:23000000}),true);
+  assert.ok(harness.confirms.includes('اقساط هم‌موعد'));
+  assert.equal(c.inst.length,27);
+  const seriesB=c.inst.find(i=>i.amt===23000000).series;
+  assert.notEqual(seriesA,seriesB);
+  assert.equal(c.inst.filter(i=>i.date==='1405/08/12').length,2);
+  assert.equal(c.inst.filter(i=>i.date==='1405/08/12').map(i=>i.amt).sort((a,b)=>a-b).join(','),'23000000,45000000');
+  alignInstSchedule(c);
+  assert.equal(c.inst.filter(i=>i.year==='1').length,12);
+  assert.equal(c.inst.filter(i=>i.year==='2').length,3);
+  assert.equal(c.inst.filter(i=>i.year==='3').length,12);
+  assert.equal(harness.box.orderedSeriesIds(c).length,2);
+  assert.equal(harness.box.seriesLabelOf(c,{series:seriesA}),'دوره '+context.F(1));
+  assert.equal(harness.box.seriesLabelOf(c,{series:seriesB}),'دوره '+context.F(2));
+  const lines=harness.box.installmentClauses(c);
+  assert.ok(lines.some(t=>/دوره/.test(t)));
+  assert.ok(lines.length>=2);
+});
+
+import settlementIndex from './settlement.cjs';
+const planSource=fs.readFileSync(new URL('../public/lease-plan.js',import.meta.url),'utf8');
+vm.runInContext(planSource,context);
+const options={normalize:context.normJ,addDays:vm.runInContext('addD',context),addMonths:context.addM,deposit:i=>i.kind==='deposit',lump:i=>i.kind==='lump'};
+const baseLease=()=>({total:400,inst:[
+ {kind:'deposit',amt:100,date:'1404/01/01',parts:[{date:'1404/12/28',amt:40},{date:'1404/12/10',amt:60}]},
+ {amt:100,date:'1405/03/12'},{amt:100,date:'1405/02/12'},{amt:100,date:'1405/01/12',parts:[{date:'1405/01/11',amt:20}]}]});
+test('lease dates use first/last contractual due dates and 5 days after full deposit across Nowruz',()=>{
+  const plan=context.leasePlan(baseLease(),settlementIndex(),options);
+  assert.equal(plan.hand,'1405/01/04');assert.equal(plan.start,'1405/01/12');assert.equal(plan.end,'1405/03/12');
+  assert.equal(plan.due,280);assert.equal(plan.lines.length,2);assert.equal(plan.lines[1].count,2);assert.equal(plan.issues.length,0);
+});
+test('lease amount excludes pending checks and side charges and includes settled incoming amounts',()=>{
+  const c=baseLease();c.inst[1].parts=[{amt:100,paymentCheck:'c1'}];c.sideCosts=[{amt:20}];
+  for(const [status,expected] of [['pending',280],['cleared',180],['returned',280]]){
+    const plan=context.leasePlan(c,settlementIndex([{id:'c1',status}]),options);
+    assert.equal(plan.due,expected);assert.equal(plan.scheduled,expected);
+  }
+  c.movements=[{amt:80,type:'in'},{amt:70,type:'out'}];
+  const plan=context.leasePlan(c,settlementIndex(),options);
+  assert.equal(plan.due,200);assert.ok(plan.issues.length);
+});
+test('incomplete deposit does not generate a handover date',()=>{
+  const c=baseLease();c.inst[0].parts.pop();
+  const plan=context.leasePlan(c,settlementIndex(),options);assert.equal(plan.paidOn,'');assert.equal(plan.hand,'');assert.ok(plan.issues.length);
+});
+test('fully paid and lump payments remain distinct',()=>{
+  const c=baseLease();c.inst[1].kind='lump';
+  const plan=context.leasePlan(c,settlementIndex(),options);assert.equal(plan.lines.at(-1).type,'lump');
+  c.inst.forEach(i=>i.parts=[{amt:i.amt,date:i.date}]);
+  const paid=context.leasePlan(c,settlementIndex(),options);assert.equal(paid.due,0);assert.equal(paid.lines.length,0);
 });

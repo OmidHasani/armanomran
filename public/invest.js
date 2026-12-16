@@ -227,7 +227,7 @@ ${art6}
   function editInvestDoc(id) {
     const c = S.contracts.find((x) => x.id == id);
     if (!c || c.type !== 'invest') return toast('فقط برای قرارداد سرمایه‌گذاری');
-    if (!canAct('cont_edit')) return toast('دسترسی ویرایش ندارید');
+    if (!op('contract_terms')||!canAct('cont_edit')) return toast('دسترسی ویرایش ندارید');
     const cu = cust(c.cust);
     const p = proj(c.proj) || { name: '', addr: '' };
     const u = unitOf(c.proj, c.unit);
@@ -324,7 +324,7 @@ ${art6}
       const n = parsePayDay(v);
       return n ? `در متن قرارداد: ${dayOrd(n)} هر ماه` : 'خالی = از تاریخ اولین قسط هر گروه';
     });
-    m.querySelector('#ok').onclick = () => {
+    m.querySelector('#ok').onclick = async () => {
       const g = (k) => (m.querySelector(`[name=${k}]`)?.value || '').trim();
       const birth = normJ(g('birth'));
       if (g('birth') && !birth) return toast('تاریخ تولد/ثبت معتبر نیست');
@@ -354,10 +354,8 @@ ${art6}
         payName: g('payName'),
       };
       if (c.ed) delete c.ed.c;
-      save();
-      closeM();
-      render();
-      toast('فیلدهای قرارداد ذخیره شد');
+      if(!await persistOk('فیلدهای قرارداد ذخیره شد'))return;
+      closeM();render();
     };
   }
 

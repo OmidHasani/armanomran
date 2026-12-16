@@ -41,6 +41,7 @@ const projectSchema = new Schema({
 
 const noteSchema = new Schema({
   d: String,
+  h: { type: String, default: '' },
   t: String,
   by: String,
 }, { _id: false });
@@ -50,6 +51,7 @@ const customerSchema = new Schema({
   birth: { type: String, default: '' },
   _id: String,
   name: { type: String, required: true },
+  nick: { type: String, default: '' },
   father: { type: String, default: '' },
   nid: { type: String, required: true },
   bc: { type: String, default: '' },
@@ -57,6 +59,7 @@ const customerSchema = new Schema({
   addr: { type: String, default: '' },
   kyc: { type: Schema.Types.Mixed },
   notes: { type: [noteSchema], default: [] },
+  openedBy: { type: String, default: '' },
   createdAt: Date,
   updatedAt: Date,
 }, { versionKey: false });
@@ -65,6 +68,7 @@ customerSchema.index({ phone: 1 });
 
 const instSchema = new Schema({
   year: String,
+  series: String,
   parts: Schema.Types.Mixed,
   id: { type: String, required: true },
   title: { type: String, default: '' },
@@ -128,6 +132,7 @@ const contractDocSchema = new Schema({
 
 const contractSchema = new Schema({
   movements:{type:[Schema.Types.Mixed],default:undefined},
+  sideCosts:{type:[Schema.Types.Mixed],default:undefined},
   sourceFields: Schema.Types.Mixed,
   installBudget:Number,
   owners: {type:[new Schema({customer:String,share:Number},{_id:false})],default:undefined},
@@ -181,6 +186,8 @@ const paySchema = new Schema({
   tp: { type: Boolean, default: false },
   rel: { type: String, default: '' },
   appv: { type: String, default: '' },
+  by: { type: String, default: '' },
+  time: { type: String, default: '' },
   s: { type: String, enum: ['ok', 'used', 'ref', 'closed'], default: 'ok' },
 }, { _id: false });
 
@@ -386,7 +393,7 @@ const legalCaseSchema = new Schema({
   thresholdDays: { type: Number, default: 7 },
   overdueDays: { type: Number, default: 0 },
   customer: {
-    id: String, name: String, nid: String, phone: String, addr: String, father: String,
+    id: String, name: String, nick: String, nid: String, phone: String, addr: String, father: String,
   },
   project: { id: String, name: String, addr: String },
   unit: { id: String, no: String, floor: String, kind: String, area: Number, total: Number },
@@ -431,7 +438,7 @@ legalCaseSchema.index({ 'contract.id': 1 });
 const partySchema = new Schema({
   _id: String,
   name: { type: String, required: true },
-  kind: { type: String, enum: ['cust', 'staff', 'contractor'], required: true },
+  kind: { type: String, enum: ['cust', 'staff', 'contractor', 'org'], required: true },
   title: { type: String, default: '' },
   phone: { type: String, default: '' },
   nid: { type: String, default: '' },
@@ -449,6 +456,7 @@ const ledgerSchema = new Schema({
   _id: String,
   party: { type: String, required: true, index: true },
   date: { type: String, required: true },
+  time: { type: String, default: '' },
   type: { type: String, enum: ['in', 'out'], required: true },
   amt: { type: Number, required: true },
   desc: { type: String, default: '' },
@@ -471,6 +479,7 @@ const checkSchema = new Schema({
   checkDate: { type: String, default: '' },
   dueDate: { type: String, default: '' },
   regDate: { type: String, required: true },
+  regTime: { type: String, default: '' },
   bank: { type: String, default: '' },
   branch: { type: String, default: '' },
   sayad: { type: String, default: '' },

@@ -1,6 +1,7 @@
 import settlementIndex from './settlement.cjs';
 import {Activity} from './activity.js';
 import {changes,mergeState,scopedState,modules} from './state-access.js';
+import {removeLinkedCases} from './workcases.js';
 import {DossierFile} from './files.js';
 import {allocations} from './payment-checks.js';
 import {recordFinancialChanges} from './contract-history.js';
@@ -101,6 +102,7 @@ function customerDoc(customer) {
   const doc = {
     _id: customer.id,
     name: customer.name,
+    nick: customer.nick || '',
     postal: customer.postal,
     father: customer.father || '',
     nid: customer.nid,
@@ -109,15 +111,17 @@ function customerDoc(customer) {
     phone: customer.phone,
     addr: customer.addr || '',
     notes: customer.notes || [],
+    openedBy: customer.openedBy || '',
   };
   if (customer.kyc) doc.kyc = customer.kyc;
   return doc;
 }
 
-function contractDoc(contract) {
+export function contractDoc(contract) {
   const doc = {
     _id: contract.id,
     movements: contract.movements,
+    sideCosts: contract.sideCosts,
     sourceFields: contract.sourceFields,
     owners: contract.owners,
   installBudget:contract.installBudget,
@@ -159,6 +163,7 @@ function contractDoc(contract) {
         lateNote: inst.lateNote || '',
       };
       if (inst.year) row.year = inst.year;
+      if(inst.series)row.series=inst.series;
       if (inst.kind) row.kind = inst.kind;
       if (inst.latePctDaily != null && inst.latePctDaily !== '') {
         row.latePctDaily = Number(inst.latePctDaily);
@@ -402,7 +407,7 @@ export async function saveState(user, version, raw, afterPersist, patch, request
       throw err;
     }
     const expected=prior.version||0;
-    if(prior.version!==version && patch===undefined){
+    if(prior.version!==version){
       const err=new AppError('نسخه داده تغییر کرده است. صفحه را تازه‌سازی کنید.',409);
       err.version=prior.version;
       throw err;
@@ -444,6 +449,8 @@ export async function saveState(user, version, raw, afterPersist, patch, request
         ['ledger',Ledger,ledgerDoc],['checks',Check,checkDoc]
       ]){
         const {removed,changed}=await writeChanges(Model,before[key],data[key],serialize,session);
+        const linked=await removeLinkedCases(key,removed,user,session);
+        if(linked.length)await DossierFile.deleteMany({kind:'workcase',parent:{$in:linked}},{session});
         if(removed.length && ['customers','contracts'].includes(key))
           await DossierFile.deleteMany({kind:key==='customers'?'customer':'contract',parent:{$in:removed}},{session});
         if(key==='contracts' && changed.length)

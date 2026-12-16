@@ -27,6 +27,7 @@ export const PERM_DEFS = [
   { k: 'rep', l: 'گزارش‌ها و آمار فروش', g: 'view' },
   { k: 'legal', l: 'واحد حقوقی و پرونده‌های ارجاعی', g: 'view' },
   { k: 'inbox', l: 'صندوق ارجاعات و پیگیری سازمانی', g: 'view' },
+  { k: 'inbox_all', l: 'مشاهده همه ارجاعات سامانه', g: 'view' },
   { k: 'brief', l: 'گزارش‌نویسی', g: 'view' },
   { k: 'cont_add', l: 'ثبت قرارداد', g: 'act' },
   { k: 'work_delete', l: 'حذف ارجاع‌های قابل مشاهده', g: 'act' },
@@ -50,12 +51,12 @@ export const ROLE_DEFAULTS = {
 };
 
 export function normalizeRole(role) {
-  return ROLES[role] ? role : 'staff';
+  return Object.hasOwn(ROLES,role) ? role : 'staff';
 }
 
 export function normalizeDashKind(value) {
   const kind = String(value || '').trim();
-  return DASH_KINDS[kind] ? kind : '';
+  return Object.hasOwn(DASH_KINDS,kind) ? kind : '';
 }
 
 export function resolveDashKind(user) {
@@ -86,23 +87,13 @@ export function hasPerm(user, key) {
   if (!user) return false;
   if (user.role === 'admin') return true;
   const perms = Array.isArray(user.perms) ? user.perms : normalizePerms(user.role, user.perms);
-  return policy.permittedOperation(user,key)&&(perms.includes(key) || !!user.$locals?.unitPerms?.includes(key));
+  return policy.permittedOperation(user,key)&&(perms.includes(key) || key!=='admin'&&!!user.$locals?.unitPerms?.includes(key));
 }
 
 /** Explicit action, or the legacy full-edit flag together with the related module. */
 export function canAct(user, key) {
   if (!user || !ACTION_KEYS.includes(key)) return false;
-  if (user.role === 'admin' || hasPerm(user, 'admin')) return true;
-  if(!policy.permittedOperation(user,key))return false;
-  if (hasPerm(user, key)) return true;
-  if (!hasPerm(user, 'write')) return false;
-  if (key === 'cont_add' || key === 'cont_edit') return hasPerm(user, 'cont');
-  if (key === 'pay_add' || key === 'pay_edit') return hasPerm(user, 'cont') || hasPerm(user, 'res');
-  if (key === 'cust_write') return hasPerm(user, 'cust');
-  if (key === 'proj_write') return hasPerm(user, 'proj');
-  if (key === 'res_write') return hasPerm(user, 'res');
-  if (key === 'lead_write') return hasPerm(user, 'lead');
-  return false;
+  return policy.effectiveAccess(user).action(key);
 }
 
 const SAVE_KEYS = ['cont_add', 'cont_edit', 'pay_add', 'pay_edit', 'cust_write', 'proj_write', 'res_write', 'lead_write'];
@@ -126,7 +117,7 @@ export function publicUser(user) {
     roleLabel: ROLES[role],
     jobTitle: user.jobTitle || '',
     phone: user.phone || '',
-    perms: [...new Set([...perms, ...(user.$locals?.unitPerms || [])])].filter(k=>policy.permittedOperation(user,k)),
+    perms: [...new Set([...perms, ...(user.$locals?.unitPerms || []).filter(k=>k!=='admin')])].filter(k=>policy.permittedOperation(user,k)),
     blocked:user.role==='admin'?[]:normalizeBlocked(user.blocked),
     unitIds: normalizeUnitIds(user.unitIds),
     headOfUnitIds,

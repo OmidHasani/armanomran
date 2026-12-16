@@ -30,7 +30,7 @@ export function activityMiddleware(req,res,next){
       const path=req.path.split('/').filter(Boolean);
       const title=({state:'اطلاعات سامانه',users:'کاربر',units:'واحد سازمانی',files:'فایل پرونده',workcases:'ارجاع',legal:'حقوقی',admin:'مدیریت',auth:'حساب کاربری','contract-history':'تاریخچه مالی'})[path[0]]||'سامانه';
       const op=({GET:'مشاهده',POST:'ثبت',PATCH:'تغییر',PUT:'ویرایش',DELETE:'حذف'})[req.method]||req.method;
-      const details=[req.body?.username,req.body?.name,Array.isArray(req.body?.perms)?'دسترسی‌ها '+req.body.perms.join('، '):'',req.body?.status,req.body?.unitId,req.body?.assignedTo,Array.isArray(req.body?.unitIds)?'عضویت '+req.body.unitIds.join('، '):'',Array.isArray(req.body?.memberIds)?'اعضا '+req.body.memberIds.join('، '):'',req.body?.password&&req.path!=='/auth/login'?'تنظیم رمز':''].filter(v=>typeof v==='string'&&v).join(' · ').slice(0,1000);
+      const details=[req.body?.username,req.body?.name,Array.isArray(req.body?.blocked)?'محدودیت‌ها '+req.body.blocked.join('، '):'',Array.isArray(req.body?.perms)?'دسترسی‌ها '+req.body.perms.join('، '):'',req.body?.status,req.body?.unitId,req.body?.assignedTo,Array.isArray(req.body?.unitIds)?'عضویت '+req.body.unitIds.join('، '):'',Array.isArray(req.body?.memberIds)?'اعضا '+req.body.memberIds.join('، '):'',req.body?.password&&req.path!=='/auth/login'?'تنظیم رمز':''].filter(v=>typeof v==='string'&&v).join(' · ').slice(0,1000);
       Activity.create({actor:req.user.name,user:req.user.username,action:op+' '+title,target:req.path.slice(0,220),details:(res.statusCode>=400?'ناموفق '+res.statusCode+' · ':'')+details}).catch(e=>console.error('Activity store:',e.name));
     });
   }

@@ -22,6 +22,15 @@ test('report writing is opt-in and separate from full edit', () => {
   assert.equal(hasPerm({ role: 'staff', perms: ['brief'], $locals: { unitPerms: [] } }, 'brief'), true);
 });
 
+test('seeing every referral is admin-only unless inbox_all is granted', () => {
+  assert.equal(PERM_DEFS.some((item) => item.k === 'inbox_all' && item.g === 'view'), true);
+  assert.equal(ROLE_DEFAULTS.staff.includes('inbox_all'), false);
+  assert.equal(ROLE_DEFAULTS.legal.includes('inbox_all'), false);
+  assert.equal(ROLE_DEFAULTS.admin.includes('inbox_all'), true);
+  assert.equal(hasPerm({ role: 'staff', perms: ROLE_DEFAULTS.staff, $locals: { unitPerms: [] } }, 'inbox_all'), false);
+  assert.equal(hasPerm({ role: 'staff', perms: ['inbox', 'inbox_all'], $locals: { unitPerms: [] } }, 'inbox_all'), true);
+});
+
 test('only the author can edit a report, including when the other user is an admin', () => {
   const report = { authorId: 'author-1', title: 'عنوان', body: 'متن اول' };
   assert.equal(sameAuthor({ _id: 'author-1', role: 'staff' }, report), true);

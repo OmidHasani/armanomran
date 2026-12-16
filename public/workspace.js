@@ -51,20 +51,23 @@ function queueContent(items) {
   return `<header><h3>صف پیگیری</h3></header><div class="queue-tabs">${tabs}</div>${items.length?'<input class="queue-search" type="search" aria-label="جستجو در پیگیری‌ها" placeholder="جستجو در پیگیری‌ها…" oninput="filt(this.value)">':''}`+
     (groups.map(([,label,match])=>compactQueue(label,items.filter(match))).join('')||'<div class="queue-empty">'+uiIcon('list')+'<strong>پیگیری در این بازه ندارید</strong><span>موعد اقساط، رزروها و تماس بعدی سرنخ‌ها اینجا نمایش داده می‌شود.</span></div>');
 }
-const openCount=stats=>['new','working','waiting'].reduce((n,k)=>n+(stats[k]?.count||0),0);
+const openCount=stats=>['new','working'].reduce((n,k)=>n+(stats[k]?.count||0),0);
 function refreshCaseCounts() {
   refreshLegalDesk();
-  const queue=$('#workQueue');
-  if(queue){
-    const groups=queue.querySelectorAll('.queue-group,.queue-empty');
-    const fresh=document.createElement('div');fresh.innerHTML=queueContent(dueList());
-    groups.forEach(el=>el.remove());queue.append(...fresh.querySelectorAll('.queue-group,.queue-empty'));
-    const query=queue.querySelector('input')?.value;if(query)filt(query);
+  if(typeof deskRefresh==='function'&&document.querySelector('#main .desk-ui')){
+    deskRefresh();
+  }else{
+    const queue=$('#workQueue');
+    if(queue&&!queue.closest('.desk-ui')){
+      const groups=queue.querySelectorAll('.queue-group,.queue-empty');
+      const fresh=document.createElement('div');fresh.innerHTML=queueContent(dueList());
+      groups.forEach(el=>el.remove());queue.append(...fresh.querySelectorAll('.queue-group,.queue-empty'));
+    }
+    const mine=document.getElementById('assignedPreview');
+    if(mine){const html=assignedPreview();if(mine.lastPreview!==html){mine.innerHTML=html;mine.lastPreview=html}}
   }
   const inbox=document.querySelector('#openInbox'),legal=document.querySelector('#openLegal');
   if(inbox)inbox.textContent=F(inboxScoped(WORK,'tome').filter(c=>c.status!=='done').length);
-  const mine=document.getElementById('assignedPreview');
-  if(mine){const html=assignedPreview();if(mine.lastPreview!==html){mine.innerHTML=html;mine.lastPreview=html}}
   if(legal)legal.textContent=F(openCount(LEGAL_STATS));
 }
 function deskDate(){
@@ -94,10 +97,11 @@ function contractsDash(){
       ${can('cont')&&!canAct('cont_edit')?`<button type="button" class="desk-action" onclick="go('cont')"><i>${uiIcon('cont')}</i><b>مشاهده قراردادها</b><span>بدون امکان تغییر یا ثبت پرداخت</span></button>`:''}
       ${canAct('cust_write')?`<button type="button" class="desk-action" onclick="go('cust')"><i>${uiIcon('cust')}</i><b>مشتریان قرارداد</b><span>ثبت خریدار و باز کردن پرونده</span></button>`:''}
     </div>
-    <div class="desk-grid"><section class="ws-panel"><header><h3>آخرین قراردادها</h3><button onclick="go('cont')">همه ‹</button></header>${recent.length?`<div class="follow-list">${recent.map(c=>`<button type="button" class="follow-item" onclick="go('cd','${c.id}')"><span><b>${esc(c.no)}</b><small>${esc(cust(c.cust).name)} — ${esc(unitTxt(c.proj,c.unit))}</small></span><em>${F(c.date)}</em></button>`).join('')}</div>`:'<div class="queue-empty">'+uiIcon('cont')+'<strong>هنوز قراردادی ثبت نشده</strong><span>اولین قرارداد را از دکمه بالا بسازید.</span></div>'}</section>
+    <div class="desk-grid"><section class="ws-panel"><header><h3>آخرین قراردادها</h3><button onclick="go('cont')">همه ‹</button></header>${recent.length?`<div class="follow-list">${recent.map(c=>`<button type="button" class="follow-item" onclick="go('cd','${c.id}')"><span><b>${esc(c.no)}</b><small>${esc(custLabel(cust(c.cust)))} — ${esc(unitTxt(c.proj,c.unit))}</small></span><em>${F(c.date)}</em></button>`).join('')}</div>`:'<div class="queue-empty">'+uiIcon('cont')+'<strong>هنوز قراردادی ثبت نشده</strong><span>اولین قرارداد را از دکمه بالا بسازید.</span></div>'}</section>
     <div class="desk-rail">${canInbox()?'<section class="ws-panel"><header><h3>ارجاع‌های نیازمند مشاهده</h3></header><div id="assignedPreview">'+assignedPreview()+'</div></section>':''}<section class="ws-panel"><header><h3>نیازمند تکمیل</h3></header>${bare.length?bare.slice(0,5).map(c=>`<button class="rail-link" onclick="go('cd','${c.id}')">${uiIcon('clock')}${esc(c.no)} <b>بدون قسط</b> ‹</button>`).join(''):'<p class="desk-note">قرارداد بدون برنامه اقساط ندارید.</p>'}${late.length?`<p class="desk-note">${F(late.length)} قرارداد قسط سررسیدشده دارد. پیگیری مالی فقط اگر اجازه ثبت پرداخت داشته باشید ممکن است.</p>`:''}</section></div></div>`;
 }
 function manageDash() {
+  if(typeof deskManageHtml==='function')return deskManageHtml();
   const units=S.projects.flatMap(p=>p.units||[]);
   const due=dueList();
   const paid=sum(S.contracts,paidSum);
@@ -106,7 +110,7 @@ function manageDash() {
     <section class="desk-cover"><div><h2>میز کار فروش و پیگیری</h2><p>${esc(actor())}، امروز ${F(due.filter(x=>x.d===0).length)} مورد سررسید و ${F(due.filter(x=>x.d<0).length)} پیگیری عقب‌افتاده دارید.</p><div class="cover-actions">${canAct('lead_write')?'<button onclick="addL()">＋ ثبت سرنخ</button>':''}${canRefer()?'<button onclick="openReferDialog()">ارجاع جدید</button>':''}</div></div></section>
     <div class="metrics">${metric('واحد قابل فروش',units.filter(u=>u.st==='free').length,'واحد','proj','jade')}${metric('قراردادهای ثبت‌شده',S.contracts.length,'قرارداد','cont','blue')}${metric('مبلغ وصول‌شده',paid,'تومان','acct','honey')}${metric('مانده مطالبات',total-paid,'تومان','clock','rose')}</div>
     <div class="desk-grid"><section id="workQueue" class="ws-panel">${queueContent(due)}</section><div class="desk-rail">${canInbox()?`<section class="ws-panel"><header><h3>ارجاع‌های نیازمند مشاهده</h3></header><div id="assignedPreview">${assignedPreview()}</div></section>`:''}${inventoryPanel(units)}
-    ${canInbox()||can('legal')?`<section class="ws-panel"><header><h3>ارجاعات و حقوقی</h3></header>${canInbox()?`<button class="rail-link" onclick="go('inbox')">${uiIcon('inbox')}ارجاع باز من <b id="openInbox">${F(inboxScoped(WORK,'tome').filter(c=>c.status!=='done').length)}</b> ‹</button>`:''}${can('legal')?`<button class="rail-link" onclick="go('legal')">${uiIcon('legal')}پرونده باز حقوقی <b id="openLegal">${F(openCount(LEGAL_STATS))}</b> ‹</button>`:''}</section>`:''}
+    ${canInbox()?`<section class="ws-panel"><header><h3>ارجاعات</h3></header><button class="rail-link" onclick="go('inbox')">${uiIcon('inbox')}ارجاعات باز من <b id="openInbox">${F(inboxScoped(WORK,'tome').filter(c=>c.status!=='done').length)}</b> ‹</button></section>`:''}
     </div></div>`;
 }
 function dash(){
@@ -146,62 +150,235 @@ function projV() {
   ${S.projects.length?`<div class="project-tools"><input id="projectQuery" type="search" aria-label="جستجوی پروژه" placeholder="نام پروژه، نشانی، مسئول بازدید یا شماره واحد" oninput="filterProjects()"><label><input type="checkbox" id="onlyFree" onchange="filterProjects()"> دارای واحد آزاد</label></div><div class="cards">${S.projects.map(projectCard).join('')}</div><div id="projectNoMatch" class="empty" hidden>پروژه‌ای با این مشخصات پیدا نشد.</div>`:empty('هنوز پروژه‌ای ثبت نشده است.')}`;
 }
 
-function customerRow(person,index,contractCounts) {
-  const current=`S.customers[${index}].id`;
-  const actions=canAct('cust_write')||canAct('cont_add')||canAct('res_write')?`<details class="record-actions"><summary>عملیات</summary><div>
-    ${canAct('cust_write')?`<button onclick="editCu(${current})">ویرایش مشخصات</button>`:''}
-    ${canAct('cont_add')?`<button onclick="addC({cust:${current}})">ثبت قرارداد</button>`:''}
-    ${canAct('res_write')?`<button onclick="addR({cust:${current}})">ثبت رزرو</button>`:''}
-    ${canAct('cust_write')?`<button class="x" onclick="delCu(${current})">حذف مشتری</button>`:''}</div></details>`:'';
-  return `<article data-open-card class="person-row" data-s="${esc(N([person.name,person.father,person.nid,person.phone].join(' ')))}">
-    <div class="person-title"><span class="avatar" aria-hidden="true">${esc((person.name||'').trim()[0]||'')}</span>
-      <div><strong>${esc(person.name)}</strong>${person.nid?`<small>کد ملی ${esc(F(person.nid))}</small>`:''}</div></div>
-    <div class="person-contact">${person.phone?`<a class="ph" dir="ltr" href="tel:${esc(N(person.phone))}">${esc(F(person.phone))}</a>`:''}${person.father?`<small>نام پدر: ${esc(person.father)}</small>`:''}</div>
-    <span>${F(contractCounts.get(person.id)||0)} قرارداد</span>
-    <div class="person-actions"><button data-card-primary onclick="go('cv',${current})">پرونده مشتری ‹</button>${actions}</div>
-    </article>`;
+let CUST_FILTER='all',CUST_Q='';
+const CU_SVG={
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  phone:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
+  more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  back:'<path d="m9 6 6 6-6 6"/>',
+  edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  check:'<path d="m5 12 5 5 9-10"/>',
+  wallet:'<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4z"/><path d="M4 7l11-3v3M16 14h2"/>',
+  key:'<circle cx="8" cy="14" r="4"/><path d="m11 11 8-8M16 6l3 3"/>',
+  flag:'<path d="M5 21V4h12l-2 4 2 4H5"/>',
+  chat:'<path d="M4 5h16v11H9l-5 4z"/>',
+  bld:'<path d="M5 21V5l7-2v18M12 8h7v13M8 9h1M8 13h1M8 17h1M15 12h1M15 16h1"/>',
+  folder:'<path d="M3 6h6l2 2h10v11H3z"/>',
+  doc:'<path d="M7 3h8l4 4v14H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
+  user:'<circle cx="12" cy="8" r="3.5"/><path d="M5.5 19.5c1.6-3.2 4-4.8 6.5-4.8s4.9 1.6 6.5 4.8"/>',
+  cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/>',
+  clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 1.5"/>'
+};
+function cuIcon(name,size=18){
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${CU_SVG[name]||''}</svg>`;
+}
+function custKycGap(c){
+  const k=c.kyc||{};
+  return (typeof KY!=='undefined'?KY:[]).filter(x=>!k[x]).length>0;
+}
+function custOwned(c){return (S.contracts||[]).filter(x=>ownerList(x).some(o=>o.customer===c.id))}
+function custPaidAmt(c){
+  return sum(S.contracts||[],x=>sum(x.inst||[],i=>sum(receipts(x,i).filter(p=>p.owner===c.id&&paymentSettlement.settled(p)),p=>p.amt))+sum((x.movements||[]).filter(m=>m.type==='in'&&paymentSettlement.settled(m)&&ownerOn(x,m.date)===c.id),m=>m.amt));
+}
+function custRemainAmt(cs){return sum(cs,x=>Math.max(0,(x.total||0)-paidSum(x)))}
+function custPayPct(paid,remain){const t=paid+remain;return t?Math.round(paid/t*100):0}
+function custBar(pct){return `<span class="bar"><u style="width:${Math.max(0,Math.min(100,pct))}%"></u></span>`}
+function setCustFilter(f){CUST_FILTER=f;render()}
+function customerRow(person) {
+  const id=person.id;
+  const cs=custOwned(person);
+  const paid=custPaidAmt(person);
+  const remain=custRemainAmt(cs);
+  const pct=custPayPct(paid,remain);
+  const incomplete=custKycGap(person);
+  const actions=canAct('cust_write')||canAct('cont_add')||canAct('res_write')?`<details class="mn action-menu" onclick="event.stopPropagation()"><summary aria-label="عملیات">${cuIcon('more')}</summary><div>
+    ${canAct('cust_write')?`<button type="button" onclick="editCu('${id}')">ویرایش مشخصات</button>`:''}
+    ${canAct('cont_add')?`<button type="button" onclick="addC({cust:'${id}'})">ثبت قرارداد</button>`:''}
+    ${canAct('res_write')?`<button type="button" onclick="addR({cust:'${id}'})">ثبت رزرو</button>`:''}
+    ${canAct('cust_write')?`<button type="button" class="x" onclick="delCu('${id}')">حذف مشتری</button>`:''}</div></details>`:'';
+  const progress=cs.length
+    ?`<div class="cs"><div class="pl"><span>${F(cs.length)} قرارداد</span><b>${F(pct)}٪ پرداخت</b></div>${custBar(pct)}<small>مانده ${money(remain)} تومان</small></div>`
+    :`<div class="cs"><small class="nc">بدون قرارداد</small></div>`;
+  return `<article data-open-card class="card cu no-av" tabindex="0" data-id="${esc(id)}" data-s="${esc(N([person.name,person.nick,person.nid,person.phone].join(' ')))}" data-c="${cs.length?1:0}" data-k="${incomplete?1:0}">
+    <button type="button" class="cu-hit" data-card-primary onclick="go('cv','${id}')" aria-label="پرونده ${esc(custLabel(person))}"></button>
+    <div class="cm"><h3>${custLabelHtml(person)}</h3>
+      <small>${cuIcon('phone',13)}${person.phone?`<span class="ph">${esc(F(person.phone))}</span>`:''}${person.nid?`<i>·</i>کد ملی ${esc(F(person.nid))}`:''}</small></div>
+    ${progress}${actions}
+  </article>`;
 }
 function custV() {
-  const counts=new Map();
-  S.contracts.forEach(c=>ownerList(c).forEach(o=>counts.set(o.customer,(counts.get(o.customer)||0)+1)));
-  return `<div class="top"><h2>مشتریان</h2>${canAct('cust_write')?'<button class="pri" onclick="addCu()">＋ مشتری جدید</button>':''}</div>
-    ${S.customers.length?`<input type="search" class="sb" aria-label="جستجوی مشتری" placeholder="جستجو با نام، کد ملی یا شماره همراه" oninput="filterPeople(this.value)"><div class="people-list">${S.customers.map((c,i)=>customerRow(c,i,counts)).join('')}</div><div id="noPeople" class="empty" hidden>مشتری‌ای با این مشخصات پیدا نشد.</div>`:empty('هنوز مشتری‌ای ثبت نشده است.')}`;
+  const rows=S.customers||[];
+  const nAll=rows.length;
+  const nC=rows.filter(c=>custOwned(c).length).length;
+  const nN=nAll-nC;
+  const nK=rows.filter(custKycGap).length;
+  const chips=[['all','همه',nAll],['c','دارای قرارداد',nC],['n','بدون قرارداد',nN],['k','مدارک ناقص',nK]]
+    .map(([k,l,n])=>`<button type="button" class="${CUST_FILTER===k?'on':''}" onclick="setCustFilter('${k}')">${l}<small>${F(n)}</small></button>`).join('');
+  return `<div class="cust-ui">
+    <div class="top">
+      <div><h1>مشتریان</h1><p>${F(nAll)} مشتری</p></div>
+      ${canAct('cust_write')?`<div class="head-acts"><button type="button" class="btn pri" onclick="addCu()">${cuIcon('plus',16,2)}<span>مشتری جدید</span></button></div>`:''}
+    </div>
+    <div class="tools">
+      <label class="search">${cuIcon('search',20)}<input id="custQuery" type="search" value="${esc(CUST_Q)}" aria-label="جستجو" placeholder="جستجو با نام، نام مستعار، کد ملی یا شماره همراه" oninput="filterPeople(this.value)"></label>
+    </div>
+    ${nAll?`<div class="chips">${chips}</div><div class="grid" id="custGrid">${rows.map(customerRow).join('')}</div><div class="empty" id="noPeople" hidden>${cuIcon('search',40)}مشتری‌ای با این مشخصات پیدا نشد.</div>`:empty('هنوز مشتری‌ای ثبت نشده است.')}
+  </div>`;
 }
 function filterPeople(query) {
-  filt(query);
-  document.querySelector('#noPeople').hidden=Boolean(document.querySelector('.person-row:not([hidden])'));
+  CUST_Q=query||'';
+  const n=nm(N(CUST_Q)).replace(/\s+/g,''),d=n.replace(/\D/g,'');
+  let visible=0;
+  document.querySelectorAll('#custGrid .cu').forEach(row=>{
+    const s=nm(N(row.dataset.s||''));
+    const matchQ=!n||s.includes(n)||(d&&s.replace(/\D/g,'').includes(d));
+    const matchF=CUST_FILTER==='all'||(CUST_FILTER==='c'&&row.dataset.c==='1')||(CUST_FILTER==='n'&&row.dataset.c==='0')||(CUST_FILTER==='k'&&row.dataset.k==='1');
+    const show=matchQ&&matchF;
+    row.hidden=!show;
+    if(show)visible++;
+  });
+  const none=document.querySelector('#noPeople');
+  if(none)none.hidden=visible>0;
 }
 
-function reservationCard(r,index) {
-  const paid=rPaid(r);
-  const remaining=Math.max(0,reserveTotal(r)-paid);
+let RES_UI={proj:'all',flt:'all',q:'',sort:'due'};
+const RES_FILTERS=[['all','همه'],['active','فعال'],['near','مهلت نزدیک'],['overdue','معوق'],['cancelling','در حال لغو'],['done','مختومه']];
+const resBil=n=>{const v=Number(n)||0;return F((v/1e9).toFixed(1)).replace('.','٫')};
+const resAmt=n=>F(Math.round(Number(n)||0).toLocaleString('en-US'));
+const resIcon=(k,s=18,w=1.7)=>{
+  const P={plus:'M12 5v14M5 12h14',search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-3.5-3.5',chevL:'m15 6-6 6 6 6'};
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"><path d="${P[k]||''}"/></svg>`;
+};
+function resKind(r){
+  if(r.st==='cancelling')return'cancelling';
+  if(r.st==='cancel'||r.st==='conv')return'done';
+  const rem=Math.max(0,reserveTotal(r)-rPaid(r));
   const days=diff(r.deadline);
-  const due=r.st==='active'&&remaining>0&&days<=7;
+  if(r.st==='active'&&rem>0&&days<0)return'overdue';
+  if(r.st==='active'&&rem>0&&days<=7)return'near';
+  return'active';
+}
+function resStatus(r){
+  const st=resKind(r);
+  if(st==='cancelling'){
+    const step=r.cancel?CS[r.cancel.h.length]:'';
+    return{st,l:step?`لغو · ${step}`:(RS.cancelling||'در حال لغو')};
+  }
+  if(st==='done')return{st:r.st==='conv'?'conv':'cancel',l:RS[r.st]||'مختومه'};
+  if(st==='overdue')return{st,l:'مهلت گذشته'};
+  if(st==='near')return{st,l:'مهلت نزدیک'};
+  return{st:'active',l:RS.active||'فعال'};
+}
+function resInFilter(r,f){
+  const st=resKind(r);
+  if(f==='all')return true;
+  if(f==='active')return st==='active';
+  return st===f;
+}
+function resUnitLabel(r){
+  const u=unitOf(r.proj,r.unit);
+  return'واحد '+(u.no||'بدون شماره');
+}
+function setResProj(id){RES_UI.proj=id||'all';RES_UI.flt='all';render()}
+function setResFilter(f){RES_UI.flt=f||'all';render()}
+function setResSort(v){RES_UI.sort=v||'due';render()}
+function setResQuery(v){
+  RES_UI.q=v||'';
+  const root=document.querySelector('#main .res-ui');
+  if(!root)return render();
+  const pos=document.activeElement===root.querySelector('#resQ')?root.querySelector('#resQ').selectionStart:null;
+  render();
+  const q=document.querySelector('#resQ');
+  if(q&&pos!=null){q.focus();try{q.setSelectionRange(pos,pos)}catch(e){}}
+}
+function resetResFilters(){RES_UI.q='';RES_UI.flt='all';render()}
+function resRowHtml(r){
+  const paid=rPaid(r),total=reserveTotal(r),rem=Math.max(0,total-paid);
+  const pct=total?Math.min(100,Math.round(100*paid/total)):0;
+  const status=resStatus(r),st=status.st,kind=resKind(r);
   const person=cust(r.cust);
-  const unit=unitTxt(r.proj,r.unit);
-  const search=N([r.no,person.name,person.phone,unit].join(' '));
-  const cancelStep=r.st==='cancelling'&&r.cancel?CS[r.cancel.h.length]:'';
-  return `<article data-open-card class="booking" data-search="${esc(search)}" data-status="${esc(r.st)}">
-    <header><b>${esc(r.no)}</b><span class="badge ${r.st==='active'?'ok':r.st==='cancelling'?'warn':''}">${esc(RS[r.st]||'—')}</span></header>
-    <h3>${esc(person.name)}</h3><p>${esc(unit)}</p>
-    <dl><div><dt>مبلغ کل</dt><dd>${T(reserveTotal(r))}</dd></div><div><dt>وجه پرداخت‌شده</dt><dd>${T(paid)}</dd></div><div><dt>مانده رزرو</dt><dd>${T(remaining)}</dd></div></dl>
-    <div class="booking-due">مهلت تکمیل وجه <b>${esc(F(r.deadline))}</b>${due?`<span class="badge ${days<0?'bad':'warn'}">${days<0?F(-days)+' روز تأخیر':days===0?'امروز':F(days)+' روز مانده'}</span>`:''}</div>
-    ${cancelStep?`<p>مرحله لغو — ${esc(cancelStep)}</p>`:''}
-    <footer><button data-card-primary onclick="go('rd',S.reservations[${index}].id)">پرونده رزرو ‹</button>${canAct('res_write')?`<button class="sm x" onclick="delR(S.reservations[${index}].id)">حذف</button>`:''}</footer></article>`;
+  const days=diff(r.deadline);
+  let dueTxt='';
+  if(kind==='done')dueTxt=r.st==='conv'?'تبدیل به قرارداد':'لغو و تسویه';
+  else if(kind==='cancelling')dueTxt=r.cancel?.date?`درخواست ${F(r.cancel.date)}`:'';
+  else if(kind==='overdue'&&r.deadline)dueTxt=`مهلت گذشته ${F(r.deadline)}`;
+  else if(r.deadline)dueTxt=`مهلت ${F(r.deadline)}${days===0?' · امروز':days>0&&days<=7?` · ${F(days)} روز مانده`:''}`;
+  const search=N([resUnitLabel(r),r.no,person.name,person.nick,person.phone,(proj(r.proj)||{}).name||'',RS[r.st]||''].join(' '));
+  return `<button type="button" class="row" data-id="${esc(r.id)}" data-s="${esc(search)}" onclick="go('rd','${r.id}')">
+    <span class="party"><b>${custLabelHtml(person)}</b><small>${person.phone?esc(F(person.phone)):'—'}</small></span>
+    <span class="main"><span class="ov">رزرونامه</span><span class="tt">${esc(F(resUnitLabel(r)))}</span><span class="cno"><bdi>${esc(F(r.no))}</bdi></span></span>
+    <span class="money"><span class="amt num">${resAmt(total)}<em>تومان</em></span>
+      <span class="pg"><span class="bar2"><i style="width:${pct}%"></i></span><span class="num">${F(pct)}٪</span></span>
+      <span class="rest num">${rem?`مانده ${resAmt(rem)}`:'مانده‌ای ندارد'}</span></span>
+    <span class="stc"><span class="st ${st}">${esc(status.l)}</span>${dueTxt?`<span class="due num ${kind==='overdue'?'bad':''}">${dueTxt}</span>`:''}</span>
+    <span class="chev">${resIcon('chevL',16,1.8)}</span></button>`;
 }
-function filterBookings() {
-  const q=nm(N(document.querySelector('#bookingQuery').value));
-  const status=document.querySelector('#bookingStatus').value;
-  let visible=0;
-  document.querySelectorAll('.booking').forEach(card=>{
-    card.hidden=!nm(card.dataset.search).includes(q)||(status&&card.dataset.status!==status);
-    if(!card.hidden)visible++;
-  });
-  document.querySelector('#noBookings').hidden=visible>0;
-}
-function res() {
+function reservationCard(r,index){return resRowHtml(r)}
+function filterBookings(){setResQuery(document.querySelector('#resQ')?.value||'')}
+function res(){
+  const projects=S.projects||[];
+  const all=S.reservations||[];
+  const ui=RES_UI;
   const write=canAct('res_write');
-  return `<div class="top"><h2>رزروها و رزرونامه‌ها</h2><div class="cover-tools"><button onclick="chkF()">استعلام فیش</button>${write?'<button onclick="cfgR()">تنظیمات رزرو</button><button class="pri" onclick="addR()">＋ رزرو جدید</button>':''}</div></div>
-    ${S.reservations.length?`<div class="project-tools"><input id="bookingQuery" type="search" aria-label="جستجوی رزرو" placeholder="شماره رزرو، نام مشتری، همراه یا واحد" oninput="filterBookings()"><select aria-label="وضعیت رزرو" id="bookingStatus" onchange="filterBookings()"><option value="">همه وضعیت‌ها</option>${Object.entries(RS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div>
-    <div class="cards">${S.reservations.map(reservationCard).join('')}</div><div id="noBookings" class="empty" hidden>رزروی با این مشخصات پیدا نشد.</div>`:empty('هنوز رزروی ثبت نشده است.')}`;
+  const scope=ui.proj==='all'?all:all.filter(r=>r.proj===ui.proj);
+  const tot=sum(scope,reserveTotal);
+  const paid=sum(scope,rPaid);
+  const lateN=scope.filter(r=>resKind(r)==='overdue').length;
+  const qq=N(ui.q).toLowerCase().trim();
+  const cmp={
+    due:(a,b)=>(a.deadline||'۹')<(b.deadline||'۹')?-1:1,
+    amount:(a,b)=>reserveTotal(b)-reserveTotal(a),
+    rem:(a,b)=>(reserveTotal(b)-rPaid(b))-(reserveTotal(a)-rPaid(a)),
+    new:(a,b)=>String(a.date||a.deadline||'')<String(b.date||b.deadline||'')?1:-1
+  };
+  const list=scope.filter(r=>resInFilter(r,ui.flt)&&(!qq||N([resUnitLabel(r),r.no,custLabel(cust(r.cust)),cust(r.cust).phone,(proj(r.proj)||{}).name||'',RS[r.st]||''].join(' ')).toLowerCase().includes(qq)))
+    .sort(cmp[ui.sort]||cmp.due);
+  const groups=(ui.proj==='all'?projects:projects.filter(p=>p.id===ui.proj))
+    .map(p=>[p,list.filter(r=>r.proj===p.id)])
+    .filter(g=>g[1].length);
+  const orphan=list.filter(r=>!projects.some(p=>p.id===r.proj));
+  if(orphan.length)groups.push([{id:'',name:'بدون پروژه'},orphan]);
+  const pjItem=(id,name,rows)=>`<button type="button" class="pj ${ui.proj===id?'cur':''}" aria-current="${ui.proj===id}" onclick="setResProj('${esc(id)}')"><span class="nm">${esc(name)}</span>${rows.some(r=>resKind(r)==='overdue')?'<span class="al" title="دارای مهلت گذشته"></span>':''}<span class="n num">${F(rows.length)}</span></button>`;
+  const colsH=`<div class="cols"><span>طرف رزرو</span><span>واحد</span><span>مبلغ و وصول</span><span>وضعیت</span><span></span></div>`;
+  return `<div class="res-ui">
+    <header class="head">
+      <div><h1>رزرونامه‌ها</h1><p class="num">${F(all.length)} رزرو ثبت‌شده در ${F(projects.length)} پروژه</p></div>
+      <div class="head-acts">
+        <button type="button" class="btn" onclick="chkF()">استعلام فیش</button>
+        ${write?`<button type="button" class="btn" onclick="cfgR()">تنظیمات</button>`:''}
+        ${write?`<button type="button" class="btn pri" onclick="addR()">${resIcon('plus',16,2)}رزرو جدید</button>`:''}
+      </div>
+    </header>
+    <div class="layout">
+      <nav class="nav" aria-label="پروژه‌ها"><div class="nav-t"><span>پروژه‌ها</span></div>${pjItem('all','همه پروژه‌ها',all)}<div class="pj-sep"></div>${projects.map(p=>pjItem(p.id,p.name,all.filter(r=>r.proj===p.id))).join('')}</nav>
+      <div class="res-body">
+        <div class="scope"><h2>${ui.proj==='all'?'همه پروژه‌ها':esc((proj(ui.proj)||{}).name||'پروژه')}</h2><small class="num">${F(scope.length)} رزرو</small></div>
+        <section class="kpi" aria-label="خلاصه">
+          <div><small>مجموع رزروها</small><b class="num">${resBil(tot)}<em>میلیارد تومان</em></b></div>
+          <div><small>وصول‌شده</small><b class="num">${resBil(paid)}<em>میلیارد تومان</em></b><div class="sub num">${tot?F(Math.round(paid/tot*100))+'٪ از کل':'—'}</div></div>
+          <div><small>مانده</small><b class="num">${resBil(Math.max(0,tot-paid))}<em>میلیارد تومان</em></b></div>
+          <div><small>مهلت گذشته</small><b class="num">${F(lateN)}</b><div class="sub">${lateN?`<span class="hint-late">نیازمند پیگیری</span>`:'بدون معوقه'}</div></div>
+        </section>
+        <div class="bar">
+          <label class="search">${resIcon('search',17)}<input id="resQ" type="search" value="${esc(ui.q)}" placeholder="جستجوی واحد، شماره رزرو، نام یا همراه…" aria-label="جستجو" oninput="setResQuery(this.value)"></label>
+          <label class="sort"><span>مرتب‌سازی</span><select id="resSort" onchange="setResSort(this.value)">
+            <option value="due" ${ui.sort==='due'?'selected':''}>نزدیک‌ترین مهلت</option>
+            <option value="amount" ${ui.sort==='amount'?'selected':''}>بیشترین مبلغ</option>
+            <option value="rem" ${ui.sort==='rem'?'selected':''}>بیشترین مانده</option>
+            <option value="new" ${ui.sort==='new'?'selected':''}>جدیدترین</option>
+          </select></label>
+        </div>
+        <div class="chips" role="tablist">${RES_FILTERS.map(([k,l])=>{const n=scope.filter(r=>resInFilter(r,k)).length;return`<button type="button" class="cchip ${ui.flt===k?'cur':''}" role="tab" aria-selected="${ui.flt===k}" onclick="setResFilter('${k}')"><span>${l}</span><em class="num">${F(n)}</em></button>`}).join('')}</div>
+        ${all.length?(groups.length?groups.map(([p,items])=>{
+          const rem=sum(items,r=>Math.max(0,reserveTotal(r)-rPaid(r)));
+          return `<section class="grp">
+            <div class="grp-h"><h3>${esc(p.name)}<span class="num">${F(items.length)} رزرو</span></h3>
+              <div class="meta num"><span>مانده <b>${resBil(rem)} میلیارد تومان</b></span>${ui.proj==='all'&&p.id?`<button type="button" class="link" onclick="setResProj('${esc(p.id)}')">فقط این پروژه</button>`:''}</div></div>
+            <div class="card">${colsH}${items.map(resRowHtml).join('')}</div></section>`;
+        }).join(''):`<div class="card empty"><h3>رزروی پیدا نشد</h3><p>جستجو یا فیلتر را تغییر دهید.</p><button type="button" class="btn" onclick="resetResFilters()">پاک کردن فیلترها</button></div>`)
+        :`<div class="card empty"><h3>هنوز رزروی ثبت نشده است</h3><p>اولین رزرونامه را ثبت کنید.</p>${write?`<button type="button" class="btn pri" onclick="addR()">${resIcon('plus',16,2)}رزرو جدید</button>`:''}</div>`}
+      </div>
+    </div>
+  </div>`;
 }

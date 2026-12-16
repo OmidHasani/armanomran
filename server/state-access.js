@@ -16,7 +16,8 @@ function same(a,b){
   return equal(a??null,b??null);
 }
 function legacyAct(user,key,moduleKey){
-  return policy.permittedOperation(user,key)&&(hasPerm(user,key)||(hasPerm(user,'write')&&hasPerm(user,moduleKey)));
+  const access=policy.effectiveAccess(user);
+  return access.visible(moduleKey)&&access.action(key);
 }
 function paySlice(i){
   return {paid:i?.parts?.some(p=>p.paymentCheck||p.reservePayId)?false:!!i?.paid,pdate:i?.pdate||'',ref:i?.ref||'',parts:i?.parts||[],lateDays:Number(i?.lateDays)||0,lateCalc:Number(i?.lateCalc)||0,lateFee:Number(i?.lateFee)||0,lateNote:i?.lateNote||''};
@@ -29,7 +30,13 @@ function instCore(i){
 }
 function assertPayChange(oldInst,nextInst,flags){
   if(equal(paySlice(oldInst),paySlice(nextInst)))return;
-  if(flags.payEdit)return;
+  if(flags.payEdit){
+    if(!flags.payAdd){
+      enforceRows(oldInst.parts,nextInst.parts,false,true);
+      if(!oldInst.paid&&!(oldInst.parts||[]).length&&nextInst.paid)throw new AppError('اجازه ثبت پرداخت ندارید',403);
+    }
+    return;
+  }
   if(!flags.payAdd)throw new AppError('اجازه ثبت یا تغییر پرداخت را ندارید',403);
   const oldPay=paySlice(oldInst),nextPay=paySlice(nextInst);
   if(oldPay.paid&&!nextPay.paid)throw new AppError('اجازه برگشت پرداخت را ندارید',403);
@@ -58,8 +65,8 @@ function mergeInst(prevList,nextList,flags){
     const old=prevBy.get(inst.id);
     if(!old){
       if(!flags.edit)throw new AppError('اجازه تغییر برنامه اقساط را ندارید',403);
-      const fresh=flags.payAdd||flags.payEdit?inst:clearPay(inst);
-      if(!flags.payAdd&&!flags.payEdit&&(fresh.paid||(fresh.parts||[]).length))throw new AppError('اجازه ثبت پرداخت ندارید',403);
+      const fresh=flags.payAdd?inst:clearPay(inst);
+      if(!flags.payAdd&&(inst.paid||(inst.parts||[]).length))throw new AppError('اجازه ثبت پرداخت ندارید',403);
       out.push(fresh);continue;
     }
     seen.add(inst.id);
@@ -73,6 +80,16 @@ function mergeInst(prevList,nextList,flags){
     if((old.paid||(old.parts||[]).length)&&!flags.payEdit)throw new AppError('قسط دارای واریز را نمی‌توان بدون اجازه ویرایش پرداخت حذف کرد',403);
   }
   return out;
+}
+function enforceRows(before=[],after=[],add,edit){
+  if(equal(before,after))return;
+  const old=new Map(before.map(x=>[x.id,x]));
+  for(const row of after){
+    if(!old.has(row.id)&&!add)throw new AppError('اجازه ثبت پرداخت ندارید',403);
+    if(old.has(row.id)&&!edit&&!equal(row,old.get(row.id)))throw new AppError('اجازه تغییر تراکنش پرداخت را ندارید',403);
+    old.delete(row.id);
+  }
+  if(old.size&&!edit)throw new AppError('اجازه حذف پرداخت ندارید',403);
 }
 function mergeContracts(user,submitted,prior){
   const flags={
@@ -88,31 +105,40 @@ function mergeContracts(user,submitted,prior){
   for(const row of submitted||[]){
     const prev=prevBy.get(row.id);
     const movements=row.movements??prev?.movements;
-    if(!equal(movements||[],prev?.movements||[])&&!flags.payEdit){
-      if(!flags.payAdd)throw new AppError('اجازه ثبت تراکنش ندارید',403);
-      const submittedById=new Map(movements.map(m=>[m.id,m]));
-      if((prev?.movements||[]).some(m=>!equal(m,submittedById.get(m.id))))throw new AppError('اجازه تغییر تراکنش ثبت‌شده ندارید',403);
-    }
+    const sideCosts=row.sideCosts??prev?.sideCosts;
+    enforceRows(prev?.movements,movements,flags.payAdd,flags.payEdit);
+    enforceRows(prev?.sideCosts,sideCosts,flags.payAdd,flags.payEdit);
     if(!prev){
       if(!flags.add)throw new AppError('اجازه ثبت قرارداد ندارید',403);
-      const inst=(row.inst||[]).map(i=>flags.payAdd||flags.payEdit?i:clearPay(i));
+      const inst=(row.inst||[]).map(i=>flags.payAdd?i:clearPay(i));
       out.push({...row,inst});continue;
     }
     seen.add(row.id);
     if(!flags.edit&&coreChanged(prev,row))throw new AppError('اجازه ویرایش قرارداد را ندارید',403);
     const inst=mergeInst(prev.inst,Array.isArray(row.inst)?row.inst:prev.inst,flags);
-    out.push(flags.edit?{...row,inst,...(movements?{movements}:{})}:{...prev,inst,...(movements?{movements}:{})});
+    out.push({...(flags.edit?row:prev),inst,...(movements?{movements}:{}),...(sideCosts?{sideCosts}:{})});
   }
   for(const prev of prior||[]){
+    if(!seen.has(prev.id)&&!flags.payEdit&&(prev.movements?.length||prev.sideCosts?.length||prev.inst?.some(i=>i.paid||i.parts?.length)))throw new AppError('حذف قرارداد دارای واریز نیاز به مجوز ویرایش پرداخت دارد',403);
     if(!seen.has(prev.id)&&!flags.edit)throw new AppError('اجازه حذف قرارداد را ندارید',403);
   }
   return out;
 }
 function mergeReservations(user,submitted,prior){
   const full=legacyAct(user,'res_write','res');
-  if(full)return submitted;
+
   const payAdd=legacyAct(user,'pay_add','res');
   const payEdit=legacyAct(user,'pay_edit','res');
+  if(full){
+    const old=new Map(prior.map(r=>[r.id,r]));
+    for(const row of submitted){
+      const prev=old.get(row.id);
+      enforceRows(prev?.pays,row.pays,payAdd,payEdit);
+      old.delete(row.id);
+    }
+    if(!payEdit&&[...old.values()].some(r=>r.pays?.length))throw new AppError('حذف رزرو دارای پرداخت نیاز به مجوز ویرایش پرداخت دارد',403);
+    return submitted;
+  }
   if(!payAdd&&!payEdit)return null;
   const prevBy=new Map((prior||[]).map(r=>[r.id,r]));
   if((submitted||[]).length!==(prior||[]).length)throw new AppError('اجازه ثبت یا حذف رزرو را ندارید',403);
@@ -122,52 +148,51 @@ function mergeReservations(user,submitted,prior){
     for(const k of ['no','cust','proj','unit','need','deadline','date','st','fine'])if(!same(prev[k],row[k]))throw new AppError('اجازه ویرایش رزرو را ندارید',403);
     const oldPays=prev.pays||[],nextPays=row.pays||[];
     if(equal(oldPays,nextPays))return prev;
-    if(payEdit)return {...prev,pays:nextPays};
+    if(payEdit){enforceRows(oldPays,nextPays,payAdd,payEdit);return {...prev,pays:nextPays}}
     if(nextPays.length<oldPays.length)throw new AppError('اجازه حذف پرداخت رزرو را ندارید',403);
     for(let i=0;i<oldPays.length;i++)if(!equal(oldPays[i],nextPays[i]))throw new AppError('اجازه ویرایش پرداخت رزرو را ندارید',403);
     return {...prev,pays:nextPays};
   });
 }
 export function scopedState(user,data){
-  if(hasPerm(user,'admin'))return data;
+  if(user.role==='admin')return data;
   const view={...data,cfg:{...data.cfg}};
   const kind=resolveDashKind(user);
   const aggregate=hasPerm(user,'rep')||(kind==='manage'&&hasPerm(user,'dash'));
-  const deals=hasPerm(user,'cont')||hasPerm(user,'res')||hasPerm(user,'cont_add')||hasPerm(user,'cont_edit');
+  const access=policy.effectiveAccess(user), deals=access.visible('cont')||access.visible('res');
   const showPrices=hasPerm(user,'proj')||hasPerm(user,'rep')||hasPerm(user,'cont_add')||hasPerm(user,'cont_edit')||(kind==='manage'&&hasPerm(user,'dash'));
   const unitKeys=kind==='legal'
-    ?['id','no','area','floor','block','kind']
-    :showPrices?['id','no','area','st','floor','block','kind','total','totalRaw','ppm','ppmRaw']:['id','no','area','st','floor','block','kind'];
+    ?['id','no','area','floor','block','kind','face']
+    :showPrices?['id','no','area','st','floor','block','kind','face','total','totalRaw','ppm','ppmRaw']:['id','no','area','st','floor','block','kind','face'];
   for(const [key,permission] of Object.entries(modules)){
-    const explicit=key==='projects'?hasPerm(user,'proj_write'):key==='customers'?hasPerm(user,'cust_write'):key==='leads'?hasPerm(user,'lead_write'):key==='reservations'?hasPerm(user,'res_write')||hasPerm(user,'pay_add')||hasPerm(user,'pay_edit'):key==='contracts'?hasPerm(user,'cont_add')||hasPerm(user,'cont_edit')||hasPerm(user,'pay_add')||hasPerm(user,'pay_edit'):false;
-    if(hasPerm(user,permission)||explicit)continue;
+    if(access.visible(permission))continue;
     const rows=data[key];
     view[key]=[];
-    if(key==='customers'&&(aggregate||deals||hasPerm(user,'acct')||hasPerm(user,'lead')))
+    if(key==='customers'&&policy.permittedOperation(user,permission)&&(aggregate||deals||hasPerm(user,'acct')||hasPerm(user,'lead')))
       view[key]=rows.map(r=>pick(r,deals?['id','name','nid','phone','father','addr','postal','birth']:['id','name']));
-    if(key==='projects'&&(aggregate||deals||hasPerm(user,'lead')||hasPerm(user,'cont_add')))
+    if(key==='projects'&&policy.permittedOperation(user,permission)&&(aggregate||deals||hasPerm(user,'lead')||hasPerm(user,'cont_add')))
       view[key]=rows.map(r=>({...pick(r,['id','name','addr',...(showPrices?['accountId']:[]),...(hasPerm(user,'lead')?['vcName','vcPhone','vcNote']:[])]),units:(r.units||[]).map(u=>pick(u,unitKeys))}));
-    if(!aggregate)continue;
+    if(!aggregate||!policy.permittedOperation(user,permission))continue;
     if(key==='contracts')view[key]=rows.map(r=>({...pick(r,['id','no','proj','unit','cust','owners','date','total']),movements:(r.movements||[]).map(m=>pick(m,['type','amt','paymentCheck'])),inst:r.inst.map(i=>({...pick(i,['id','title','amt','date','paid','kind']),...(i.parts?{parts:i.parts.map(p=>pick(p,['amt','paymentCheck','reservePayId']))}:{})}))}));
     if(key==='reservations')view[key]=rows.map(r=>({...pick(r,['id','no','proj','unit','cust','st','need','deadline','date']),pays:r.pays.map(p=>pick(p,['amt','paymentCheck'])),...(r.cancel?{cancel:{...pick(r.cancel,['date','refund','fine']),h:(r.cancel.h||[]).map(()=>({}))}}:{})}));
     if(key==='leads')view[key]=rows.map(r=>({...pick(r,['id','name','proj','rep','stage','src','next']),h:(r.h||[]).map(h=>({s:h.s}))}));
   }
   if(!hasPerm(user,'cont')||!(hasPerm(user,'write')||hasPerm(user,'cont_add')||hasPerm(user,'cont_edit')))view.cfg.drafts=[];
-  if(hasPerm(user,'acct')&&!hasPerm(user,'cont')&&!['cont_edit','cont_add','pay_add','pay_edit'].some(k=>hasPerm(user,k))){
+  if(policy.permittedOperation(user,'cont')&&hasPerm(user,'acct')&&!hasPerm(user,'cont')&&!['cont_edit','cont_add','pay_add','pay_edit'].some(k=>hasPerm(user,k))){
     view.accountingMovements=data.contracts.flatMap(c=>(c.movements||[]).map(m=>({...m,no:c.no})));
   }
-  if(hasPerm(user,'acct'))view.checkUses=allocations(data);
-  if(!hasPerm(user,'acct')&&(hasPerm(user,'pay_add')||hasPerm(user,'pay_edit')||hasPerm(user,'write')&&deals)){
+  if(hasPerm(user,'acct'))view.checkUses=allocations({...data,contracts:policy.permittedOperation(user,'cont')?data.contracts:[],reservations:policy.permittedOperation(user,'res')?data.reservations:[]});
+  if(!hasPerm(user,'acct')&&(access.action('pay_add')||access.action('pay_edit'))){
     const customers=new Map(data.parties.map(p=>[p.id,p.custId]));
     view.paymentChecks=data.checks.filter(c=>customers.get(c.party)).map(c=>({...pick(c,['id','type','amt','bank','serial','sayad','dueDate','status']),customer:customers.get(c.party)}));
   }
-  const needsAccounts=hasPerm(user,'pay_add')||hasPerm(user,'pay_edit')||hasPerm(user,'res_write')||hasPerm(user,'acct')||hasPerm(user,'proj')||hasPerm(user,'proj_write')||hasPerm(user,'cont_add')||hasPerm(user,'cont_edit')||(hasPerm(user,'write')&&hasPerm(user,'cont'));
+  const needsAccounts=access.action('pay_add')||access.action('pay_edit')||hasPerm(user,'res_write')||hasPerm(user,'acct')||hasPerm(user,'proj')||hasPerm(user,'proj_write')||hasPerm(user,'cont_add')||hasPerm(user,'cont_edit')||(hasPerm(user,'write')&&hasPerm(user,'cont'));
   if(!needsAccounts)view.cfg.accounts=[];
   const parts=view.contracts.flatMap(c=>(c.inst||[]).flatMap(i=>i.parts||[]));
   const links=new Set(parts.map(p=>p.reservePayId).filter(Boolean));
   view.settlementLinks=links.size?data.reservations.flatMap(r=>r.pays.filter(p=>links.has(p.id)&&p.paymentCheck).map(p=>[p.id,p.paymentCheck])):[];
   if(!hasPerm(user,'acct')){
-    const needed=new Set([...parts,...view.contracts.flatMap(c=>c.movements||[]),...view.reservations.flatMap(r=>r.pays)].map(p=>p.paymentCheck));
+    const needed=new Set([...parts,...view.contracts.flatMap(c=>[...(c.movements||[]),...(c.sideCosts||[])]),...view.reservations.flatMap(r=>r.pays)].map(p=>p.paymentCheck));
     for(const [,id] of view.settlementLinks)needed.add(id);
     view.settlementChecks=data.checks.filter(c=>needed.has(c.id)).map(c=>pick(c,['id','status','dueDate']));
   }
@@ -187,7 +212,16 @@ function checkOperationLimits(user,before,after){
     const old=new Map((before[kind]||[]).map(r=>[r.id,r]));
     for(const row of after[kind]||[]){
       const prev=old.get(row.id);
-      if(!prev){if(add)requireOp(add);continue}
+      if(!prev){
+        if(add)requireOp(add);
+        if(kind==='projects'&&row.units?.length)requireOp('unit_change');
+        if(kind==='customers'&&Object.values(row.kyc||{}).some(Boolean))requireOp('customer_identity');
+        if(kind==='customers'&&row.notes?.length)requireOp('customer_notes');
+        if(kind==='leads'&&row.cust)requireOp('lead_convert');
+        if(kind==='contracts'&&Object.keys(row.sourceFields||{}).length)requireOp('contract_terms');
+        if(kind==='reservations'&&Object.keys(row.sourceFields||{}).length)requireOp('reserve_terms');
+        continue;
+      }
       old.delete(row.id);
       const changed=(...keys)=>keys.some(k=>!same(prev[k],row[k]));
       if(kind==='leads'){
@@ -197,8 +231,8 @@ function checkOperationLimits(user,before,after){
         if(changed('cust'))requireOp('lead_convert');
         if(!profile&&!changed('cust','stage','visitAt','visitDoneAt')&&changed('h'))requireOp('lead_follow');
       }else if(kind==='customers'){
-        if(changed('kyc'))requireOp('customer_identity');
-        if(changed('notes'))requireOp('customer_notes');
+        if(!equal(prev.kyc||{},row.kyc||{}))requireOp('customer_identity');
+        if(!equal(prev.notes||[],row.notes||[]))requireOp('customer_notes');
       }else if(kind==='contracts'){
         if(changed('no'))requireOp('contract_number');
         if(changed('doc','sourceFields'))requireOp('contract_terms');
@@ -215,7 +249,7 @@ function checkOperationLimits(user,before,after){
 }
 export function mergeState(user,raw,prior){
   if(!raw||typeof raw!=='object'||!Array.isArray(raw.projects)||!Array.isArray(raw.customers)||!Array.isArray(raw.contracts)||!Array.isArray(raw.reservations))throw new AppError('اطلاعات ارسالی ناقص است');
-  if(hasPerm(user,'admin'))return checkOperationLimits(user,prior,raw);
+  if(user.role==='admin')return checkOperationLimits(user,prior,raw);
   const data={...raw,cfg:{...raw.cfg}};
   const visible=scopedState(user,prior);
   const open={

@@ -156,7 +156,7 @@
     }
     return {v,groups,notes};
   }
-  const titles={sale:'فروش قطعی',res:'رزرونامه',partner:'مشارکت در ساخت',invest:'سرمایه‌گذاری در ساخت',lease:'اجاره به شرط تملیک'};
+  const titles={sale:'فروش قطعی',res:'متن رزرونامه',partner:'مشارکت در ساخت',invest:'سرمایه‌گذاری در ساخت',lease:'اجاره به شرط تملیک'};
   const cache=new Map();
   function formatPage(xml, resize){
     const elements=(root,name)=>Array.from(root.getElementsByTagNameNS(W,name));
@@ -263,28 +263,25 @@
           nid:a.nid,father:a.father,birth:primary?v.birth:date(a.birth),phone:primary?v.phone:a.phone,addr:primary?v.addr:a.addr});
       });
       v.name=owners.map(o=>cleanName(cust(o.customer))).filter(Boolean).join(' و ');
-      const plan=groupInstForLease(r.inst||[]);
-      const deposit=plan.deposits.length?totalOf(plan.deposits):num(d.qarzTotal)||totalOf(d.qarzPays||[]);
-      v.depositTotal=moneyWords(deposit);
-      v.rentTotal=moneyWords(num(r.total)-deposit);
-      const series=[];
-      for(const item of plan.groups.flatMap(g=>g.items)){
-        const day=normJ(item.date||''), prev=series.at(-1);
-        if(prev&&prev.amt===item.amt&&day&&prev.first&&day===addM(prev.first,prev.count)){
-          prev.last=day;prev.count++;
-        }else series.push({amt:item.amt,count:1,first:day,last:day});
-      }
-      groups.count=series.map((g,i)=>row('series'+i,'اقساط '+F(i+1),{
-        count:g.count?F(g.count):'',each:moneyWords(g.amt),first:date(g.first),last:date(g.last)}));
-      if(plan.lumps.length)notes.push('پرونده سررسید تسویه یکجا دارد و متن مصوب ماده ۵ فقط اقساط ماهانه را پوشش می‌دهد.');
-      if(series.length&&series.reduce((sum,g)=>sum+g.count*num(g.amt),0)!==num(r.total)-deposit)
-        notes.push('جمع اقساط ماده ۵ با کل مال‌الاجاره ماده ۴ یکسان نیست.');
+      const plan=currentLeasePlan(r);
+      // فقط حروف؛ «تومان» در متن قالب بعد از جای‌گذاری می‌آید.
+      const cash=n=>n==null||n===''||!Number.isFinite(+n)?'':words(num(n));
+      Object.assign(v,bankValues(base),{start:date(plan.start),end:date(plan.end),handDate:date(plan.hand),
+        rentTotal:cash(plan.due),depositTotal:cash(plan.pledged),face:u.face||d.face||'',
+        floor:d.floor||String(u.floor??''),loc:d.loc||[p.name,p.addr].filter(Boolean).join(' - ')});
+      notes.push(...plan.issues);
+      groups.count=plan.lines.map((g,i)=>({
+        ...row('series'+i,'تعهد '+F(i+1),{count:F(g.count),each:cash(g.amt),first:date(g.first),groupTotal:cash(g.amt*g.count)}),
+        extra:g.type==='monthly'?'':(g.type==='lump'?'مانده تسویه یکجا':'مانده قرض‌الحسنه')+' به مبلغ {{groupTotal}} تومان با سررسید {{first}}.'
+      }));
+      if(!plan.due)groups.count=[{id:'paid',values:{},extra:'مانده بدهی بابت مال‌الاجاره صفر تومان است.'}];
+
     }
     return {v,groups,notes};
   }
   async function populate(r,k,raw=false){
     if(!cache.has(k)){
-      const response=await fetch('/templates/'+k+'.docx?v=legal2');
+      const response=await fetch('/templates/'+k+'.docx?v=legal6');
       if(!response.ok)throw Error('قالب Word در دسترس نیست');
       cache.set(k,await response.arrayBuffer());
     }
@@ -302,7 +299,7 @@
         t.textContent=t.textContent.replace(token,(_,key)=>{
           const local=scope&&Object.hasOwn(values,key), id=local?scope.id+'_'+key:key;
           const val=local?values[key]:v[key];
-          const locked=approved ? (val!=null&&val!=='') : ['total','rentTotal','depositStatement','reserveBalance','priceSummary','date','no','deadline','fee'].includes(key)||
+          const locked=approved ? (val!=null&&val!==''||k==='lease'&&['date','no','start','end','first','handDate','rentTotal','depositTotal','dur','bank','holder','acct','card','iban'].includes(key)) : ['total','rentTotal','depositStatement','reserveBalance','priceSummary','date','no','deadline','fee'].includes(key)||
             (calculated.has(key)&&val!=null&&val!=='');
           const storedId=approved?'legal_'+id.replace(/[^A-Za-z0-9_-]/gu,ch=>'_'+ch.codePointAt(0).toString(16)+'_'):id;
           const result=!locked&&Object.hasOwn(overrides,storedId)?overrides[storedId]:val;
@@ -373,12 +370,16 @@
         }
         for(const entry of rows){
           const copy=para.cloneNode(true);
+          if(entry.extra){
+            const texts=Array.from(copy.getElementsByTagNameNS(W,'t'));
+            texts.forEach((t,i)=>t.textContent=i?'':entry.extra);
+          }
           fill(copy,entry.values,entry);para.before(copy);
         }
         para.remove();
       }
       fill(xml,{},null);
-      if(!raw)tidyXml(xml);
+      if(!raw&&k!=='lease')tidyXml(xml);
       formatPage(xml,!approved);
       zip.file(path,new XMLSerializer().serializeToString(xml));
     }
@@ -386,11 +387,12 @@
   }
   function rowBlank(){return {id:'',caption:'',values:{}}}
   const view=()=>`<section class="source-form"><header class="source-toolbar"><div><button data-action="back">بازگشت به پرونده</button><h2>${titles[kindOf()]}</h2></div><div><button data-action="raw">فرم خام Word</button><button data-action="print" disabled>چاپ</button><button class="pri" data-action="word" disabled>دانلود Word</button></div></header><details open class="source-editor"><summary>اطلاعات درج‌شده در سند</summary><form></form></details><p role="status" class="source-status">در حال آماده‌سازی سند…</p><div class="source-preview" dir="ltr"></div></section>`;
-  // docx-preview honors explicit Word breaks but does not paginate growing payment lists.
+  // docx-preview honors Word breaks; payment lists still need runtime A4 fitting.
   async function paginatePreview(preview){
-    await document.fonts.load('13pt ContractNazanin');
+    await document.fonts.load('12pt ContractNazanin');
     await document.fonts.ready;
     let number=0;
+    const kind=preview.dataset.kind;
     for(const source of [...preview.querySelectorAll('section.source-page')]){
       const blocks=[...source.querySelectorAll(':scope > article > *')];
       const header=source.querySelector(':scope > header'),footer=source.querySelector(':scope > footer');
@@ -403,28 +405,27 @@
         const foot=footer?footer.cloneNode(true):document.createElement('footer');
         number++;
         const line=foot.querySelector('p')||foot;
-        if(preview.dataset.kind==='lease'){
+        if(kind==='lease'||kind==='res'){
           const walker=document.createTreeWalker(line,NodeFilter.SHOW_TEXT);
           for(let node;node=walker.nextNode();)node.data=node.data.replace(/(صفحه\s*)[0-9۰-۹]*$|^[0-9۰-۹]+$/u,(match,prefix)=>prefix===undefined?'':prefix);
           line.append(document.createTextNode(' '+F(number)));
-        }else if(preview.dataset.kind!=='res')line.append(document.createTextNode(' '+F(number)));
+        }else line.append(document.createTextNode(' '+F(number)));
         page.append(foot);
         source.before(page);
       }
-      newPage();
-      for(const block of blocks){
-        if(!block.textContent.trim()&&!block.querySelector('img,svg,table'))continue;
-        body.append(block);
-        if(body.scrollHeight<=body.clientHeight+1)continue;
-        if(body.children.length>1){newPage();body.append(block)}
-        // A single oversized clause may contain several runs. Split at word boundaries
-        // while retaining their markup and the exact text of both fragments.
+      function fits(){return body.scrollHeight<=body.clientHeight+1}
+      function splitOversized(block){
         let tail=block;
-        while(body.scrollHeight>body.clientHeight+1){
+        while(!fits()){
           const walker=document.createTreeWalker(tail,NodeFilter.SHOW_TEXT);
           const ends=[];
           for(let node;node=walker.nextNode();){
             for(const word of node.data.matchAll(/\S+\s*/gu))ends.push([node,word.index+word[0].length]);
+          }
+          if(ends.length<2){
+            // بند تک‌تکه را به صفحه بعد ببر؛ پرتاب خطا نکن تا چاپ قفل نشود.
+            if(body.children.length>1){newPage();body.append(tail)}
+            break;
           }
           let lo=0,hi=ends.length-1;
           const range=document.createRange();
@@ -435,13 +436,29 @@
             range.setEnd(...ends[mid]);
             if(range.getBoundingClientRect().bottom<=bottom)lo=mid;else hi=mid-1;
           }
-          if(ends.length<2||lo===ends.length-1)throw Error('صفحه‌بندی این بند امکان‌پذیر نیست.');
+          if(lo===ends.length-1){
+            if(body.children.length>1){newPage();body.append(tail)}
+            break;
+          }
           range.selectNodeContents(tail);
-          range.setStart(...ends[lo]);
+          range.setStart(...ends[Math.max(1,lo)]);
           const rest=tail.cloneNode(false);
           rest.append(range.extractContents());
           newPage();body.append(rest);tail=rest;
         }
+      }
+      newPage();
+      for(const block of blocks){
+        if(!block.textContent.trim()&&!block.querySelector('img,svg,table'))continue;
+        body.append(block);
+        if(fits())continue;
+        if(body.children.length>1){
+          const heading=block.previousElementSibling;
+          const keep=body.children.length>2&&/^ماده\s*[0-9۰-۹]+/.test((heading?.textContent||'').trim());
+          newPage();if(keep)body.append(heading);body.append(block);
+          if(keep&&!fits()&&block.scrollHeight>body.clientHeight-70){newPage();body.append(block)}
+        }
+        if(!fits())splitOversized(block);
       }
       source.remove();
     }
@@ -455,16 +472,52 @@
     function download(blob,raw){
       const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=titles[k]+'-'+(raw?'خام':r.no)+'.docx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     }
-    btn('raw').onclick=async()=>{try{if(k==='res'||k==='lease'){const response=await fetch('/templates/'+k+'-blank.docx?v=legal2');if(!response.ok)throw Error();download(await response.blob(),true);return;}download((await populate(r,k,true)).blob,true)}catch{toast('دریافت فرم خام انجام نشد')}};
+    btn('raw').onclick=async()=>{try{if(k==='res'||k==='lease'){const response=await fetch('/templates/'+k+'-blank.docx?v=legal6');if(!response.ok)throw Error();download(await response.blob(),true);return;}download((await populate(r,k,true)).blob,true)}catch{toast('دریافت فرم خام انجام نشد')}};
     try{
       const {blob,fields,notes,clauses}=await populate(r,k);
       if(!host.isConnected)return;
       const missing=[...fields.values()].filter(f=>!String(f.value).trim());
       status.textContent=missing.length?F(missing.length)+' فیلد بدون مقدار است و در متن سند درج نشده.':'اطلاعات سند جای‌گذاری شد.';
       status.textContent=[...notes,status.textContent].join(' ');
-      const write=k==='res'?(r.st==='active'&&canAct('res_write')):canAct('cont_edit');
+      const write=k==='res'?(op('reserve_terms')&&r.st==='active'&&canAct('res_write')):op('contract_terms')&&canAct('cont_edit');
+      const incomplete=k==='lease'&&(missing.length||notes.length);
+      if(k==='lease'){
+        host.classList.toggle('draft-only',!!incomplete);
+        const plan=currentLeasePlan(r);
+        status.textContent=['مانده بدهی '+T(plan.due),'شروع '+(date(plan.start)||'—'),'پایان '+(date(plan.end)||'—'),'تحویل '+(date(plan.hand)||'—'),...notes,
+          missing.length?'تکمیل شود — '+missing.map(f=>f.label).join('، '):'',incomplete?'پیش‌نویس است. پس از رفع موارد بالا چاپ و دریافت نسخه نهایی فعال می‌شود.':'آماده چاپ'].filter(Boolean).join('  ·  ');
+      }
       const config={res:window.editReserveDoc,lease:window.editLeaseDoc,invest:window.editInvestDoc}[k];
       form.innerHTML=(write?'<button type="button" data-agreement>ویرایش اطلاعات پرونده و مبالغ</button>':'')+(write&&config?'<button type="button" data-config>'+(k==='res'?'مشخصات تکمیلی رزرونامه':'مشخصات تکمیلی و برنامه پرداخت')+'</button>':'')+'<div class="source-grid">'+[...fields.values()].map(f=>`<label>${esc(f.label)}<input data-id="${esc(f.id)}" maxlength="1000" value="${esc(String(f.value))}" ${write&&!f.locked?'':'readonly'}></label>`).join('')+'</div>'+(write?'<button class="pri">ذخیره اطلاعات سند</button>':'');
+      if(k==='lease'){
+        host.querySelector('.source-editor').before(status);
+        const grid=form.querySelector('.source-grid');
+        const groups=[
+          ['اطلاعات ضروری برای تکمیل',''],
+          ['طرفین و مشخصات سند','partyPerson name father birth nid addr phone no date'],
+          ['مشخصات ملک','area floor face loc unitNo'],
+          ['مدت اجاره و تحویل','start end dur handDate'],
+          ['مال‌الاجاره و شرایط پرداخت','rentTotal depositTotal groupTotal count each first'],
+          ['حساب مقصد','bank card holder acct iban']
+        ];
+        const all=[...form.querySelectorAll('input')];
+        for(const [index,[title,keys]] of groups.entries()){
+          const rows=all.filter(input=>index?input.value.trim()&&keys.split(' ').includes(fields.get(input.dataset.id).key):!input.value.trim());
+          if(!rows.length)continue;
+          const part=document.createElement('details');part.className='lease-fields';part.open=index===0||index===3;
+          const label=document.createElement('summary');label.textContent=title+'  ·  '+F(rows.length);
+          const section=document.createElement('div');section.className='source-grid';
+          for(const input of rows)section.append(input.closest('label'));
+          part.append(label,section);grid.before(part);
+        }
+        if(!grid.children.length)grid.remove();
+        if(write&&!all.some(i=>!i.readOnly))form.querySelector('button.pri')?.remove();
+        for(const input of all){
+          if(!input.value.trim())input.closest('label').classList.add('needs-value');
+          if(!input.readOnly&&fields.get(input.dataset.id)?.key==='birth')bindDate(input);
+        }
+        form.oninput=()=>{btn('word').disabled=btn('print').disabled=true;host.classList.add('draft-only');status.textContent='تغییرات را قبل از دریافت سند ذخیره کنید.'};
+      }
       if(write&&clauses.size){
         const body=document.createElement('details');
         body.className='source-clauses';
@@ -480,6 +533,11 @@
         for(const input of form.querySelectorAll('input')){
           const f=fields.get(input.dataset.id), value=input.value.trim();
           if(f.locked)continue;
+          if(k==='lease'&&value){
+            if(f.key==='birth'&&!normJ(value))return toast('تاریخ تولد یا ثبت معتبر نیست');
+            if(f.key==='phone'&&!/^09[0-9]{9}$/.test(N(value)))return toast('شماره همراه معتبر نیست');
+            if(f.key==='nid'&&!/^[0-9]{10,11}$/.test(N(value)))return toast('کد ملی یا شناسه ملی معتبر نیست');
+          }
           if(!value||value===String(f.base))delete next[f.id];else next[f.id]=value;
         }
         for(const input of form.querySelectorAll('[data-clause]')){
@@ -488,11 +546,19 @@
         }
         r.sourceFields=next;if(await persistOk('اطلاعات سند ذخیره شد'))render();
       };
-      btn('word').disabled=false;btn('word').onclick=()=>download(blob,false);
+      btn('word').disabled=!!incomplete;btn('word').onclick=()=>download(blob,false);
       await docx.renderAsync(blob,preview,preview,{className:'source-page',useBase64URL:true,ignoreLastRenderedPageBreak:true});
       preview.dataset.paginating='';
-      try{await paginatePreview(preview)}finally{delete preview.dataset.paginating}
-      btn('print').disabled=false;btn('print').onclick=()=>window.print();
+      try{await paginatePreview(preview)}
+      catch(err){status.textContent=(status.textContent+' — صفحه‌بندی: '+err.message).trim()}
+      finally{delete preview.dataset.paginating}
+      const ready=!incomplete&&!host.classList.contains('draft-only');
+      btn('print').disabled=!ready;
+      btn('print').onclick=()=>{
+        const prev=document.title;
+        document.title=titles[k]+(r.no?' '+r.no:'');
+        try{window.print()}finally{setTimeout(()=>{document.title=prev},800)}
+      };
     }catch(err){status.textContent='نمایش سند انجام نشد. '+err.message}
   }
   window.SourceForms={view,mount,mapped};

@@ -5,6 +5,7 @@ export function allocations(data){
   };
   for(const c of data.contracts){
     for(const i of c.inst)for(const p of i.parts||[])add(p,p.owner,'in',c.no,i.title);
+    for(const cost of c.sideCosts||[])add(cost,c.cust,'in',c.no,cost.note);
     for(const m of c.movements||[])add(m,c.transfers?.find(t=>m.date<t.date)?.from||c.cust,m.type,c.no,m.note);
   }
   for(const r of data.reservations)for(const p of r.pays)add(p,r.cust,'in',r.no,'پرداخت رزرو');

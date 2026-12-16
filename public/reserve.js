@@ -129,7 +129,7 @@ ${art(`در صورت وجود هرگونه سؤال، ابهام یا نیاز �
   function editReserveDoc(id) {
     const r = S.reservations.find((x) => x.id == id);
     if (!r) return toast('رزرو پیدا نشد');
-    if (!canAct('res_write')) return toast('دسترسی ویرایش ندارید');
+    if (!op('reserve_terms')||!canAct('res_write')) return toast('دسترسی ویرایش ندارید');
     const cu = cust(r.cust);
     const p = proj(r.proj) || { name: '', addr: '' };
     const u = unitOf(r.proj, r.unit);
@@ -198,7 +198,7 @@ ${art(`در صورت وجود هرگونه سؤال، ابهام یا نیاز �
     const totalEl = m.querySelector('[name=total]');
     totalEl.value = init.total ? money(init.total) : '';
     totalEl.oninput = function () { fmtIn(this); };
-    m.querySelector('#ok').onclick = () => {
+    m.querySelector('#ok').onclick = async () => {
       const numMoney = (el) => num(el.value);
       if(!numMoney(totalEl))return toast('مبلغ کل را وارد کنید');
       r.doc = {
@@ -218,10 +218,8 @@ ${art(`در صورت وجود هرگونه سؤال، ابهام یا نیاز �
         payName: m.querySelector('[name=payName]').value.trim(),
       };
       if (r.ed) delete r.ed.res;
-      save();
-      closeM();
-      render();
-      toast('فیلدهای رزرونامه ذخیره شد');
+      if(!await persistOk('فیلدهای رزرونامه ذخیره شد'))return;
+      closeM();render();
     };
   }
 

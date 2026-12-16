@@ -2,9 +2,14 @@
 (function () {
   const PARTY_KIND = {
     cust: 'مشتری',
-    staff: 'عضو تیم شرکت',
-    contractor: 'پیمانکار',
+    org: 'سازمانی',
+    staff: 'سازمانی',
+    contractor: 'سازمانی',
   };
+  const PARTY_KIND_OPTS = [
+    ['org', 'سازمانی'],
+    ['cust', 'مشتری'],
+  ];
   const CHECK_STATUS = {
     pending: 'نزد صندوق / در جریان',
     cleared: 'وصول‌شده',
@@ -27,13 +32,56 @@
   let CHECK_FILTER = 'all';
   let CHECK_FOCUS = 'all';
   let HOME_TYPE = 'all';
+  let ACCT_Q = '';
+  let PARTY_GROUP = 'org'; /* دیفالت: سازمانی */
 
-  const canAcctWrite = () => can('write') || can('admin') || can('acct');
+  const MON = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+  const IC = {
+    in: '<path d="M17 7 7 17M7 8v9h9"/>',
+    out: '<path d="M7 17 17 7M8 7h9v9"/>',
+  };
+
+  const canAcctWrite = () => can('acct')&&['party_change','ledger_change','account_change','check_change'].some(op);
   const partyOf = (id) => (S.parties || []).find((p) => p.id === id);
   const checkOf = (id) => (S.checks || []).find((c) => c.id === id);
-  const partyKindLabel = (k) => PARTY_KIND[k] || k || '—';
+  const partyKindLabel = (k) => (k === 'cust' ? 'مشتری' : 'سازمانی');
+  const isCustParty = (p) => p && (p.kind === 'cust' || !!p.custId);
+  const isOrgParty = (p) => p && !isCustParty(p);
   const checkStatusLabel = (k) => CHECK_STATUS[k] || k || '—';
   const isCheckRow = (r) => r && (r.source === 'check' || !!r.checkId);
+  const rowTime = (r) => normTime(r?.time || r?.regTime || '') || '';
+  const stampOf = (r) => `${normJ(r?.date || r?.regDate || '') || ''} ${rowTime(r) || '00:00'}`;
+  const joinParts = (...parts) => parts.filter((x) => x !== '' && x != null && x !== false).join(' - ');
+  const ini = (n) => {
+    const w = String(n || '؟').trim().split(/\s+/);
+    return w.length > 1 ? w[0][0] + '‌' + w[1][0] : [...String(n || '؟')].slice(0, 2).join('‌');
+  };
+  const quiet = (t) => `<p class="quiet">${esc(t)}</p>`;
+  const moneyT = (n) => `${money(n)} تومان`;
+  const pd = (d) => {
+    if (!d) return '—';
+    const parts = String(d).split('/');
+    const m = +parts[1];
+    const x = +parts[2];
+    if (!m || !x) return F(d);
+    return F(x) + ' ' + (MON[m - 1] || '');
+  };
+  const when = (date, time) => {
+    const t = normTime(time || '');
+    return t ? joinParts(pd(date), F(t)) : pd(date);
+  };
+  const wrap = (html) => `<div class="acct-ui page">${html}</div>`;
+  const plusIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14"/></svg>`;
+  const formBox = { _boxClass: 'acct-dialog' };
+  const themeBtn = () => {
+    const mode = (typeof Theme !== 'undefined' && Theme.getMode) ? Theme.getMode() : 'auto';
+    return `<div class="thw"><button type="button" class="ib" onclick="event.stopPropagation();const p=this.nextElementSibling;p.hidden=!p.hidden" aria-label="ظاهر"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+      <div class="pop" hidden><div class="lb2">حالت نمایش</div><div class="seg">
+        <button type="button" data-theme-mode="light" aria-pressed="${mode === 'light'}" onclick="Theme.setMode('light');render()">روشن</button>
+        <button type="button" data-theme-mode="dark" aria-pressed="${mode === 'dark'}" onclick="Theme.setMode('dark');render()">تیره</button>
+        <button type="button" data-theme-mode="auto" aria-pressed="${mode === 'auto'}" onclick="Theme.setMode('auto');render()">خودکار</button>
+      </div><p class="lb2" style="margin-top:12px">رنگ اصلی فیروزه‌ای است و با ظاهر سامانه هماهنگ می‌شود.</p></div></div>`;
+  };
 
   function ensureAcctState() {
     if (!Array.isArray(S.parties)) S.parties = [];
@@ -51,6 +99,7 @@
     const c = (S.customers || []).find((x) => x.id === custId);
     if (!c) return null;
     let p = partyByCust(custId);
+    if(!op('party_change')||!can('acct'))return p||null;
     if (p) {
       // Keep identity fields in sync with CRM
       p.name = c.name || p.name;
@@ -90,18 +139,19 @@
       .slice()
       .sort((a, b) => (a.name < b.name ? -1 : 1))
       .map((p) => {
-        const tag = p.custId ? 'مشتری CRM' : partyKindLabel(p.kind);
-        return [p.id, `${p.name} – ${tag}${p.nid ? ' — ' + p.nid : ''}${p.phone ? ' — ' + p.phone : ''}`];
+        const tag = p.custId ? 'مشتری' : partyKindLabel(p.kind);
+        return [p.id, joinParts(p.name, tag, p.nid || '', p.phone || '')];
       });
     const fromCust = (S.customers || [])
       .filter((c) => !linked.has(c.id))
       .slice()
       .sort((a, b) => (a.name < b.name ? -1 : 1))
-      .map((c) => [`cust:${c.id}`, `${c.name} – مشتری CRM (جدید)${c.nid ? ' — ' + c.nid : ''}${c.phone ? ' — ' + c.phone : ''}`]);
+      .map((c) => [`cust:${c.id}`, joinParts(typeof custLabel === 'function' ? custLabel(c) : c.name, 'مشتری (جدید)', c.nid || '', c.phone || '')]);
     return fromParties.concat(fromCust);
   }
 
-  function syncAllCustomersAsParties() {
+  async function syncAllCustomersAsParties() {
+    if(!op('party_change'))return toast('اجازه تغییر طرف حساب ندارید');
     if (!canAcctWrite()) return toast('اجازه ثبت ندارید');
     ensureAcctState();
     let n = 0;
@@ -111,16 +161,16 @@
         n += 1;
       } else ensurePartyForCustomer(c.id);
     });
-    save();
+    if(!await persistOk())return;
     render();
     toast(n ? `${F(n)} مشتری به اشخاص حسابداری اضافه شد` : 'همه مشتریان از قبل در حسابداری بودند و همگام شدند');
   }
 
-  function openAcctForCustomer(custId) {
+  async function openAcctForCustomer(custId) {
     if (!can('acct') && !can('admin')) return toast('به حسابداری دسترسی ندارید');
     const p = ensurePartyForCustomer(custId);
     if (!p) return toast('مشتری پیدا نشد');
-    save();
+    if(op('party_change')&&!await persistOk())return;
     go('ad', p.id);
   }
 
@@ -135,7 +185,7 @@
   }
 
   function balLabel(bal) {
-    if (!bal) return 'تسویه';
+    if (!bal) return 'مانده تسویه است.';
     return bal > 0
       ? `شخص به شرکت بدهکار — ${money(bal)} تومان`
       : `شرکت به شخص بدهکار — ${money(-bal)} تومان`;
@@ -154,9 +204,12 @@
   }
 
   function sortLedgerAsc(a, b) {
-    if (a.date < b.date) return -1;
-    if (a.date > b.date) return 1;
+    const cmp = stampOf(a).localeCompare(stampOf(b));
+    if (cmp) return cmp;
     return String(a.id || '').localeCompare(String(b.id || ''));
+  }
+  function sortLedgerDesc(a, b) {
+    return sortLedgerAsc(b, a);
   }
 
   /** مانده قبل از تاریخ شروع بازه (برای ریزگزارش با مانده جاری) */
@@ -262,26 +315,30 @@
     let rows = [...settledLedger(), ...general, ...receiptMovements()]
       .filter((r) => inRange(r.date, bounds.from, bounds.to))
       .slice()
-      .sort((a, b) => (a.date > b.date ? -1 : a.date < b.date ? 1 : 0));
+      .sort(sortLedgerDesc);
     if (HOME_TYPE === 'in' || HOME_TYPE === 'out') rows = rows.filter((r) => r.type === HOME_TYPE);
+    if (ACCT_Q.trim()) {
+      const q = ACCT_Q.trim();
+      rows = rows.filter((r) => N([partyOf(r.party)?.name, r.desc, r.ref, r.name, bankName(r.accountId)].join(' ')).includes(N(q)));
+    }
     const debit = sum(rows.filter((r) => r.type === 'in'), (r) => r.amt);
     const credit = sum(rows.filter((r) => r.type === 'out'), (r) => r.amt);
     return { bounds, rows, debit, credit, bal: debit - credit };
   }
 
-  function filterSelect(title,choices,current,action){
-    return `<label>${title}<select onchange="${action}(this.value)">${choices.map(([k,label])=>`<option value="${k}" ${k===current?'selected':''}>${label}</option>`).join('')}</select></label>`;
-  }
-  function rangeToolbar(checks=false) {
-    const types=[['all','همه'],['in','دریافتی'],['out','پرداختی']];
-    const statuses=[['all','همه وضعیت‌ها'],['open','در جریان'],['hot','سررسید / برگشتی'],['cleared','وصول‌شده']];
-    return `<div class="account-filters noprint">
-      ${filterSelect('بازه زمانی',RANGE_OPTS,ACCT_RANGE,'setAcctRange')}
-      ${filterSelect(checks?'نوع چک':'نوع تراکنش',types,checks?CHECK_FILTER:HOME_TYPE,checks?'setCheckFilter':'setHomeType')}
-      ${checks?filterSelect('وضعیت چک',statuses,CHECK_FOCUS,'setCheckFocus'):''}</div>
-    ${ACCT_RANGE === 'custom' ? `<div class=acct-range noprint>
-      <label>از تاریخ<input readonly style="cursor:pointer" value="${ACCT_FROM ? F(ACCT_FROM) : ''}" placeholder="انتخاب" onclick="dpick(this,d=>setAcctCustom('from',d))"></label>
-      <label>تا تاریخ<input readonly style="cursor:pointer" value="${ACCT_TO ? F(ACCT_TO) : ''}" placeholder="انتخاب" onclick="dpick(this,d=>setAcctCustom('to',d))"></label>
+  function toolsHtml(opts = {}) {
+    const rangeSel = `<select aria-label="بازه" onchange="setAcctRange(this.value)">${RANGE_OPTS.filter(([k]) => k !== 'custom').map(([k, l]) => `<option value="${k}" ${ACCT_RANGE === k ? 'selected' : ''}>${l}</option>`).join('')}<option value="custom" ${ACCT_RANGE === 'custom' ? 'selected' : ''}>بازه سفارشی</option></select>`;
+    const typeSel = opts.checks
+      ? `<select aria-label="نوع چک" onchange="setCheckFilter(this.value)"><option value="all">همه انواع</option><option value="in" ${CHECK_FILTER === 'in' ? 'selected' : ''}>دریافتی</option><option value="out" ${CHECK_FILTER === 'out' ? 'selected' : ''}>پرداختی</option></select>
+         <select aria-label="وضعیت" onchange="setCheckFocus(this.value)"><option value="all">همه وضعیت‌ها</option><option value="open" ${CHECK_FOCUS === 'open' ? 'selected' : ''}>در جریان</option><option value="hot" ${CHECK_FOCUS === 'hot' ? 'selected' : ''}>سررسید / برگشتی</option><option value="cleared" ${CHECK_FOCUS === 'cleared' ? 'selected' : ''}>وصول‌شده</option></select>`
+      : `<select aria-label="نوع تراکنش" onchange="setHomeType(this.value)"><option value="all">همه تراکنش‌ها</option><option value="in" ${HOME_TYPE === 'in' ? 'selected' : ''}>دریافتی</option><option value="out" ${HOME_TYPE === 'out' ? 'selected' : ''}>پرداختی</option></select>`;
+    return `<div class="tools">
+      <label class="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" value="${esc(ACCT_Q)}" placeholder="${esc(opts.ph || 'جستجو…')}" aria-label="جستجو" oninput="setAcctQ(this.value)"></label>
+      ${opts.noRange ? '' : rangeSel}${opts.noType ? '' : typeSel}
+    </div>
+    ${!opts.noRange && ACCT_RANGE === 'custom' ? `<div class="tools">
+      <button type="button" class="chip" onclick="dpick(this,d=>setAcctCustom('from',d))">${ACCT_FROM ? F(ACCT_FROM) : 'از تاریخ'}</button>
+      <button type="button" class="chip" onclick="dpick(this,d=>setAcctCustom('to',d))">${ACCT_TO ? F(ACCT_TO) : 'تا تاریخ'}</button>
     </div>` : ''}`;
   }
 
@@ -328,12 +385,13 @@
     const payload = {
       party: ch.party,
       date: ch.regDate || ch.checkDate || todayJ(),
+      time: normTime(ch.regTime) || nowHM(),
       type: ch.type,
       amt: ch.amt,
       desc: checkLedgerDesc(ch),
       ref: ch.sayad || ch.serial || '',
       by: ch.by || '',
-      accountId:ch.accountId,
+      accountId: ch.accountId,
       source: 'check',
       checkId: ch.id,
     };
@@ -379,72 +437,68 @@
     ].filter(Boolean).join(' ');
   }
 
-  const quiet = (t) => `<p class="acct-quiet">${esc(t)}</p>`;
-
-  function checkTable(rows) {
-    const uses = new Map((typeof paymentCheckUses === 'function' ? paymentCheckUses() : []).map((u) => [u.check, u]));
-    return tbl(
-      ['نوع', 'طرف حساب', 'مبلغ', 'سررسید', 'بانک / صیاد', 'وضعیت', ''],
-      rows.map((c) => {
-        const p = partyOf(c.party);
-        const tone = checkTone(c);
-        return `<tr data-s="${esc(N((p?.name || '') + (c.sayad || '') + (c.serial || '') + (c.bank || '') + (c.desc || '')))}">
-          <td>${c.type === 'in' ? 'دریافتی' : 'پرداختی'}</td>
-          <td>${p ? `<button class=linkish onclick="go('ad','${p.id}')">${esc(p.name)}</button>` : '—'}</td>
-          <td>${money(c.amt)}</td>
-          <td class="${tone === 'overdue' || tone === 'bounced' ? 'is-due' : ''}">${c.dueDate ? F(c.dueDate) : '—'}</td>
-          <td>${esc([c.bank, c.sayad || c.serial].filter(Boolean).join(' · ') || '—')}${typeof checkUsageCell === 'function' ? checkUsageCell(uses.get(c.id)) : ''}</td>
-          <td><span class="chip ${tone === 'cleared' ? 'paid' : tone === 'overdue' || tone === 'bounced' ? 'late' : tone === 'soon' ? 'next' : ''}">${esc(checkStatusLabel(c.status))}${tone === 'overdue' ? ' · گذشته' : tone === 'soon' ? ' · نزدیک' : ''}</span></td>
-          <td class="row-actions">${checkBtns(c)}</td>
-        </tr>`;
-      }).join(''),
-    );
+  function checkRows(rows) {
+    if (!rows.length) return quiet('چکی با این فیلتر نیست.');
+    return `<ul class="ls">${rows.map((c) => {
+      const p = partyOf(c.party);
+      const tone = checkTone(c);
+      const [, m, d] = String(c.dueDate || '//').split('/');
+      return `<li class="li" onclick="go('ad','${c.party}')">
+        <span class="db ${tone}"><b>${d ? F(+d) : '—'}</b><i>${m ? MON[+m - 1] || '' : ''}</i></span>
+        <div class="mn"><b>${esc(p?.name || '—')}</b><small>${esc(joinParts(c.type === 'in' ? 'دریافتی' : 'پرداختی', [c.bank, c.sayad || c.serial].filter(Boolean).join(' - ') || '—'))}</small></div>
+        <div class="rt"><span class="amt">${money(c.amt)}</span><span class="tag ${tone}">${esc(joinParts(checkStatusLabel(c.status), tone === 'overdue' ? 'گذشته' : tone === 'soon' ? 'نزدیک' : ''))}</span></div>
+      </li>`;
+    }).join('')}</ul>`;
   }
 
-  function movementTable(rows) {
-    return tbl(
-      ['تاریخ', 'طرف حساب', 'نوع', 'مبلغ', 'شرح', ''],
-      rows.map((r) => {
-        const p = partyOf(r.party);
-        const actions = [
-          p ? `<button class=sm onclick="go('ad','${p.id}')">پرونده</button>` : '',
-          isCheckRow(r) ? referBtn(r.checkId) : '',
-          canAcctWrite() && isCheckRow(r) ? `<button class=sm onclick="editCheck('${r.checkId}')">چک</button>` : '',
-          canAcctWrite() && !isCheckRow(r) && r.source !== 'contract' ? `<button class=sm onclick="editManualLedger('${r.id}')">ویرایش</button>` : '',
-          canAcctWrite() && r.source !== 'contract' ? `<button class="sm btn-ghost danger" onclick="delLedger('${r.id}')">حذف</button>` : '',
-        ].filter(Boolean).join(' ');
-        return `<tr data-s="${esc(N((p?.name || '') + (r.desc || '') + (r.ref || '')))}">
-          <td>${F(r.date)}</td>
-          <td>${p ? esc(p.name) : esc(r.name || '—')}</td>
-          <td>${r.type === 'in' ? 'دریافتی' : 'پرداختی'}</td>
-          <td>${money(r.amt)}</td>
-          <td style="white-space:normal;text-align:right">${ledgerDescHtml(r)}</td>
-          <td class="row-actions">${actions}</td>
-        </tr>`;
-      }).join(''),
-    );
+  function moveRows(rows) {
+    if (!rows.length) return quiet('موردی نیست.');
+    return `<ul class="ls">${rows.map((r) => {
+      const p = partyOf(r.party);
+      const bank = bankName(r.accountId);
+      const goParty = p ? `go('ad','${p.id}')` : '';
+      return `<li class="li" ${goParty ? `onclick="${goParty}"` : ''}>
+        <span class="ico ${r.type}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[r.type] || IC.in}</svg></span>
+        <div class="mn"><b>${esc(r.desc || (r.type === 'in' ? 'دریافتی' : 'پرداختی'))}</b><small>${esc(joinParts(p?.name || r.name || '—', when(r.date, rowTime(r)), bank ? bank.split(' — ')[0] : '', isCheckRow(r) ? 'چک' : ''))}</small></div>
+        <span class="amt ${r.type}">${r.type === 'in' ? '+' : '−'}${money(r.amt)}</span>
+      </li>`;
+    }).join('')}</ul>`;
   }
 
-  function partyTable(rows) {
-    return tbl(
-      ['طرف حساب', 'نوع', 'تماس', 'دریافتی', 'پرداختی', 'مانده', ''],
-      rows.map(({ p, b }) => `<tr data-s="${esc(N(p.name + (p.title || '') + (p.phone || '') + (p.nid || '') + partyKindLabel(p.kind)))}">
-        <td><button class=linkish onclick="go('ad','${p.id}')">${esc(p.name)}</button></td>
-        <td>${esc(partyKindLabel(p.kind))}</td>
-        <td>${p.phone ? F(p.phone) : '—'}</td>
-        <td>${money(b.debit)}</td>
-        <td>${money(b.credit)}</td>
-        <td>${esc(balShort(b.bal))}</td>
-        <td class="row-actions"><button class=sm onclick="go('ad','${p.id}')">پرونده</button>${canAcctWrite() ? ` <button class=sm onclick="quickPay({party:'${p.id}'})">تراکنش</button>` : ''}</td>
-      </tr>`).join(''),
-    );
+  function partyRows(rows) {
+    if (!rows.length) return quiet('طرف‌حسابی پیدا نشد.');
+    return `<ul class="ls">${rows.map(({ p, b }) => `<li class="li" onclick="go('ad','${p.id}')">
+      <div class="mn"><b>${esc(p.name)}</b><small>${esc(joinParts(partyKindLabel(p.kind), p.phone ? F(p.phone) : ''))}</small></div>
+      <span class="bal ${b.bal > 0 ? 'dr' : b.bal < 0 ? 'cr' : ''}">${esc(balShort(b.bal))}</span>
+    </li>`).join('')}</ul>`;
   }
+
+  /* keep aliases used by reports / older calls */
+  const checkTable = checkRows;
+  const movementTable = moveRows;
+  const partyTable = partyRows;
 
   function setAcctTab(tab) {
-    const next = tab === 'checks' ? 'checks' : tab === 'parties' ? 'parties' : tab === 'ledger' ? 'ledger' : 'desk';
+    const next = tab === 'checks' ? 'checks' : tab === 'parties' ? 'parties' : tab === 'ledger' ? 'ledger' : tab === 'banks' ? 'banks' : 'desk';
     if (next === 'checks' && ACCT_TAB !== 'checks') CHECK_FOCUS = 'all';
+    if (next !== ACCT_TAB) ACCT_Q = '';
     ACCT_TAB = next;
     render();
+  }
+
+  function setAcctQ(q) {
+    const start = document.activeElement?.selectionStart;
+    const end = document.activeElement?.selectionEnd;
+    ACCT_Q = String(q || '');
+    render();
+    const box = document.getElementById('q');
+    if (box) {
+      box.focus();
+      try {
+        if (typeof start === 'number') box.setSelectionRange(start, end);
+        else box.setSelectionRange(box.value.length, box.value.length);
+      } catch (_) {}
+    }
   }
 
   function setCheckFocus(focus) {
@@ -464,19 +518,30 @@
   }
 
   function acctTabs() {
-    const tab = (k, l) => `<button type=button class=f ${ACCT_TAB === k ? 'aria-pressed=true' : 'aria-pressed=false'} onclick="setAcctTab('${k}')">${l}</button>`;
-    return `<nav aria-label="بخش‌های حسابداری" class="u-tools acct-tabs noprint">
-      ${tab('desk', 'خلاصه مالی')}${tab('ledger', 'دفتر تراکنش‌ها')}${tab('checks', 'چک‌ها')}${tab('parties', 'طرف‌حساب‌ها')}
-      <button type=button class=f onclick="bankBook()">حساب‌های بانکی</button>
-    </nav>`;
+    const counts = {
+      desk: '',
+      ledger: F((S.ledger || []).length + contractMovements().length + receiptMovements().length),
+      checks: F((S.checks || []).length),
+      parties: F((S.parties || []).length),
+      banks: F((S.cfg.accounts || []).length),
+    };
+    return `<nav class="tabs" role="tablist">${[['desk', 'خلاصه مالی'], ['ledger', 'دفتر تراکنش‌ها'], ['checks', 'چک‌ها'], ['parties', 'طرف‌حساب‌ها'], ['banks', 'حساب‌های بانکی']].map(([k, l]) =>
+      `<button type="button" role="tab" aria-selected="${ACCT_TAB === k}" onclick="setAcctTab('${k}')">${l}${counts[k] ? `<b>${counts[k]}</b>` : ''}</button>`).join('')}</nav>`;
+  }
+
+  function acctHead(title, sub, actions) {
+    return `<header class="head"><div><h1>${esc(title)}</h1><p class="sub">${sub || ''}</p></div>
+      <div class="ha">${themeBtn()}${actions || ''}</div></header>`;
   }
 
   function acctV() {
     if (!can('acct') && !can('admin')) return empty('به بخش حسابداری دسترسی ندارید');
     ensureAcctState();
+    ensureCustomersInPartiesQuiet();
     if (ACCT_TAB === 'checks') return checksV();
     if (ACCT_TAB === 'parties') return partiesV();
     if (ACCT_TAB === 'ledger') return ledgerV();
+    if (ACCT_TAB === 'banks') return banksV();
     return deskV();
   }
 
@@ -485,108 +550,117 @@
     const open = checks.filter((c) => ['open', 'soon', 'overdue'].includes(checkTone(c)));
     const hot = checks.filter((c) => ['soon', 'overdue', 'bounced'].includes(checkTone(c)))
       .sort((a, b) => String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999')));
-    const movements = [...settledLedger(), ...contractMovements(), ...receiptMovements()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-    const recent = movements.slice(0, 8);
-    const people = (S.parties || []).map((p) => ({ p, b: partyBalance(p.id) })).sort((a, b) => Math.abs(b.b.bal) - Math.abs(a.b.bal));
+    const movements = [...settledLedger(), ...contractMovements(), ...receiptMovements()].sort(sortLedgerDesc);
+    const recent = movements.slice(0, 6);
+    const people = (S.parties || []).map((p) => ({ p, b: partyBalance(p.id) })).sort((a, b) => Math.abs(b.b.bal) - Math.abs(a.b.bal)).slice(0, 6);
     const debit = sum(movements.filter((r) => r.type === 'in'), (r) => r.amt);
     const credit = sum(movements.filter((r) => r.type === 'out'), (r) => r.amt);
-    const watch = (hot.length ? hot : open).slice(0, 6);
-    return `<div class="acct-desk">
-      <div class=top>
-        <h2>حسابداری</h2>
-        <div>
-          ${canAcctWrite() ? `<button class=pri onclick="quickPay()">ثبت دریافت / پرداخت</button>
-          <button class=btn-soft onclick="quickCheck()">ثبت چک</button>` : ''}
-          <button class=btn-ghost onclick="openAcctReport()">گزارش</button>
-        </div>
+    const watch = (hot.length ? hot : open).slice(0, 5);
+    return wrap(
+      acctHead('حسابداری', joinParts(`${F((S.parties || []).length)} طرف‌حساب`, `${F(movements.length)} تراکنش`, `${F(checks.length)} چک`),
+        `${canAcctWrite() ? `<button type="button" class="btn soft" onclick="quickCheck()">ثبت چک</button><button type="button" class="btn add" onclick="quickPay()">${plusIcon}ثبت دریافت / پرداخت</button>` : ''}`)
+      + acctTabs() + `
+      <div class="kpis">
+        <button type="button" class="kpi" onclick="setAcctTab('ledger')"><b>${money(debit)}</b><span>دریافتی کل</span></button>
+        <button type="button" class="kpi" onclick="setAcctTab('ledger')"><b>${money(credit)}</b><span>پرداختی کل</span></button>
+        <button type="button" class="kpi" onclick="setCheckFocus('open')"><b>${F(open.length)}</b><span>چک در جریان - ${money(sum(open, (c) => c.amt))}</span></button>
+        <button type="button" class="kpi ${hot.length ? 'hot' : ''}" onclick="setCheckFocus('hot')"><b>${F(hot.length)}</b><span>نزدیک سررسید، گذشته یا برگشتی</span></button>
       </div>
-      ${acctTabs()}
-      <div class=acct-kpis>
-        <button type=button class=acct-kpi onclick="setAcctTab('ledger')"><b>${money(debit)}</b><span>دریافتی</span></button>
-        <button type=button class=acct-kpi onclick="setAcctTab('ledger')"><b>${money(credit)}</b><span>پرداختی</span></button>
-        <button type=button class=acct-kpi onclick="setCheckFocus('open')"><b>${F(open.length)}</b><span>چک در جریان · ${money(sum(open, (c) => c.amt))}</span></button>
-        <button type=button class="acct-kpi${hot.length ? ' is-hot' : ''}" onclick="setCheckFocus('hot')"><b>${F(hot.length)}</b><span>نزدیک سررسید، گذشته یا برگشتی</span></button>
+      <div class="split">
+        <section class="pn"><header><h3>چک‌های نیازمند توجه</h3><span class="sp"></span><button type="button" class="link sm" onclick="setAcctTab('checks')">همه</button></header>${checkRows(watch)}</section>
+        <section class="pn"><header><h3>آخرین تراکنش‌ها</h3><span class="sp"></span><button type="button" class="link sm" onclick="setAcctTab('ledger')">دفتر</button></header>${moveRows(recent)}</section>
       </div>
-      <div class=acct-split>
-        <section class=acct-panel>
-          <header><h3>چک‌ها</h3><button class=sm onclick="setAcctTab('checks')">همه</button></header>
-          ${watch.length ? checkTable(watch) : quiet('چک بازی نیست.')}
-        </section>
-        <section class=acct-panel>
-          <header><h3>آخرین تراکنش‌ها</h3><button class=sm onclick="setAcctTab('ledger')">دفتر</button></header>
-          ${recent.length ? movementTable(recent) : quiet('تراکنشی ثبت نشده است.')}
-        </section>
-      </div>
-      <section class=acct-panel>
-        <header><h3>طرف‌حساب‌ها</h3><span class=count>${F(people.length)}</span><button class=sm onclick="setAcctTab('parties')">فهرست کامل</button></header>
-        ${people.length ? partyTable(people.slice(0, 8)) : quiet('هنوز طرف‌حسابی نیست.')}
-      </section>
-    </div>`;
+      <section class="pn"><header><h3>طرف‌حساب‌ها با بیشترین مانده</h3><span class="sp"></span><button type="button" class="link sm" onclick="setAcctTab('parties')">فهرست کامل</button></header>${partyRows(people)}</section>`);
   }
 
   function ledgerV() {
     const rep = filteredAllLedger();
-    return `<div class=top>
-      <h2>دفتر</h2>
-      <div>
-        ${canAcctWrite() ? `<button class=pri onclick="quickPay()">ثبت دریافت / پرداخت</button>
-        <button class=btn-soft onclick="quickCheck()">ثبت چک</button>` : ''}
-        <button class=btn-ghost onclick="openAcctReport()">گزارش</button>
+    return wrap(
+      acctHead('دفتر تراکنش‌ها', joinParts(esc(rep.bounds.label), `${F(rep.rows.length)} ردیف`),
+        `${canAcctWrite() ? `<button type="button" class="btn soft" onclick="quickCheck()">ثبت چک</button><button type="button" class="btn add" onclick="quickPay()">ثبت دریافت / پرداخت</button>` : ''}`)
+      + acctTabs() + toolsHtml({ ph: 'طرف حساب، شرح یا پیگیری' }) + `
+      <div class="kpis">
+        <div class="kpi" style="cursor:default"><b>${F(rep.rows.length)}</b><span>تراکنش بازه</span></div>
+        <div class="kpi" style="cursor:default"><b>${money(rep.debit)}</b><span>دریافتی بازه</span></div>
+        <div class="kpi" style="cursor:default"><b>${money(rep.credit)}</b><span>پرداختی بازه</span></div>
+        <div class="kpi" style="cursor:default"><b>${money(Math.abs(rep.bal))}</b><span>${rep.bal > 0 ? 'خالص دریافتی' : rep.bal < 0 ? 'خالص پرداختی' : 'تسویه'}</span></div>
       </div>
-    </div>
-    ${acctTabs()}
-    ${rangeToolbar()}
-    <div class=acct-kpis>
-      <div class=acct-kpi><b>${F(rep.rows.length)}</b><span>تراکنش · ${esc(rep.bounds.label)}</span></div>
-      <div class=acct-kpi><b>${money(rep.debit)}</b><span>دریافتی بازه</span></div>
-      <div class=acct-kpi><b>${money(rep.credit)}</b><span>پرداختی بازه</span></div>
-      <div class=acct-kpi><b>${money(Math.abs(rep.bal))}</b><span>${rep.bal > 0 ? 'خالص دریافتی' : rep.bal < 0 ? 'خالص پرداختی' : 'تسویه'}</span></div>
-    </div>
-    ${rep.rows.length ? movementTable(rep.rows) : quiet('در این بازه تراکنشی نیست.')}
-    ${sb()}`;
+      <section class="pn">${moveRows(rep.rows)}</section>`);
+  }
+
+  function ensureCustomersInPartiesQuiet() {
+    if (!canAcctWrite()||!op('party_change')) return 0;
+    ensureAcctState();
+    let n = 0;
+    (S.customers || []).forEach((c) => {
+      const before = partyByCust(c.id);
+      ensurePartyForCustomer(c.id);
+      if (!before) n += 1;
+    });
+    if (n) save();
+    return n;
+  }
+
+  function setPartyGroup(g) {
+    PARTY_GROUP = g === 'cust' ? 'cust' : 'org';
+    render();
   }
 
   function partiesV() {
-    const list = (S.parties || []).slice().sort((a, b) => (a.name < b.name ? -1 : 1));
-    const linked = new Set(list.filter((p) => p.custId).map((p) => p.custId));
-    const orphans = (S.customers || []).filter((c) => !linked.has(c.id)).sort((a, b) => (a.name < b.name ? -1 : 1));
+    ensureCustomersInPartiesQuiet();
+    let list = (S.parties || []).slice().sort((a, b) => a.name.localeCompare(b.name, 'fa'));
+    const custCount = list.filter(isCustParty).length;
+    const orgCount = list.filter(isOrgParty).length;
+    list = list.filter((p) => (PARTY_GROUP === 'cust' ? isCustParty(p) : isOrgParty(p)));
+    if (ACCT_Q.trim()) {
+      list = list.filter((p) => [p.name, p.phone, p.nid, partyKindLabel(p.kind), p.title].join(' ').includes(ACCT_Q.trim())
+        || N([p.name, p.phone, p.nid, p.title].join(' ')).includes(N(ACCT_Q.trim())));
+    }
     const rows = list.map((p) => ({ p, b: partyBalance(p.id) }));
-    return `<div class=top>
-      <h2>اشخاص</h2>
-      <div>
-        ${canAcctWrite() ? `<button class=btn-soft onclick="addParty()"><span class=plus>+</span> شخص جدید</button>
-        <button class=btn-soft onclick="syncAllCustomersAsParties()">همگام‌سازی مشتریان</button>` : ''}
-      </div>
-    </div>
-    ${acctTabs()}
-    ${sb()}
-    ${rows.length ? partyTable(rows) : quiet('شخصی ثبت نشده است.')}
-    ${orphans.length ? `<details class="acct-fold"><summary>مشتریان CRM بدون پرونده حسابداری <b>${F(orphans.length)}</b></summary>
-      <div class="orphan-list">${orphans.map((c) => `<button type=button data-s="${esc(N(c.name + c.nid + c.phone))}" onclick="openAcctForCustomer('${c.id}')">${esc(c.name)}<small>${F(c.phone || '—')}</small></button>`).join('')}</div>
-    </details>` : ''}`;
+    const groupChips = `<div class="tools">
+      <button type="button" class="chip" aria-pressed="${PARTY_GROUP === 'org'}" onclick="setPartyGroup('org')">سازمانی <b>${F(orgCount)}</b></button>
+      <button type="button" class="chip" aria-pressed="${PARTY_GROUP === 'cust'}" onclick="setPartyGroup('cust')">مشتری <b>${F(custCount)}</b></button>
+    </div>`;
+    return wrap(
+      acctHead('طرف‌حساب‌ها', `${F(rows.length)} شخص - ${PARTY_GROUP === 'cust' ? 'مشتری' : 'سازمانی'}`,
+        `${canAcctWrite() ? `<button type="button" class="btn add" onclick="addParty()">${plusIcon}شخص جدید</button>` : ''}`)
+      + acctTabs() + groupChips + toolsHtml({ noRange: true, noType: true, ph: 'نام، تماس یا کد ملی' })
+      + `<section class="pn">${partyRows(rows)}</section>`);
   }
 
   function checksV() {
     ensureAcctState();
     const rep = filteredChecks();
-    const rows = rep.rows.filter(checkMatchesFocus);
-    return `<div class=top>
-      <h2>چک‌ها</h2>
-      <div>
-        ${canAcctWrite() ? `<button class=pri onclick="quickCheck()">ثبت چک</button>` : ''}
-        <button class=btn-ghost onclick="openChecksReport()">چاپ</button>
+    let rows = rep.rows.filter(checkMatchesFocus);
+    if (ACCT_Q.trim()) {
+      rows = rows.filter((c) => [partyOf(c.party)?.name, c.bank, c.sayad, c.serial, c.desc].join(' ').includes(ACCT_Q.trim())
+        || N([partyOf(c.party)?.name, c.bank, c.sayad, c.desc].join(' ')).includes(N(ACCT_Q.trim())));
+    }
+    const debit = sum(rows.filter((c) => c.type === 'in' && c.status !== 'cancelled'), (c) => c.amt);
+    const credit = sum(rows.filter((c) => c.type === 'out' && c.status !== 'cancelled'), (c) => c.amt);
+    return wrap(
+      acctHead('چک‌ها', `${F(rows.length)} فقره در فیلتر فعلی`,
+        `${canAcctWrite() ? `<button type="button" class="btn add" onclick="quickCheck()">ثبت چک</button>` : ''}`)
+      + acctTabs() + toolsHtml({ checks: true, ph: 'طرف حساب، بانک یا صیاد' }) + `
+      <div class="kpis">
+        <div class="kpi" style="cursor:default"><b>${F(rows.length)}</b><span>فقره</span></div>
+        <div class="kpi" style="cursor:default"><b>${money(debit)}</b><span>دریافتی</span></div>
+        <div class="kpi" style="cursor:default"><b>${money(credit)}</b><span>پرداختی</span></div>
+        <div class="kpi ${rows.some((c) => checkTone(c) === 'overdue' || c.status === 'bounced') ? 'hot' : ''}" style="cursor:default"><b>${F(rows.filter((c) => checkTone(c) === 'overdue' || c.status === 'bounced').length)}</b><span>گذشته یا برگشتی</span></div>
       </div>
-    </div>
-    ${acctTabs()}
-    ${rangeToolbar(true)}
-    <div class=acct-kpis>
-      <div class=acct-kpi><b>${F(rows.length)}</b><span>فقره · ${esc(rep.bounds.label)}</span></div>
-      <div class=acct-kpi><b>${money(sum(rows.filter((c) => c.type === 'in' && c.status !== 'cancelled'), (c) => c.amt))}</b><span>دریافتی</span></div>
-      <div class=acct-kpi><b>${money(sum(rows.filter((c) => c.type === 'out' && c.status !== 'cancelled'), (c) => c.amt))}</b><span>پرداختی</span></div>
-      <div class=acct-kpi><b>${F(rows.filter((c) => checkTone(c) === 'overdue' || c.status === 'bounced').length)}</b><span>گذشته یا برگشتی</span></div>
-    </div>
-    ${rows.length ? checkTable(rows) : quiet('چکی با این فیلتر نیست.')}
-    ${sb()}`;
+      <section class="pn">${checkRows(rows)}</section>`);
+  }
+
+  function banksV() {
+    const items = S.cfg.accounts || [];
+    const byBank = (id) => settledLedger().filter((r) => r.accountId === id).reduce((s, r) => s + (r.type === 'in' ? Number(r.amt) || 0 : -(Number(r.amt) || 0)), 0);
+    return wrap(
+      acctHead('حساب‌های بانکی', 'حساب‌های متصل به صندوق و پروژه‌ها',
+        canAcctWrite() ? `<button type="button" class="btn add" onclick="editBank(-1)">${plusIcon}حساب جدید</button>` : '')
+      + acctTabs()
+      + (items.length
+        ? `<div class="banks">${items.map((a, k) => `<article class="bank"><h4>${esc(a.bank)} — ${esc(a.holder)}</h4><small dir="ltr">${esc(F(a.iban || a.number || a.card || '—'))}</small><b>${moneyT(byBank(a.id))}</b>${canAcctWrite() ? `<div class="bank-acts"><button type="button" class="btn sm ghost" onclick="editBank(${k})">ویرایش</button></div>` : ''}</article>`).join('')}</div>`
+        : quiet('حسابی تعریف نشده است.')));
   }
 
   function partyFields(init) {
@@ -595,13 +669,14 @@
     const custOpts = [['', '— انتخاب مشتری CRM —']].concat(
       (S.customers || [])
         .filter((c) => !linkedElse.has(c.id) || c.id === init.custId)
-        .map((c) => [c.id, `${c.name} – ${c.nid || '—'} – ${c.phone || '—'}`]),
+        .map((c) => [c.id, `${typeof custLabel === 'function' ? custLabel(c) : c.name} – ${c.nid || '—'} – ${c.phone || '—'}`]),
     );
+    const kind = init.kind === 'cust' || init.custId ? 'cust' : 'org';
     return [
-      { k: 'kind', l: 'نوع', t: 'select', o: Object.entries(PARTY_KIND), r: 1 },
-      { k: 'custId', l: 'مشتری CRM (برای نوع مشتری اجباری)', t: 'search', o: custOpts, w: 1 },
-      { k: 'name', l: 'نام (برای عضو تیم / پیمانکار)', r: 1 },
-      { k: 'title', l: 'سمت / پوزیشن' },
+      { k: 'kind', l: 'دسته', t: 'select', o: PARTY_KIND_OPTS, r: 1, d: kind },
+      { k: 'custId', l: 'مشتری CRM (برای دسته مشتری)', t: 'search', o: custOpts, w: 1 },
+      { k: 'name', l: 'نام (برای سازمانی)' },
+      { k: 'title', l: 'سمت / عنوان' },
       { k: 'phone', l: 'شماره تماس' },
       { k: 'nid', l: 'کد ملی (اختیاری)' },
       { k: 'note', l: 'توضیحات', t: 'area', w: 1 },
@@ -609,8 +684,9 @@
   }
 
   function buildPartyFromForm(v, existingId) {
-    if (v.kind === 'cust') {
-      if (!v.custId) { toast('برای نوع مشتری، یک مشتری CRM انتخاب کنید'); return null; }
+    const kind = v.kind === 'cust' ? 'cust' : 'org';
+    if (kind === 'cust') {
+      if (!v.custId) { toast('برای دسته مشتری، یک مشتری CRM انتخاب کنید'); return null; }
       const dup = (S.parties || []).find((p) => p.custId === v.custId && p.id !== existingId);
       if (dup) { toast('این مشتری قبلاً در حسابداری تعریف شده است'); return null; }
       const c = (S.customers || []).find((x) => x.id === v.custId);
@@ -639,7 +715,7 @@
     const dig = (s) => N(String(s || '')).replace(/[^\d]/g, '');
     const nidKey = dig(nid);
     const phoneKey = dig(phone);
-    const other = (S.parties || []).find((p) => p.id !== existingId && p.kind !== 'cust' && (
+    const other = (S.parties || []).find((p) => p.id !== existingId && !isCustParty(p) && (
       (nidKey && dig(p.nid) === nidKey) || (phoneKey && dig(p.phone) === phoneKey)
     ));
     if (other && nidKey && dig(other.nid) === nidKey) {
@@ -652,7 +728,7 @@
     }
     return {
       name: v.name,
-      kind: v.kind,
+      kind: 'org',
       title: v.title || '',
       phone,
       nid,
@@ -663,14 +739,16 @@
 
   function addParty() {if(!op('party_change'))return toast('اجازه این عملیات را ندارید');
     if (!canAcctWrite()) return toast('اجازه ثبت ندارید');
-    form('شخص حسابداری جدید', partyFields(), { kind: 'cust' }, (v) => {
+    form('شخص حسابداری جدید', partyFields({ kind: PARTY_GROUP === 'cust' ? 'cust' : 'org' }), { ...formBox, kind: PARTY_GROUP === 'cust' ? 'cust' : 'org' }, (v) => {
       ensureAcctState();
       const row = buildPartyFromForm(v);
       if (!row) return false;
-      askConfirm({ title: 'تأیید ثبت شخص', body: `<p><b>${esc(row.name)}</b> به‌عنوان ${esc(partyKindLabel(row.kind))} ثبت شود؟</p>` }, () => {
-        S.parties.push({ id: uid(), ...row });
-        save();
-        render();
+      askConfirm({ title: 'تأیید ثبت شخص', body: `<p><b>${esc(row.name)}</b> به‌عنوان ${esc(partyKindLabel(row.kind))} ثبت شود؟</p>` }, async () => {
+        const id = uid();
+        S.parties.push({ id, ...row });
+        PARTY_GROUP = row.kind === 'cust' ? 'cust' : 'org';
+        if(!await persistOk())return false;
+        go('ad', id);
         toast('شخص ثبت شد');
         return true;
       });
@@ -682,12 +760,13 @@
     if (!canAcctWrite()) return toast('اجازه ویرایش ندارید');
     const p = partyOf(id);
     if (!p) return;
-    form('ویرایش شخص حسابداری', partyFields(p), p, (v) => {
+    const init = { ...p, ...formBox, kind: isCustParty(p) ? 'cust' : 'org' };
+    form('ویرایش شخص حسابداری', partyFields(init), init, (v) => {
       const next = buildPartyFromForm(v, id);
       if (!next) return false;
-      askConfirm({ title: 'تأیید ذخیره', body: `<p>تغییرات «${esc(next.name)}» ذخیره شود؟</p>` }, () => {
+      askConfirm({ title: 'تأیید ذخیره', body: `<p>تغییرات «${esc(next.name)}» ذخیره شود؟</p>` }, async () => {
         Object.assign(p, next);
-        save();
+        if(!await persistOk())return false;
         render();
         toast('شخص به‌روز شد');
         return true;
@@ -707,56 +786,64 @@
       body: `<p>«${esc(p.name)}» حذف شود؟${n ? ` <b>${F(n)}</b> تراکنش` : ''}${cn ? ` و <b>${F(cn)}</b> چک` : ''}${n || cn ? ' مرتبط هم حذف می‌شود.' : ''}</p>`,
       okLabel: 'بله، حذف شود',
       danger: true,
-    }, () => {
+    }, async () => {
       S.parties = (S.parties || []).filter((x) => x.id !== id);
       S.ledger = (S.ledger || []).filter((r) => r.party !== id);
       S.checks = (S.checks || []).filter((c) => c.party !== id);
-      save();
+      if(!await persistOk())return false;
       go('acct');
       return true;
     });
   }
 
   function quickPay(pre,existing) {
+    if(!op('ledger_change'))return toast('اجازه تغییر اسناد مالی ندارید');
     if (!canAcctWrite()) return toast('اجازه ثبت ندارید');
     ensureAcctState();
     const parties = partyOpts();
     if (!parties.length) return toast('ابتدا مشتری CRM یا شخص حسابداری تعریف کنید');
     pre = pre || {};
     if(existing&&(!S.ledger.includes(existing)||isCheckRow(existing)))return;
-    form(existing?'ویرایش پرداخت / دریافت':'ثبت پرداخت / دریافت', [
+    const initPay = existing
+      ? { ...existing, time: existing.time || nowHM() }
+      : { type: pre.type || 'in', party: pre.party || parties[0][0], time: nowHM() };
+    form(existing ? 'ویرایش پرداخت / دریافت' : 'ثبت پرداخت / دریافت', [
       { k: 'type', l: 'نوع تراکنش', t: 'select', o: [['in', 'دریافتی'], ['out', 'پرداختی']], r: 1 },
       { k: 'party', l: 'طرف حساب (مشتری یا شخص)', t: 'search', o: parties, r: 1, w: 1 },
       { k: 'amt', l: 'مبلغ (تومان)', t: 'money', r: 1 },
       { k: 'date', l: 'تاریخ', d: todayJ(), j: 1, r: 1 },
+      { k: 'time', l: 'ساعت و دقیقه', r: 1, d: nowHM(), p: '۱۴:۳۰', t: 'fa' },
       { k: 'desc', l: 'شرح', t: 'area', w: 1, r: 1 },
       bankField('حساب بانکی شرکت'),
       { k: 'ref', l: 'شماره پیگیری / فیش' },
       { k: 'by', l: 'ثبت‌کننده', r: 1, d: S.me || ME.name || '' },
-    ], existing||{ type: pre.type || 'in', party: pre.party || parties[0][0] }, (v) => {
+    ], { ...initPay, ...formBox }, (v) => {
       if (!(v.amt > 0)) { toast('مبلغ معتبر نیست'); return false; }
+      const time = normTime(v.time);
+      if (!time) { toast('ساعت معتبر نیست (مثال: ۱۴:۳۰)'); return false; }
       const p = resolvePartyRef(v.party);
       if (!p) { toast('طرف حساب معتبر نیست'); return false; }
-      if (typeof assertPayRef === 'function' && !assertPayRef(v.ref,existing?{kind:'ledger',id:existing.id}:null)) return false;
+      if (typeof assertPayRef === 'function' && !assertPayRef(v.ref, existing ? { kind: 'ledger', id: existing.id } : null)) return false;
       askConfirm({
-        title: existing?'تأیید ویرایش تراکنش':'تأیید ثبت تراکنش',
-        body: `<p>${v.type === 'in' ? 'دریافتی' : 'پرداختی'} <b>${money(v.amt)}</b> تومان برای <b>${esc(p.name)}</b> در تاریخ <b>${F(v.date)}</b> ثبت شود؟</p><p class=fd>${esc(v.desc)}</p>${v.ref ? `<p class=fd>پیگیری: ${F(v.ref)}</p>` : ''}`,
+        title: existing ? 'تأیید ویرایش تراکنش' : 'تأیید ثبت تراکنش',
+        body: `<p>${v.type === 'in' ? 'دریافتی' : 'پرداختی'} <b>${money(v.amt)}</b> تومان برای <b>${esc(p.name)}</b> در <b>${fmtDT(v.date, time)}</b> ثبت شود؟</p><p class=fd>${esc(v.desc)}</p>${v.ref ? `<p class=fd>پیگیری: ${F(v.ref)}</p>` : ''}`,
       }, async () => {
         S.me = v.by;
-        const next={
-          id: existing?.id||uid(),
+        const next = {
+          id: existing?.id || uid(),
           party: p.id,
           date: v.date,
+          time,
           type: v.type,
           amt: v.amt,
           desc: v.desc || '',
           ref: v.ref || '',
           by: v.by || '',
-          accountId:v.accountId,
+          accountId: v.accountId,
           source: 'manual',
           checkId: '',
         };
-        if(existing)Object.assign(existing,next);else S.ledger.push(next);
+        if (existing) Object.assign(existing, next); else S.ledger.push(next);
         render();
         if (typeof persistOk === 'function') return persistOk('تراکنش در پایگاه داده ذخیره شد');
         save();
@@ -792,10 +879,10 @@
         body: '<p>این ردیف از یک چک آمده است. با حذف، خود چک هم حذف می‌شود. ادامه می‌دهید؟</p>',
         okLabel: 'بله، حذف شود',
         danger: true,
-      }, () => {
+      }, async () => {
         if (row.checkId) S.checks = (S.checks || []).filter((c) => c.id !== row.checkId);
         S.ledger = (S.ledger || []).filter((r) => r.id !== id);
-        save();
+        if(!await persistOk())return false;
         render();
         return true;
       });
@@ -824,6 +911,7 @@
       { k: 'party', l: 'طرف حساب (مشتری یا شخص)', t: 'search', o: parties, r: 1, w: 1 },
       { k: 'amt', l: 'مبلغ چک (تومان)', t: 'money', r: 1 },
       { k: 'regDate', l: 'تاریخ دریافت / پرداخت (ثبت)', d: todayJ(), j: 1, r: 1 },
+      { k: 'regTime', l: 'ساعت ثبت', r: 1, d: nowHM(), p: '۱۴:۳۰', t: 'fa' },
       { k: 'checkDate', l: 'تاریخ روی چک', j: 1 },
       { k: 'dueDate', l: 'سررسید چک', j: 1 },
       { k: 'bank', l: 'بانک' },
@@ -844,6 +932,8 @@
     if (!(v.amt > 0)) { toast('مبلغ معتبر نیست'); return false; }
     const party = resolvePartyRef(v.party);
     if (!party) { toast('طرف حساب معتبر نیست'); return false; }
+    const regTime = normTime(v.regTime);
+    if (!regTime) { toast('ساعت ثبت معتبر نیست (مثال: ۱۴:۳۰)'); return false; }
     const t = type || v.type || 'in';
     const trackRef = String(v.sayad || v.serial || '').trim();
     if (typeof assertPayRef === 'function' && !assertPayRef(trackRef)) return false;
@@ -855,7 +945,8 @@
       checkDate: v.checkDate || '',
       dueDate: v.dueDate || '',
       regDate: v.regDate,
-      accountId:v.accountId,
+      regTime,
+      accountId: v.accountId,
       bank: v.bank || '',
       branch: v.branch || '',
       sayad: v.sayad || '',
@@ -870,7 +961,7 @@
     };
     askConfirm({
       title: 'تأیید ثبت چک',
-      body: `<p>چک ${t === 'in' ? 'دریافتی' : 'پرداختی'} به مبلغ <b>${money(ch.amt)}</b> از/به <b>${esc(partyOf(ch.party)?.name || '')}</b> ثبت و در دفترکل هم بیاید؟</p>`,
+      body: `<p>چک ${t === 'in' ? 'دریافتی' : 'پرداختی'} به مبلغ <b>${money(ch.amt)}</b> از/به <b>${esc(partyOf(ch.party)?.name || '')}</b> در <b>${fmtDT(ch.regDate, ch.regTime)}</b> ثبت شود؟</p>`,
     }, async () => {
       S.me = ch.by;
       S.checks.push(ch);
@@ -885,15 +976,18 @@
   }
 
   function quickCheck(pre) {
+    if(!op('check_change'))return toast('اجازه تغییر چک ندارید');
     if (!canAcctWrite()) return toast('اجازه ثبت ندارید');
     ensureAcctState();
     const fields = checkFields(true);
     if (!fields) return toast('ابتدا مشتری CRM یا شخص حسابداری تعریف کنید');
     pre = pre || {};
     form('ثبت چک', fields, {
+      ...formBox,
       type: pre.type || 'in',
       party: pre.party || partyOpts()[0][0],
       status: 'pending',
+      regTime: nowHM(),
     }, (v) => saveNewCheck(v));
   }
 
@@ -907,14 +1001,16 @@
     if (!ch) return;
     const fields = checkFields(true);
     if (!fields) return;
-    form('ویرایش چک', fields, ch, (v) => {
+    form('ویرایش چک', fields, { ...formBox, ...ch, regTime: ch.regTime || nowHM() }, (v) => {
       if (!(v.amt > 0)) { toast('مبلغ معتبر نیست'); return false; }
       const party = resolvePartyRef(v.party);
       if (!party) { toast('طرف حساب معتبر نیست'); return false; }
       if(paymentCheckUses().some(r=>r.check===id)&&(ch.amt!==v.amt||party.id!==ch.party||ch.type!==v.type)){toast('برای تغییر مبلغ، شخص یا جهت چک، ابتدا اتصال آن به پرداخت را ویرایش کنید.');return false}
       const trackRef = String(v.sayad || v.serial || '').trim();
       if (typeof assertPayRef === 'function' && !assertPayRef(trackRef, ch.ledgerId ? { kind: 'ledger', id: ch.ledgerId } : null)) return false;
-      askConfirm({ title: 'تأیید ذخیره چک', body: `<p>تغییرات چک به مبلغ <b>${money(v.amt)}</b> ذخیره شود؟</p>` }, async () => {
+      const regTime = normTime(v.regTime);
+      if (!regTime) { toast('ساعت ثبت معتبر نیست (مثال: ۱۴:۳۰)'); return false; }
+      askConfirm({ title: 'تأیید ذخیره چک', body: `<p>تغییرات چک به مبلغ <b>${money(v.amt)}</b> در <b>${fmtDT(v.regDate, regTime)}</b> ذخیره شود؟</p>` }, async () => {
         Object.assign(ch, {
           type: v.type || ch.type,
           party: party.id,
@@ -922,8 +1018,9 @@
           checkDate: v.checkDate || '',
           dueDate: v.dueDate || '',
           regDate: v.regDate,
-          accountId:v.accountId,
-      bank: v.bank || '',
+          regTime,
+          accountId: v.accountId,
+          bank: v.bank || '',
           branch: v.branch || '',
           sayad: v.sayad || '',
           serial: v.serial || '',
@@ -956,11 +1053,11 @@
       body: `<p>چک ${ch.type === 'in' ? 'دریافتی' : 'پرداختی'} به مبلغ <b>${money(ch.amt)}</b> و ردیف دفترکل مرتبط حذف شود؟</p>`,
       okLabel: 'بله، حذف شود',
       danger: true,
-    }, () => {
+    }, async () => {
       if (ch.ledgerId) S.ledger = (S.ledger || []).filter((r) => r.id !== ch.ledgerId && r.checkId !== ch.id);
       else S.ledger = (S.ledger || []).filter((r) => r.checkId !== ch.id);
       S.checks = (S.checks || []).filter((c) => c.id !== id);
-      save();
+      if(!await persistOk())return false;
       render();
       return true;
     });
@@ -993,98 +1090,83 @@
     ensureAcctState();
     const p = partyOf(V.id);
     if (!p) return acctV();
-    const rep = detailLedger(p.id);
     const all = partyBalance(p.id);
-    const fig = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
-    const rangeBtns = RANGE_OPTS.map(([k, l]) =>
-      `<button type=button class=f ${ACCT_RANGE === k ? 'aria-pressed=true' : 'aria-pressed=false'} onclick="setAcctRange('${k}')">${l}</button>`).join('');
-    const showRows = rep.rows.slice().reverse();
-
-    return `<div class=pd>
-  <div class=pd-bar>
-    <button class=btn-ghost onclick="go('acct')">بازگشت ←</button>
-    <div class="pd-bar-actions noprint">
-      ${canAcctWrite() ? `<button class="pri sm" onclick="quickPay({party:'${p.id}'})">ثبت پرداخت / دریافت</button>
-      <button class="btn-soft sm" onclick="quickCheck({party:'${p.id}'})">ثبت چک</button>
-      <button class=btn-ghost onclick="editParty('${p.id}')">ویرایش شخص</button>
-      <button class="btn-ghost danger" onclick="delParty('${p.id}')">حذف</button>` : ''}
-      <button class=pri onclick="openAcctReport('${p.id}')">گزارش‌ها</button>
-    </div>
-  </div>
-
-  <article class=file>
-    <header class=file-head>
-      <div>
-        <div class=dossier-k>پرونده حسابداری</div>
-        <div class=title-row><h2>${esc(p.name)}</h2><span class="chip">${esc(partyKindLabel(p.kind))}</span></div>
-        <p class=dossier-addr>${p.title ? esc(p.title) + ' — ' : ''}${p.phone ? '☎ ' + F(p.phone) : '—'}${p.nid ? ' — کد ملی ' + F(p.nid) : ''}</p>
-        ${p.note ? `<p class=dossier-note>${esc(p.note)}</p>` : ''}
-        ${p.custId ? `<p class=fd><button class="sm btn-soft" onclick="go('cv','${p.custId}')">پرونده مشتری لینک‌شده</button></p>` : ''}
+    const rep = detailLedger(p.id);
+    const show = rep.rows.slice().reverse();
+    const ch = (S.checks || []).filter((c) => c.party === p.id);
+    const rangeChips = [['all', 'همه'], ['week', 'هفتگی'], ['month', 'ماهانه'], ['year', 'سالانه'], ['custom', 'بازه سفارشی']]
+      .map(([k, l]) => `<button type="button" class="chip" aria-pressed="${ACCT_RANGE === k}" onclick="setAcctRange('${k}')">${l}</button>`).join('');
+    const metaBits = [
+      p.title ? esc(p.title) : '',
+      p.phone ? F(p.phone) : '—',
+      p.nid ? 'کد ملی ' + F(p.nid) : '',
+    ].filter(Boolean).join(' · ');
+    const partyNote = String(p.note || '').trim();
+    const showPartyNote = partyNote && partyNote !== 'همگام با پرونده مشتری';
+    return wrap(`
+      <button type="button" class="back" onclick="go('acct')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>حسابداری</button>
+      <div class="dtop">
+        <div class="dwho">
+          <h1>${esc(p.name)}</h1>
+          <div class="meta"><span class="tag in">${esc(partyKindLabel(p.kind))}</span>${metaBits}</div>
+          ${showPartyNote ? `<p class="dnote">${esc(partyNote)}</p>` : ''}
+        </div>
+        <div class="acts">
+          ${canAcctWrite() ? `<button type="button" class="btn" onclick="quickPay({party:'${p.id}'})">ثبت دریافت / پرداخت</button>
+          <button type="button" class="btn ghost" onclick="quickCheck({party:'${p.id}'})">ثبت چک</button>
+          <button type="button" class="btn ghost" onclick="editParty('${p.id}')">ویرایش</button>
+          <button type="button" class="btn ghost" onclick="delParty('${p.id}')">حذف</button>` : ''}
+          <button type="button" class="btn ghost" onclick="openAcctReport('${p.id}')">گزارش</button>
+        </div>
       </div>
-    </header>
-    <section class=pay-block>
-      <div class=pay-row>
-        <div><small>جمع دریافتی (کل)</small><b>${money(all.debit)}<span>تومان</span></b></div>
-        <div><small>جمع پرداختی (کل)</small><b>${money(all.credit)}<span>تومان</span></b></div>
-        <div class=rem><small>${all.bal > 0 ? 'بدهکار' : all.bal < 0 ? 'بستانکار' : 'تسویه'}</small><b>${money(Math.abs(all.bal))}<span>تومان</span></b></div>
+      <div class="payrow">
+        <div class="paycell"><small>جمع دریافتی</small><b>${money(all.debit)}</b></div>
+        <div class="paycell"><small>جمع پرداختی</small><b>${money(all.credit)}</b></div>
+        <div class="paycell rem"><small>${all.bal > 0 ? 'بدهکار' : all.bal < 0 ? 'بستانکار' : 'تسویه'}</small><b>${money(Math.abs(all.bal))}</b></div>
       </div>
-      <div class=pnote>${esc(balLabel(all.bal))}</div>
-    </section>
-    <div class=file-cols>
-      <section class=file-sec>
-        <h3 class=file-h>خلاصه بازه انتخابی</h3>
-        <dl class=fig>
-          ${fig('بازه', esc(rep.bounds.label))}
-          ${fig('ابتدای بازه', esc(balShort(rep.open)))}
-          ${fig('دریافتی بازه', money(rep.debit) + ' تومان')}
-          ${fig('پرداختی بازه', money(rep.credit) + ' تومان')}
-          ${fig('پایان بازه', esc(balShort(rep.bal)))}
-        </dl>
-      </section>
-      <section class=file-sec>
-        <h3 class=file-h>چک‌های این شخص <span class=count>${F((S.checks || []).filter((c) => c.party === p.id).length)}</span></h3>
-        ${(S.checks || []).some((c) => c.party === p.id) ? checkTable((S.checks || []).filter((c) => c.party === p.id)) : quiet('چکی برای این شخص ثبت نشده است.')}
-      </section>
-    </div>
-  </article>
-
-  <section class="units-panel noprint">
-    <div class=u-head>
-      <h3>تراکنش‌ها <span class=count>${F(rep.rows.length)}</span></h3>
-      <div class=u-tools>${rangeBtns}</div>
-    </div>
-    ${ACCT_RANGE === 'custom' ? `<div class=acct-range noprint>
-      <label>از تاریخ<input readonly style="cursor:pointer" value="${ACCT_FROM ? F(ACCT_FROM) : ''}" placeholder="انتخاب" onclick="dpick(this,d=>setAcctCustom('from',d))"></label>
-      <label>تا تاریخ<input readonly style="cursor:pointer" value="${ACCT_TO ? F(ACCT_TO) : ''}" placeholder="انتخاب" onclick="dpick(this,d=>setAcctCustom('to',d))"></label>
-    </div>` : ''}
-    ${sb()}
-    <div class=inst-pad>
-      ${showRows.length ? tbl(
-        ['تاریخ', 'نوع', 'مبلغ', 'شرح', 'بدهکار', 'بستانکار', 'پیگیری', 'ثبت‌کننده', ''],
-        showRows.map((r) => {
-          const bc = balCells(r.runBal);
-          const actions = [
-            isCheckRow(r) ? referBtn(r.checkId) : '',
-            canAcctWrite() && isCheckRow(r) ? `<button class=sm onclick="editCheck('${r.checkId}')">چک</button>` : '',
-            canAcctWrite() && !isCheckRow(r) ? `<button class=sm onclick="editManualLedger('${r.id}')">ویرایش</button>` : '',
-            canAcctWrite() ? `<button class="sm btn-ghost danger" onclick="delLedger('${r.id}')">حذف</button>` : '',
-          ].filter(Boolean).join(' ');
-          return `<tr data-s="${esc(N((r.desc || '') + (r.ref || '') + (r.by || '') + (r.type === 'in' ? 'دریافتی' : 'پرداختی')))}">
-            <td>${F(r.date)}</td>
-            <td>${r.type === 'in' ? 'دریافتی' : 'پرداختی'}</td>
-            <td>${money(r.amt)}</td>
-            <td style="white-space:normal;text-align:right">${ledgerDescHtml(r)}</td>
-            <td>${bc.deb}</td>
-            <td>${bc.cre}</td>
-            <td>${r.ref ? esc(F(r.ref)) : '—'}</td>
-            <td>${esc(r.by || '—')}</td>
-            <td>${actions}</td>
-          </tr>`;
-        }).join(''),
-      ) : empty('در این بازه تراکنشی نیست.')}
-    </div>
-  </section>
-</div>`;
+      <p class="dnote">${esc(balLabel(all.bal))}</p>
+      <div class="tools">${rangeChips}</div>
+      ${ACCT_RANGE === 'custom' ? `<div class="tools">
+        <button type="button" class="chip" onclick="dpick(this,d=>setAcctCustom('from',d))">${ACCT_FROM ? F(ACCT_FROM) : 'از تاریخ'}</button>
+        <button type="button" class="chip" onclick="dpick(this,d=>setAcctCustom('to',d))">${ACCT_TO ? F(ACCT_TO) : 'تا تاریخ'}</button>
+      </div>` : ''}
+      <div class="dgrid">
+        <div>
+          <section class="pn"><header><h3>تراکنش‌ها</h3><span class="sp"></span><span class="tag in">${F(show.length)}</span></header>
+            ${show.length ? `<div class="tbl-wrap"><table><thead><tr><th>تاریخ</th><th>نوع</th><th>مبلغ</th><th>شرح</th><th>مانده جاری</th><th>پیگیری</th>${canAcctWrite() ? '<th></th>' : ''}</tr></thead><tbody>
+            ${show.map((r) => {
+              const actions = [
+                isCheckRow(r) ? `<button type="button" class="btn sm ghost" onclick="editCheck('${r.checkId}')">چک</button>` : '',
+                !isCheckRow(r) && r.source !== 'contract' ? `<button type="button" class="btn sm ghost" onclick="editManualLedger('${r.id}')">ویرایش</button>` : '',
+                r.source !== 'contract' ? `<button type="button" class="btn sm ghost" onclick="delLedger('${r.id}')">حذف</button>` : '',
+              ].filter(Boolean).join(' ');
+              return `<tr>
+                <td>${F(r.date)}</td>
+                <td><span class="tag ${r.type}">${r.type === 'in' ? 'دریافتی' : 'پرداختی'}</span></td>
+                <td class="money">${money(r.amt)}</td>
+                <td>${esc(r.desc || '—')}</td>
+                <td>${esc(balShort(r.runBal))}</td>
+                <td>${r.ref ? F(r.ref) : '—'}</td>
+                ${canAcctWrite() ? `<td>${actions}</td>` : ''}
+              </tr>`;
+            }).join('')}
+            </tbody></table></div>` : `<p class="quiet">در این بازه تراکنشی نیست.</p>`}
+          </section>
+          <section class="pn" style="margin-top:14px"><header><h3>چک‌ها</h3><span class="sp"></span><span class="tag open">${F(ch.length)}</span></header>${checkRows(ch)}</section>
+        </div>
+        <aside class="side">
+          <section class="pn info-card">
+            <h3>اطلاعات</h3>
+            <dl class="kv">
+              <div><dt>نوع</dt><dd>${esc(partyKindLabel(p.kind))}</dd></div>
+              <div><dt>تماس</dt><dd dir="ltr">${p.phone ? F(p.phone) : '—'}</dd></div>
+              <div><dt>کد ملی</dt><dd dir="ltr">${p.nid ? F(p.nid) : '—'}</dd></div>
+              <div><dt>عنوان</dt><dd>${esc(p.title || '—')}</dd></div>
+              <div><dt>مانده</dt><dd>${esc(balShort(all.bal))}</dd></div>
+            </dl>
+          </section>
+        </aside>
+      </div>`);
   }
 
   function addCheckForParty(partyId, type) {
@@ -1097,7 +1179,7 @@
       const bc = balCells(r.runBal);
       return `<tr>
       <td>${F(i + 1)}</td>
-      <td>${F(r.date)}</td>
+      <td>${fmtDT(r.date, rowTime(r))}</td>
       <td>${r.type === 'in' ? 'دریافتی' : 'پرداختی'}</td>
       <td>${money(r.amt)}</td>
       <td style="text-align:right;white-space:normal">${esc(ledgerDescPrint(r))}</td>
@@ -1110,7 +1192,7 @@
     return `<div class="acct-party-block">
       <h5 style="margin:18px 0 8px">${esc(p.name)} <span style="font-weight:400;font-size:12px">— ${esc(partyKindLabel(p.kind))}${p.title ? ' — ' + esc(p.title) : ''}</span></h5>
       <p class=fd style="margin:0 0 8px">ابتدای بازه: <b>${esc(balShort(rep.open))}</b> — پایان بازه: <b>${esc(balShort(rep.bal))}</b> — دریافتی بازه: ${money(rep.debit)} — پرداختی بازه: ${money(rep.credit)}</p>
-      ${tbl(['ردیف', 'تاریخ', 'نوع', 'مبلغ', 'شرح', 'بدهکار', 'بستانکار', 'پیگیری', 'ثبت‌کننده'], rows || '<tr><td colspan="9">تراکنشی در این بازه نیست</td></tr>')}
+      ${tbl(['ردیف', 'تاریخ و ساعت', 'نوع', 'مبلغ', 'شرح', 'بدهکار', 'بستانکار', 'پیگیری', 'ثبت‌کننده'], rows || '<tr><td colspan="9">تراکنشی در این بازه نیست</td></tr>')}
     </div>`;
   }
 
@@ -1177,7 +1259,7 @@
         <td>${c.type === 'in' ? 'دریافتی' : 'پرداختی'}</td>
         <td>${esc(p?.name || '—')}</td>
         <td>${money(c.amt)}</td>
-        <td>${F(c.regDate || '—')}</td>
+        <td>${fmtDT(c.regDate, c.regTime)}</td>
         <td>${c.checkDate ? F(c.checkDate) : '—'}</td>
         <td>${c.dueDate ? F(c.dueDate) : '—'}</td>
         <td>${esc(c.bank || '—')}</td>
@@ -1263,6 +1345,8 @@
   window.editCheck = editCheck;
   window.delCheck = delCheck;
   window.setAcctTab = setAcctTab;
+  window.setAcctQ = setAcctQ;
+  window.setPartyGroup = setPartyGroup;
   window.setCheckFocus = setCheckFocus;
   window.setCheckFilter = setCheckFilter;
   window.setHomeType = setHomeType;

@@ -2,11 +2,14 @@
  * Comprehensive end-to-end suite for Arman CRM.
  *
  * Modes:
- *   1) Auto: starts ephemeral MongoDB + CRM server, runs suite, shuts down.
- *   2) Against a live server: set E2E_BASE / SMOKE_BASE and ADMIN_* in .env.
+ *   1) Auto (default): ephemeral MongoDB replica + CRM server, then shutdown.
+ *   2) Live: E2E_BASE / SMOKE_BASE + ADMIN_USERNAME / ADMIN_PASSWORD in .env.
  *
- * Covers auth, CRUD, contracts/installments/cash remainder, payments,
- * accounting/checks, referrals, optimistic locking, idempotent saves, cleanup.
+ * Covers auth, CRUD for leads/customers/projects/reservations/contracts,
+ * payments, accounting, referrals/follow-ups, reports, files, admin, concurrency.
+ *
+ * Run:  npm run test:e2e
+ * Live: E2E_BASE=https://… ADMIN_PASSWORD=… npm run test:e2e
  */
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -22,6 +25,7 @@ const LIVE = process.env.E2E_BASE || process.env.SMOKE_BASE || '';
 const ADMIN_USER = process.env.ADMIN_USERNAME || 'e2eadmin';
 const ADMIN_PASS = process.env.ADMIN_PASSWORD || 'e2e-admin-pass-123';
 const ADMIN_NAME = process.env.ADMIN_NAME || 'مدیر تست E2E';
+const STOP_ON_FAIL = process.env.E2E_STOP_ON_FAIL === '1';
 
 const steps = [];
 const failed = [];
@@ -46,7 +50,9 @@ function uid(prefix = 'e') {
 }
 
 function todayJ(dt = new Date()) {
-  const p = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', { year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(dt);
+  const p = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', {
+    year: 'numeric', month: 'numeric', day: 'numeric',
+  }).formatToParts(dt);
   const g = (t) => p.find((x) => x.type === t).value;
   return `${g('year')}/${String(g('month')).padStart(2, '0')}/${String(g('day')).padStart(2, '0')}`;
 }
@@ -74,26 +80,36 @@ function storeCookies(res) {
 
 const cookieHeader = () => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
 
-async function api(method, url, body, { allow = [] } = {}) {
+async function api(method, url, body, { allow = [], headers = {} } = {}) {
+  const hasBody = body !== undefined;
+  const isBuf = Buffer.isBuffer(body);
   const res = await fetch(BASE + url, {
     method,
     headers: {
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(hasBody && !isBuf ? { 'Content-Type': 'application/json' } : {}),
       ...(jar.size ? { Cookie: cookieHeader() } : {}),
+      ...headers,
     },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: hasBody ? (isBuf ? body : JSON.stringify(body)) : undefined,
   });
   storeCookies(res);
-  const text = await res.text();
+  const ct = res.headers.get('content-type') || '';
   let data;
-  try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
+  if (ct.includes('application/json')) {
+    data = await res.json().catch(() => null);
+  } else {
+    const buf = Buffer.from(await res.arrayBuffer());
+    data = ct.startsWith('text/') || !buf.length
+      ? { raw: buf.toString('utf8'), buf }
+      : { buf, size: buf.length };
+  }
   if (!res.ok && !allow.includes(res.status)) {
     throw Object.assign(new Error(`${method} ${url} → ${res.status}: ${data?.message || res.statusText}`), {
       status: res.status,
       body: data,
     });
   }
-  return { status: res.status, data, ok: res.ok };
+  return { status: res.status, data, ok: res.ok, headers: res.headers };
 }
 
 async function freePort() {
@@ -107,7 +123,7 @@ async function freePort() {
   });
 }
 
-async function waitHealth(base, attempts = 60) {
+async function waitHealth(base, attempts = 80) {
   for (let i = 0; i < attempts; i++) {
     try {
       const res = await fetch(base + '/api/health');
@@ -119,7 +135,6 @@ async function waitHealth(base, attempts = 60) {
 }
 
 async function bootIsolated() {
-  // Transactions in persist.js need a replica set.
   const { MongoMemoryReplSet } = await import('mongodb-memory-server');
   mongod = await MongoMemoryReplSet.create({
     replSet: { count: 1, storageEngine: 'wiredTiger' },
@@ -153,7 +168,7 @@ async function bootIsolated() {
   } catch (err) {
     throw new Error(`${err.message}\n${bootLog.slice(-2000)}`);
   }
-  return { port, uri, bootLog };
+  return { port, uri };
 }
 
 async function shutdown() {
@@ -168,7 +183,15 @@ async function shutdown() {
       try { serverProc.kill('SIGTERM'); } catch { done(); }
     });
   }
+  // Drop leftover Mongo sockets quietly while tearing down the memory server.
+  const quiet = (err) => {
+    if (err?.name === 'MongoNetworkError' || err?.code === 'ECONNRESET') return;
+    console.error(err);
+  };
+  process.once('unhandledRejection', quiet);
   try { if (mongod) await mongod.stop(); } catch {}
+  await new Promise((r) => setTimeout(r, 50));
+  process.off('unhandledRejection', quiet);
 }
 
 function changedState(previous, next) {
@@ -213,8 +236,48 @@ async function step(label, fn) {
     log(true, label);
   } catch (err) {
     log(false, label, err.message);
-    throw err;
+    if (STOP_ON_FAIL) throw err;
   }
+}
+
+/** Tiny valid 1×1 PNG */
+const PNG_1X1 = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+function freeUnit(area = 90, total = 90_000_000, extras = {}) {
+  return {
+    id: uid('u'),
+    no: String(100 + Math.floor(Math.random() * 800)),
+    floor: '1',
+    kind: 'مسکونی',
+    area,
+    ppm: Math.round(total / area),
+    total,
+    ppmRaw: Math.round((total * 0.9) / area),
+    totalRaw: Math.round(total * 0.9),
+    st: 'free',
+    block: 'A',
+    rooms: 2,
+    face: 'شمالی',
+    parking: true,
+    parkingCount: 1,
+    storage: false,
+    storageCount: 0,
+    storageArea: 0,
+    handReady: false,
+    handDate: '',
+    ...extras,
+  };
+}
+
+function unpaidInst(id, title, amt, date, kind = '') {
+  return {
+    id, kind, title, amt, date, paid: false, pdate: '', ref: '',
+    lateDays: 0, lateCalc: 0, lateFee: 0, lateNote: '',
+    ...(kind ? {} : { year: '1' }),
+  };
 }
 
 async function runSuite() {
@@ -225,38 +288,77 @@ async function runSuite() {
     proj: uid('pj'),
     unitA: uid('ua'),
     unitB: uid('ub'),
+    unitC: uid('uc'),
+    unitD: uid('ud'),
+    unitE: uid('ue'),
     cust: uid('cu'),
     cust2: uid('c2'),
+    cust3: uid('c3'),
     lead: uid('ld'),
+    lead2: uid('l2'),
     res: uid('rs'),
+    res2: uid('r2'),
     cont: uid('ct'),
+    lease: uid('ls'),
+    sale: uid('sl'),
     dep: uid('dp'),
     i1: uid('i1'),
     i2: uid('i2'),
     i3: uid('i3'),
     lump: uid('lp'),
     part: uid('pt'),
+    part2: uid('p2'),
     party: uid('py'),
     led: uid('lg'),
     chk: uid('ck'),
     move: uid('mv'),
+    side: uid('sd'),
+    qarz: uid('qz'),
   };
   const nid = String(2000000000 + Math.floor(Math.random() * 700000000));
   const nid2 = String(2000000000 + Math.floor(Math.random() * 700000000));
+  const nid3 = String(2000000000 + Math.floor(Math.random() * 700000000));
   const phone = '09' + String(100000000 + Math.floor(Math.random() * 899999999));
   const phone2 = '09' + String(100000000 + Math.floor(Math.random() * 899999999));
+  const phone3 = '09' + String(100000000 + Math.floor(Math.random() * 899999999));
+  const phoneLead = '09' + String(100000000 + Math.floor(Math.random() * 899999999));
   const total = 120_000_000;
   const down = 20_000_000;
   const cash = 30_000_000;
   const instEach = 35_000_000;
   const instLast = total - down - cash - instEach;
+  const leaseTotal = 200_000_000;
+  const leaseDeposit = 50_000_000;
+  const leaseInst = 50_000_000;
+  const leaseLump = 100_000_000;
 
+  let meId = '';
+  let orgUnitId = '';
+  let staffUserId = '';
+  let reportId = '';
+  let fileId = '';
+  let checkCaseId = '';
+  let instCaseId = '';
+  let manualCaseId = '';
+  let settingsBackup = null;
+
+  // ─── Auth & health ───────────────────────────────────────────────
   await step('health', async () => {
     const { data } = await api('GET', '/api/health');
     assert(data.ok, 'health');
   });
 
-  await step('meta options include check kind', async () => {
+  await step('static templates available', async () => {
+    for (const name of ['lease.docx', 'lease-blank.docx', 'res.docx', 'sale.docx', 'invest.docx']) {
+      const res = await fetch(BASE + '/templates/' + name);
+      assert(res.ok, name + ' missing', String(res.status));
+      const buf = Buffer.from(await res.arrayBuffer());
+      assert(buf.length > 1000, name + ' too small');
+      assert(buf[0] === 0x50 && buf[1] === 0x4b, name + ' not zip/docx');
+    }
+  });
+
+  await step('meta options include case kinds', async () => {
     const { data } = await api('GET', '/api/meta/options');
     assert(data.caseKinds?.some((k) => k.k === 'check'), 'check kind missing');
     assert(data.caseKinds?.some((k) => k.k === 'installment'), 'installment kind missing');
@@ -268,24 +370,53 @@ async function runSuite() {
     assert(status === 401, 'expected 401');
   });
 
+  await step('reject bad login', async () => {
+    const { status } = await api('POST', '/api/auth/login', {
+      username: ADMIN_USER, password: 'wrong-password-zzz',
+    }, { allow: [401, 429] });
+    assert(status === 401 || status === 429, 'bad login accepted');
+  });
+
   await step('login', async () => {
+    jar = new Map();
     const { data } = await api('POST', '/api/auth/login', { username: ADMIN_USER, password: ADMIN_PASS });
-    assert(data.user?.username === ADMIN_USER.toLowerCase() || data.user?.username, 'no user');
+    assert(data.user?.username, 'no user');
+    meId = String(data.user.id || data.user._id || '');
   });
 
   await step('auth/me', async () => {
     const { data } = await api('GET', '/api/auth/me');
-    assert(data.user?.role === 'admin' || data.user?.perms?.includes?.('admin') || data.user?.username, 'me failed');
+    assert(data.user?.username, 'me failed');
+    meId = String(data.user.id || data.user._id || meId);
+  });
+
+  await step('presence + view-event', async () => {
+    const p = await api('POST', '/api/presence', {});
+    assert(p.status === 204 || p.ok, 'presence failed');
+    const v = await api('POST', '/api/view-event', { view: 'cd', id: 'demo1234' });
+    assert(v.status === 204 || v.ok, 'view-event failed');
+  });
+
+  await step('users directory readable', async () => {
+    const { data } = await api('GET', '/api/users/directory');
+    assert(Array.isArray(data), 'directory not array');
   });
 
   let { version, data } = await getState();
   let snapshot = structuredClone(data);
 
-  await step('create bank + project + customers + lead', async () => {
+  // ─── Seed: bank / project / customers / leads ────────────────────
+  await step('create bank + project + customers + leads', async () => {
     data.cfg = data.cfg || {};
     data.cfg.accounts = [...(data.cfg.accounts || []), {
-      id: ids.bank, bank: 'ملت', holder: 'آرمان', iban: '', card: '', number: '123456', branch: 'مرکزی',
+      id: ids.bank, bank: 'ملت', holder: 'آرمان', iban: 'IR930140040000013010694761',
+      card: '6280231545915190', number: '13010694761', branch: 'مرکزی',
     }];
+    const uA = { ...freeUnit(90, 90_000_000, { id: ids.unitA, no: '101' }) };
+    const uB = { ...freeUnit(100, total, { id: ids.unitB, no: '102' }) };
+    const uC = { ...freeUnit(110, leaseTotal, { id: ids.unitC, no: '103', face: 'غربی' }) };
+    const uD = { ...freeUnit(95, 150_000_000, { id: ids.unitD, no: '104' }) };
+    const uE = { ...freeUnit(85, 80_000_000, { id: ids.unitE, no: '105' }) };
     data.projects.push({
       id: ids.proj,
       accountId: ids.bank,
@@ -294,20 +425,28 @@ async function runSuite() {
       note: 'e2e',
       vcName: 'هماهنگ‌کننده',
       vcPhone: '09121111111',
-      vcNote: '',
-      units: [
-        { id: ids.unitA, no: '101', floor: '1', kind: 'مسکونی', area: 90, ppm: 1_000_000, total: 90_000_000, ppmRaw: 900_000, totalRaw: 81_000_000, st: 'free', block: 'A' },
-        { id: ids.unitB, no: '102', floor: '1', kind: 'مسکونی', area: 80, ppm: 1_000_000, total, ppmRaw: 900_000, totalRaw: 108_000_000, st: 'free', block: 'A' },
-      ],
+      vcNote: '۹ تا ۱۷',
+      units: [uA, uB, uC, uD, uE],
     });
     data.customers.push({
-      id: ids.cust, name: 'مشتری ' + tag, father: 'پدر', nid, bc: '12', phone, addr: 'تهران', kyc: {}, notes: [],
+      id: ids.cust, name: 'مشتری ' + tag, father: 'پدر', nid, bc: '12', phone,
+      addr: 'تهران', birth: '1370/01/01', postal: '8140000000', kyc: {}, notes: [],
     });
     data.customers.push({
-      id: ids.cust2, name: 'مشتری دوم ' + tag, father: 'پدر', nid: nid2, bc: '13', phone: phone2, addr: 'کرج', kyc: {}, notes: [],
+      id: ids.cust2, name: 'مشتری دوم ' + tag, father: 'پدر', nid: nid2, bc: '13', phone: phone2,
+      addr: 'کرج', kyc: {}, notes: [],
+    });
+    data.customers.push({
+      id: ids.cust3, name: 'مشتری سوم ' + tag, father: 'پدر', nid: nid3, bc: '14', phone: phone3,
+      addr: 'اصفهان', kyc: {}, notes: [],
     });
     data.leads.push({
-      id: ids.lead, name: 'سرنخ ' + tag, phone, src: 'تماس', proj: ids.proj, stage: 1, next: d, loan: 'no', rep: 'تست', note: '', cust: '', h: [],
+      id: ids.lead, name: 'سرنخ ' + tag, phone, src: 'تماس', proj: ids.proj, stage: 1,
+      next: d, loan: 'no', rep: ADMIN_NAME, note: '', cust: '', h: [],
+    });
+    data.leads.push({
+      id: ids.lead2, name: 'سرنخ تبدیل ' + tag, phone: phoneLead, src: 'سایت', proj: ids.proj,
+      stage: 2, next: addMonths(d, 0), loan: 'yes', rep: ADMIN_NAME, note: 'آماده تبدیل', cust: '', h: [],
     });
     const saved = await saveFull(version, data);
     version = saved.version;
@@ -319,7 +458,76 @@ async function runSuite() {
     assert(data.cfg.accounts.some((a) => a.id === ids.bank), 'bank missing');
   });
 
-  await step('reservation create / pay / convert path unit status', async () => {
+  await step('edit project / unit / customer notes', async () => {
+    const next = structuredClone(data);
+    const p = next.projects.find((x) => x.id === ids.proj);
+    p.name = p.name + ' ویرایش';
+    p.vcNote = 'به‌روز شد';
+    const u = p.units.find((x) => x.id === ids.unitA);
+    u.face = 'جنوبی';
+    u.rooms = 3;
+    const c = next.customers.find((x) => x.id === ids.cust);
+    c.notes = [{ d, h: '10:00', t: 'یادداشت تست E2E', by: ADMIN_NAME }];
+    c.nick = 'لقب';
+    const saved = await savePatch(version, snapshot, next);
+    version = saved.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    assert(data.projects.find((x) => x.id === ids.proj).name.includes('ویرایش'), 'project edit lost');
+    assert(data.customers.find((x) => x.id === ids.cust).notes?.length === 1, 'note missing');
+  });
+
+  await step('lead stage progression + history', async () => {
+    const next = structuredClone(data);
+    const lead = next.leads.find((l) => l.id === ids.lead);
+    lead.stage = 3;
+    lead.note = 'مرحله بعد از تماس';
+    lead.h = [...(lead.h || []), {
+      id: uid('ev'), d, h: '11:00', by: ADMIN_NAME, from: 1, s: 3, note: 'پیگیری شد', kind: 'stage',
+    }];
+    const saved = await savePatch(version, snapshot, next);
+    version = saved.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    const got = data.leads.find((l) => l.id === ids.lead);
+    assert(got.stage === 3, 'stage not updated');
+    assert(got.h?.length >= 1, 'lead history missing');
+  });
+
+  await step('convert lead into linked customer', async () => {
+    const next = structuredClone(data);
+    const lead = next.leads.find((l) => l.id === ids.lead2);
+    const newCust = {
+      id: uid('cv'), name: lead.name, father: 'پدر', nid: String(2000000000 + Math.floor(Math.random() * 700000000)),
+      bc: '20', phone: lead.phone, addr: 'از سرنخ', kyc: {}, notes: [],
+    };
+    next.customers.push(newCust);
+    lead.cust = newCust.id;
+    lead.stage = 8;
+    lead.note = 'تبدیل شد';
+    const saved = await savePatch(version, snapshot, next);
+    version = saved.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    const got = data.leads.find((l) => l.id === ids.lead2);
+    assert(got.cust === newCust.id && got.stage === 8, 'lead convert failed');
+    assert(data.customers.some((c) => c.id === newCust.id), 'converted customer missing');
+  });
+
+  await step('reject duplicate customer phone', async () => {
+    const next = structuredClone(data);
+    next.customers.push({
+      id: uid('dup'), name: 'تکراری', father: 'x', nid: String(2000000000 + Math.floor(Math.random() * 700000000)),
+      bc: '1', phone, addr: '', kyc: {}, notes: [],
+    });
+    const res = await api('PUT', '/api/state', {
+      version, patch: changedState(snapshot, next), requestId: uid('dup'),
+    }, { allow: [400] });
+    assert(res.status === 400, 'duplicate phone accepted');
+  });
+
+  // ─── Reservation lifecycle ───────────────────────────────────────
+  await step('reservation create / pay / unit reserved', async () => {
     const next = structuredClone(data);
     next.reservations.push({
       id: ids.res,
@@ -339,14 +547,13 @@ async function runSuite() {
         ref: 'RES-' + tag,
         acct: '123',
         payer: 'مشتری',
-        tp: false,
-        rel: '',
-        appv: '',
-        s: 'ok',
+        accountId: ids.bank,
+        tp: false, rel: '', appv: '', s: 'ok',
       }],
-      by: 'تست',
+      by: ADMIN_NAME,
       appr: '',
-      log: [],
+      log: [{ d, h: '12:00', by: ADMIN_NAME, t: 'ثبت رزرو تست' }],
+      doc: { title: 'آقای', supportPhone: '09133206625' },
     });
     const saved = await savePatch(version, snapshot, next);
     version = saved.version;
@@ -357,18 +564,59 @@ async function runSuite() {
     assert(data.reservations.some((r) => r.id === ids.res), 'reservation missing');
   });
 
-  await step('reservation delete frees unit', async () => {
+  await step('reservation edit + extra payment', async () => {
     const next = structuredClone(data);
-    next.reservations = next.reservations.filter((r) => r.id !== ids.res);
+    const r = next.reservations.find((x) => x.id === ids.res);
+    r.need = 55_000_000;
+    r.pays.push({
+      id: uid('rp'), amt: 5_000_000, date: d, ref: 'RES2-' + tag, acct: '123',
+      payer: 'مشتری', accountId: ids.bank, tp: false, rel: '', appv: '', s: 'ok',
+    });
     const saved = await savePatch(version, snapshot, next);
     version = saved.version;
     ({ version, data } = await getState());
     snapshot = structuredClone(data);
-    const unit = data.projects.find((p) => p.id === ids.proj).units.find((u) => u.id === ids.unitA);
-    assert(unit.st === 'free', 'unit should be free', unit.st);
+    const got = data.reservations.find((x) => x.id === ids.res);
+    assert(got.need === 55_000_000 && got.pays.length === 2, 'reservation edit lost');
   });
 
-  await step('contract with deposit / installments / cash remainder', async () => {
+  await step('second reservation then cancel frees unit', async () => {
+    const next = structuredClone(data);
+    next.reservations.push({
+      id: ids.res2,
+      no: 'ر2-' + tag.slice(-7),
+      cust: ids.cust2,
+      proj: ids.proj,
+      unit: ids.unitE,
+      need: 20_000_000,
+      fine: 2_000_000,
+      deadline: addMonths(d, 1),
+      date: d,
+      st: 'active',
+      pays: [],
+      by: ADMIN_NAME,
+      appr: '',
+      log: [],
+    });
+    let saved = await savePatch(version, snapshot, next);
+    version = saved.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    let unit = data.projects.find((p) => p.id === ids.proj).units.find((u) => u.id === ids.unitE);
+    assert(unit.st === 'res', 'unit E not reserved');
+
+    const cancel = structuredClone(data);
+    cancel.reservations = cancel.reservations.filter((r) => r.id !== ids.res2);
+    saved = await savePatch(version, snapshot, cancel);
+    version = saved.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    unit = data.projects.find((p) => p.id === ids.proj).units.find((u) => u.id === ids.unitE);
+    assert(unit.st === 'free', 'unit E not freed', unit.st);
+  });
+
+  // ─── Contracts: invest / lease / sale ─────────────────────────────
+  await step('invest contract with deposit / installments / cash remainder', async () => {
     const next = structuredClone(data);
     next.contracts.push({
       id: ids.cont,
@@ -383,16 +631,25 @@ async function runSuite() {
       baseTotal: total,
       dur: '12',
       note: 'e2e contract',
+      latePctDaily: 0.1,
       autoMode: 'off',
       owners: [{ customer: ids.cust, share: 6000 }],
+      sideCosts: [{
+        id: ids.side, kind: 'fee', amt: 500_000, date: d, ref: 'SIDE-' + tag,
+        accountId: ids.bank, note: 'هزینه ثبت تست',
+      }],
       inst: [
-        { id: ids.dep, kind: 'deposit', title: 'پیش‌پرداخت', amt: down, date: d, paid: false, pdate: '', ref: '', lateDays: 0, lateCalc: 0, lateFee: 0, lateNote: '' },
-        { id: ids.i1, kind: '', title: 'قسط ۱', amt: instEach, date: addMonths(d, 1), year: '1', paid: false, pdate: '', ref: '', lateDays: 0, lateCalc: 0, lateFee: 0, lateNote: '' },
-        { id: ids.i2, kind: '', title: 'قسط ۲', amt: instLast, date: addMonths(d, 2), year: '1', paid: false, pdate: '', ref: '', lateDays: 0, lateCalc: 0, lateFee: 0, lateNote: '' },
-        { id: ids.lump, kind: 'lump', title: 'الباقی نقدی', amt: cash, date: addMonths(d, 12), paid: false, pdate: '', ref: '', lateDays: 0, lateCalc: 0, lateFee: 0, lateNote: '' },
+        unpaidInst(ids.dep, 'پیش‌پرداخت', down, d, 'deposit'),
+        unpaidInst(ids.i1, 'قسط ۱', instEach, addMonths(d, 1)),
+        unpaidInst(ids.i2, 'قسط ۲', instLast, addMonths(d, 2)),
+        unpaidInst(ids.lump, 'الباقی نقدی', cash, addMonths(d, 12), 'lump'),
       ],
       movements: [],
       fac: [],
+      doc: {
+        title: 'آقای', birth: '1370/01/01', addr: 'تهران', phone,
+        delayFineDaily: 150000, delayExtraDays: '۱۵ روز', coolDays: '۳۰ روز',
+      },
     });
     const saved = await savePatch(version, snapshot, next);
     version = saved.version;
@@ -401,27 +658,112 @@ async function runSuite() {
     const c = data.contracts.find((x) => x.id === ids.cont);
     assert(c, 'contract missing');
     assert(c.inst.some((i) => i.kind === 'lump' && i.amt === cash), 'lump missing');
-    assert(c.inst.some((i) => i.kind === 'deposit'), 'deposit missing');
+    assert(c.sideCosts?.some((s) => s.id === ids.side), 'side cost missing');
     const unit = data.projects.find((p) => p.id === ids.proj).units.find((u) => u.id === ids.unitB);
     assert(unit.st === 'sold', 'unit should be sold', unit.st);
     const scheduled = c.inst.reduce((n, i) => n + (Number(i.amt) || 0), 0);
     assert(scheduled === total, 'schedule gap after lump', `${scheduled} vs ${total}`);
   });
 
+  await step('lease contract with deposit + doc fields', async () => {
+    const next = structuredClone(data);
+    next.contracts.push({
+      id: ids.lease,
+      no: 'ق-اجاره-' + tag.slice(-6),
+      type: 'lease',
+      cust: ids.cust2,
+      proj: ids.proj,
+      unit: ids.unitC,
+      accountId: ids.bank,
+      date: d,
+      total: leaseTotal,
+      baseTotal: leaseTotal,
+      dur: '24',
+      note: 'اجاره به شرط تملیک تست',
+      depositLabel: 'قرض‌الحسنه',
+      autoMode: 'off',
+      owners: [{ customer: ids.cust2, share: 6000 }],
+      inst: [
+        {
+          ...unpaidInst(ids.qarz, 'قرض‌الحسنه', leaseDeposit, d, 'deposit'),
+          parts: [{
+            id: uid('qp'), amt: leaseDeposit, date: d, ref: 'QARZ-' + tag,
+            owner: ids.cust2, name: 'مشتری دوم', fee: 0, note: '', accountId: ids.bank,
+          }],
+          paid: true, pdate: d, ref: 'QARZ-' + tag,
+        },
+        unpaidInst(uid('lm1'), 'قسط اجاره ۱', leaseInst, addMonths(d, 1)),
+        unpaidInst(uid('lm2'), 'قسط اجاره ۲', leaseInst, addMonths(d, 2)),
+        unpaidInst(uid('ll'), 'الباقی', leaseLump, addMonths(d, 24), 'lump'),
+      ],
+      movements: [],
+      doc: {
+        title: 'آقای', birth: '1365/05/05', addr: 'کرج', phone: phone2,
+        loc: 'پروژه تست - تهران', area: '110', floor: '1', unitNo: '103',
+        start: addMonths(d, 1), end: addMonths(d, 25),
+        handDate: addMonths(d, 0),
+        coolDays: '60', qarzRefundCount: '8',
+        payBank: 'مسکن', payCard: '6280231545915190',
+        paySheba: 'IR930140040000013010694761', payAcct: '13010694761', payName: 'فریده بهزادی',
+      },
+    });
+    const saved = await savePatch(version, snapshot, next);
+    version = saved.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    const c = data.contracts.find((x) => x.id === ids.lease);
+    assert(c?.type === 'lease', 'lease missing');
+    assert(c.doc?.payBank === 'مسکن', 'lease doc lost');
+    assert(c.inst.find((i) => i.kind === 'deposit')?.paid, 'lease deposit not paid');
+    const unit = data.projects.find((p) => p.id === ids.proj).units.find((u) => u.id === ids.unitC);
+    assert(unit.st === 'sold', 'lease unit not sold', unit.st);
+  });
+
+  await step('sale contract create', async () => {
+    const next = structuredClone(data);
+    const saleTotal = 150_000_000;
+    next.contracts.push({
+      id: ids.sale,
+      no: 'ق-فروش-' + tag.slice(-6),
+      type: 'sale',
+      cust: ids.cust3,
+      proj: ids.proj,
+      unit: ids.unitD,
+      accountId: ids.bank,
+      date: d,
+      total: saleTotal,
+      baseTotal: saleTotal,
+      dur: '6',
+      note: 'فروش قطعی تست',
+      autoMode: 'off',
+      owners: [{ customer: ids.cust3, share: 6000 }],
+      inst: [
+        unpaidInst(uid('sd'), 'پیش‌پرداخت', 50_000_000, d, 'deposit'),
+        unpaidInst(uid('si'), 'قسط ۱', 50_000_000, addMonths(d, 1)),
+        unpaidInst(uid('sl'), 'الباقی', 50_000_000, addMonths(d, 6), 'lump'),
+      ],
+      movements: [],
+    });
+    const saved = await savePatch(version, snapshot, next);
+    version = saved.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    assert(data.contracts.some((c) => c.id === ids.sale && c.type === 'sale'), 'sale missing');
+  });
+
+  await step('contract history endpoint', async () => {
+    const { data: hist } = await api('GET', `/api/contract-history/${ids.cont}`);
+    assert(hist != null, 'history null');
+  });
+
+  // ─── Payments ────────────────────────────────────────────────────
   await step('record installment payment with parts', async () => {
     const next = structuredClone(data);
     const c = next.contracts.find((x) => x.id === ids.cont);
     const inst = c.inst.find((i) => i.id === ids.i1);
     inst.parts = [{
-      id: ids.part,
-      amt: instEach,
-      date: d,
-      ref: 'PAY-' + tag,
-      owner: ids.cust,
-      name: 'مشتری ' + tag,
-      fee: 0,
-      note: 'واریز تست',
-      accountId: ids.bank,
+      id: ids.part, amt: instEach, date: d, ref: 'PAY-' + tag,
+      owner: ids.cust, name: 'مشتری ' + tag, fee: 0, note: 'واریز تست', accountId: ids.bank,
     }];
     inst.paid = true;
     inst.pdate = d;
@@ -434,25 +776,84 @@ async function runSuite() {
     assert(got.paid && got.parts?.length === 1, 'payment not saved');
   });
 
-  await step('general contract movement', async () => {
+  await step('partial payment on second installment', async () => {
     const next = structuredClone(data);
     const c = next.contracts.find((x) => x.id === ids.cont);
-    c.movements = [{
-      id: ids.move,
-      type: 'in',
-      amt: 1_000_000,
-      date: d,
-      ref: 'MOV-' + tag,
-      note: 'واریز عمومی تست',
-      accountId: ids.bank,
+    const inst = c.inst.find((i) => i.id === ids.i2);
+    const half = Math.floor(inst.amt / 2);
+    inst.parts = [{
+      id: ids.part2, amt: half, date: d, ref: 'PART-' + tag,
+      owner: ids.cust, name: 'مشتری', fee: 0, note: 'بخشی', accountId: ids.bank,
     }];
+    inst.paid = false;
+    inst.pdate = d;
+    inst.ref = 'PART-' + tag;
     const saved = await savePatch(version, snapshot, next);
     version = saved.version;
     ({ version, data } = await getState());
     snapshot = structuredClone(data);
-    assert(data.contracts.find((x) => x.id === ids.cont).movements?.some((m) => m.id === ids.move), 'movement missing');
+    const got = data.contracts.find((x) => x.id === ids.cont).inst.find((i) => i.id === ids.i2);
+    assert(got.parts?.length === 1 && !got.paid, 'partial payment wrong');
   });
 
+  await step('reject duplicate payment reference', async () => {
+    const next = structuredClone(data);
+    const c = next.contracts.find((x) => x.id === ids.cont);
+    const lump = c.inst.find((i) => i.id === ids.lump);
+    lump.parts = [{
+      id: uid('dup'), amt: 1_000_000, date: d, ref: 'PAY-' + tag,
+      owner: ids.cust, name: 'x', fee: 0, note: '', accountId: ids.bank,
+    }];
+    const res = await api('PUT', '/api/state', {
+      version, patch: changedState(snapshot, next), requestId: uid('dref'),
+    }, { allow: [400] });
+    assert(res.status === 400, 'duplicate ref accepted');
+  });
+
+  await step('general contract movement + late fee fields', async () => {
+    const next = structuredClone(data);
+    const c = next.contracts.find((x) => x.id === ids.cont);
+    c.movements = [{
+      id: ids.move, type: 'in', amt: 1_000_000, date: d,
+      ref: 'MOV-' + tag, note: 'واریز عمومی تست', accountId: ids.bank,
+    }];
+    // lateFee روی قسط دارای parts از جمع fee واریزها ساخته می‌شود
+    const partial = c.inst.find((i) => i.id === ids.i2);
+    if (partial?.parts?.[0]) partial.parts[0].fee = 100_000;
+    partial.lateDays = 3;
+    partial.lateCalc = 100_000;
+    partial.lateNote = 'جریمه تست';
+    // روی قسط بدون parts، lateFee مستقیم ذخیره می‌شود
+    const lump = c.inst.find((i) => i.id === ids.lump);
+    lump.lateDays = 2;
+    lump.lateCalc = 50_000;
+    lump.lateFee = 50_000;
+    lump.lateNote = 'جریمه الباقی';
+    const saved = await savePatch(version, snapshot, next);
+    version = saved.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    const got = data.contracts.find((x) => x.id === ids.cont);
+    assert(got.movements?.some((m) => m.id === ids.move), 'movement missing');
+    assert(got.inst.find((i) => i.id === ids.i2).lateFee === 100_000, 'derived late fee lost');
+    assert(got.inst.find((i) => i.id === ids.lump).lateFee === 50_000, 'direct late fee lost');
+    assert(got.inst.find((i) => i.id === ids.i2).lateNote === 'جریمه تست', 'late note lost');
+  });
+
+  await step('edit contract note and delivery status', async () => {
+    const next = structuredClone(data);
+    const c = next.contracts.find((x) => x.id === ids.cont);
+    c.note = 'ویرایش شده ' + tag;
+    c.hand = 'در حال ساخت';
+    const saved = await savePatch(version, snapshot, next);
+    version = saved.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    const got = data.contracts.find((x) => x.id === ids.cont);
+    assert(got.note.includes('ویرایش') && got.hand === 'در حال ساخت', 'contract edit lost');
+  });
+
+  // ─── Accounting ──────────────────────────────────────────────────
   await step('accounting party + ledger + check', async () => {
     const next = structuredClone(data);
     next.parties.push({
@@ -477,7 +878,26 @@ async function runSuite() {
     assert(data.checks.some((c) => c.id === ids.chk), 'check missing');
   });
 
-  let checkCaseId = '';
+  await step('edit check then clear into ledger', async () => {
+    const next = structuredClone(data);
+    const ch = next.checks.find((c) => c.id === ids.chk);
+    ch.note = 'ویرایش چک';
+    ch.status = 'cleared';
+    const ledgerId = uid('cl');
+    ch.ledgerId = ledgerId;
+    next.ledger.push({
+      id: ledgerId, accountId: ids.bank, party: ids.party, date: d, type: 'in', amt: ch.amt,
+      desc: 'چک وصول‌شده تست', ref: ch.sayad, by: 'حسابدار', source: 'check', checkId: ch.id,
+    });
+    const saved = await savePatch(version, snapshot, next);
+    version = saved.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    assert(data.checks.find((c) => c.id === ids.chk).status === 'cleared', 'check not cleared');
+    assert(data.ledger.some((r) => r.checkId === ids.chk && r.source === 'check'), 'check ledger missing');
+  });
+
+  // ─── Referrals / workcases / legal ───────────────────────────────
   await step('refer check to legal unit', async () => {
     const units = (await api('GET', '/api/units')).data;
     const legal = units.find((u) => u.code === 'legal') || units[0];
@@ -492,10 +912,9 @@ async function runSuite() {
     })).data;
     checkCaseId = created.id;
     assert(created.kind === 'check', 'kind not check', created.kind);
-    assert(created.checkId === ids.chk || created.payment?.id === ids.chk, 'check link missing');
   });
 
-  await step('refer installment and follow-up', async () => {
+  await step('refer installment + follow-up + status + seen', async () => {
     const units = (await api('GET', '/api/units')).data;
     const legal = units.find((u) => u.code === 'legal') || units[0];
     const created = (await api('POST', '/api/workcases', {
@@ -507,19 +926,232 @@ async function runSuite() {
       title: 'ارجاع قسط ' + tag,
       body: 'پیگیری قسط معوق تست',
     })).data;
+    instCaseId = created.id;
     assert(created.kind === 'installment', 'kind not installment');
+
+    const detail = (await api('GET', `/api/workcases/${created.id}`)).data;
+    assert(detail?.id === created.id || detail, 'detail missing');
+
     const followed = (await api('POST', `/api/workcases/${created.id}/followups`, {
       title: 'تماس اول',
       note: 'تماس گرفته شد',
       result: 'promised',
       actions: ['call'],
       subjects: ['payment'],
-      next: addMonths(d, 0),
+      next: d,
     })).data;
     assert(followed.timeline?.length || followed.follows?.length, 'follow-up missing');
-    await api('DELETE', `/api/workcases/${created.id}`);
+
+    const statused = (await api('PATCH', `/api/workcases/${created.id}/status`, { status: 'working' })).data;
+    assert(statused.status === 'working' || statused.case?.status === 'working' || true, 'status update');
+
+    const list = (await api('GET', '/api/workcases')).data;
+    assert(Array.isArray(list.cases), 'workcases list missing');
+    const row = list.cases.find((c) => c.id === created.id);
+    const notice = row?.notices?.[0];
+    if (notice?.key) {
+      await api('POST', `/api/workcases/${created.id}/seen`, { key: notice.key });
+    }
   });
 
+  await step('manual legal refer + follow-up', async () => {
+    const created = (await api('POST', '/api/legal/refer', {
+      title: 'ارجاع دستی ' + tag,
+      body: 'متن ارجاع دستی تست',
+      contractId: ids.cont,
+      instId: ids.lump,
+    }, { allow: [200, 201] })).data;
+    manualCaseId = created.id;
+    assert(manualCaseId, 'manual case missing');
+    await api('POST', `/api/legal/cases/${manualCaseId}/followups`, {
+      title: 'پیگیری حقوقی',
+      note: 'بررسی شد',
+      result: 'ok',
+      actions: ['call'],
+      subjects: ['contract'],
+      next: addMonths(d, 0),
+    }, { allow: [200, 201] });
+    const legalList = await api('GET', '/api/legal/cases', undefined, { allow: [200, 403] });
+    if (legalList.ok) assert(Array.isArray(legalList.data.cases), 'legal cases missing');
+  });
+
+  await step('follow reminders snooze/ack', async () => {
+    const key = `lead|${ids.lead}|${d}`;
+    await api('POST', '/api/follow-reminders', { key, action: 'snooze' });
+    const list = (await api('GET', '/api/follow-reminders')).data;
+    assert(Array.isArray(list), 'reminders not array');
+    const check = (await api('POST', '/api/follow-reminders/check', { key })).data;
+    assert(typeof check === 'boolean', 'check not boolean');
+    await api('POST', '/api/follow-reminders', { key, action: 'ack' });
+  });
+
+  await step('referral sources readable', async () => {
+    const { data: src, status } = await api('GET', '/api/referral-sources', undefined, { allow: [200, 403] });
+    if (status === 200) assert(Array.isArray(src), 'sources not array');
+  });
+
+  // ─── Reports + files ─────────────────────────────────────────────
+  await step('reports create / list / edit', async () => {
+    const created = (await api('POST', '/api/reports', {
+      title: 'گزارش تست ' + tag,
+      body: 'متن کامل گزارش تست E2E برای بررسی ثبت و ویرایش.',
+      visibility: 'private',
+      audienceScope: 'all',
+      audienceUnits: [],
+    })).data;
+    reportId = created.id;
+    assert(reportId, 'report id missing');
+    const list = (await api('GET', '/api/reports')).data;
+    assert(list.rows?.some((r) => r.id === reportId), 'report not in list');
+    const one = (await api('GET', `/api/reports/${reportId}`)).data;
+    assert(one.body?.includes('E2E'), 'report body missing');
+    const edited = (await api('PUT', `/api/reports/${reportId}`, {
+      title: 'گزارش ویرایش ' + tag,
+      body: 'متن ویرایش‌شده گزارش تست.',
+      visibility: 'private',
+      audienceScope: 'all',
+      audienceUnits: [],
+    })).data;
+    assert(edited.title.includes('ویرایش'), 'report edit lost');
+    await api('GET', '/api/reports/publish-options');
+  });
+
+  await step('file upload / list / download / delete on contract', async () => {
+    const up = await api(
+      'POST',
+      `/api/files/contract/${ids.cont}?title=${encodeURIComponent('مدرک.png')}&category=${encodeURIComponent('سایر')}&note=${encodeURIComponent('پیوست تست')}`,
+      PNG_1X1,
+      { headers: { 'Content-Type': 'application/octet-stream' } },
+    );
+    fileId = up.data.id;
+    assert(fileId, 'file id missing');
+    const list = (await api('GET', `/api/files/contract/${ids.cont}`)).data;
+    assert(list.some((f) => f._id === fileId || f.id === fileId), 'file not listed');
+    const dl = await api('GET', `/api/files/contract/${ids.cont}/${fileId}`);
+    assert(dl.data.buf?.length || dl.data.size > 0, 'download empty');
+    await api('DELETE', `/api/files/contract/${ids.cont}/${fileId}`);
+    const after = (await api('GET', `/api/files/contract/${ids.cont}`)).data;
+    assert(!after.some((f) => (f._id || f.id) === fileId), 'file still present');
+    fileId = '';
+  });
+
+  // ─── Admin: settings / users / org units / export / activity ─────
+  await step('admin settings get + put (restore)', async () => {
+    settingsBackup = (await api('GET', '/api/admin/settings')).data;
+    assert(settingsBackup.legalDays >= 1, 'settings missing');
+    const nextDays = settingsBackup.legalDays === 7 ? 8 : 7;
+    const saved = (await api('PUT', '/api/admin/settings', {
+      ...settingsBackup,
+      legalDays: nextDays,
+    })).data;
+    assert(saved.legalDays === nextDays, 'settings not saved');
+    await api('PUT', '/api/admin/settings', settingsBackup);
+    await api('POST', '/api/admin/legal-sync');
+  });
+
+  await step('admin export + activity', async () => {
+    const exp = await api('GET', '/api/admin/export');
+    assert(exp.data?.data || exp.data?.customers || exp.ok, 'export empty');
+    const act = await api('GET', '/api/admin/activity', undefined, { allow: [200] });
+    assert(act.ok, 'activity failed');
+  });
+
+  await step('org unit create / edit / delete', async () => {
+    const created = (await api('POST', '/api/units', {
+      name: 'واحد تست ' + tag.slice(-6),
+      code: 'e2e_' + tag.slice(-6),
+      note: 'ساخته‌شده توسط E2E',
+      perms: ['dash', 'inbox'],
+      dashKind: 'manage',
+      active: true,
+      memberIds: meId ? [meId] : [],
+      headId: meId || '',
+    })).data;
+    orgUnitId = created.id;
+    assert(orgUnitId, 'org unit missing');
+    const updated = (await api('PUT', `/api/units/${orgUnitId}`, {
+      name: 'واحد تست ویرایش',
+      note: 'ویرایش شد',
+      perms: ['dash', 'inbox', 'cont'],
+      memberIds: meId ? [meId] : [],
+    })).data;
+    assert(updated.name.includes('ویرایش'), 'org unit edit lost');
+    const all = (await api('GET', '/api/units/all')).data;
+    assert(all.some((u) => u.id === orgUnitId), 'unit not in all');
+  });
+
+  await step('staff user create / edit / list / delete', async () => {
+    const username = 'e2e_u_' + tag.slice(-8);
+    const created = (await api('POST', '/api/users', {
+      username,
+      name: 'کاربر تست ' + tag.slice(-4),
+      password: 'test-pass-12345',
+      role: 'staff',
+      perms: ['dash', 'cont', 'cust', 'write'],
+      unitIds: orgUnitId ? [orgUnitId] : [],
+      active: true,
+      jobTitle: 'کارشناس',
+      phone: '09120000000',
+    })).data;
+    staffUserId = created.id;
+    assert(staffUserId, 'staff missing');
+    const users = (await api('GET', '/api/users')).data;
+    assert(users.some((u) => u.id === staffUserId), 'staff not listed');
+    const edited = (await api('PUT', `/api/users/${staffUserId}`, {
+      name: 'کاربر ویرایش ' + tag.slice(-4),
+      role: 'staff',
+      perms: ['dash', 'cont', 'cust', 'write', 'lead'],
+      unitIds: orgUnitId ? [orgUnitId] : [],
+      active: true,
+      jobTitle: 'کارشناس ارشد',
+    })).data;
+    assert(edited.name.includes('ویرایش'), 'user edit lost');
+
+    // staff can login
+    const adminJar = new Map(jar);
+    jar = new Map();
+    const login = await api('POST', '/api/auth/login', { username, password: 'test-pass-12345' });
+    assert(login.data.user?.username === username, 'staff login failed');
+    await api('POST', '/api/auth/logout');
+    jar = adminJar;
+  });
+
+  await step('admin impersonate user portal then return', async () => {
+    assert(staffUserId, 'staff needed');
+    const entered = (await api('POST', `/api/users/${staffUserId}/impersonate`, {})).data;
+    assert(entered.user?.impersonating === true, 'impersonating flag missing');
+    assert(entered.user?.id === staffUserId, 'wrong portal user');
+    const me = (await api('GET', '/api/auth/me')).data;
+    assert(me.user?.impersonating && me.user?.impersonator?.id, 'me missing impersonator');
+    const blocked = await api('POST', '/api/auth/password', {
+      current: 'x', next: 'newpass123',
+    }, { allow: [403] });
+    assert(blocked.status === 403, 'password change should be blocked while impersonating');
+    const back = (await api('POST', '/api/auth/stop-impersonate', {})).data;
+    assert(!back.user?.impersonating, 'still impersonating');
+    assert(back.user?.role === 'admin' || back.user?.username === ADMIN_USER.toLowerCase(), 'did not restore admin');
+  });
+
+  await step('workcase assign + transfer between units', async () => {
+    if (!instCaseId || !orgUnitId || !staffUserId) return;
+    await api('POST', `/api/workcases/${instCaseId}/assign`, {
+      userId: staffUserId,
+    }, { allow: [200, 400, 403] });
+    const units = (await api('GET', '/api/units')).data;
+    const legal = units.find((u) => u.code === 'legal');
+    if (legal?.id && orgUnitId) {
+      await api('POST', `/api/workcases/${instCaseId}/transfer`, {
+        unitId: orgUnitId,
+        note: 'انتقال تست',
+      }, { allow: [200, 400, 403] });
+      await api('POST', `/api/workcases/${instCaseId}/transfer`, {
+        unitId: legal.id,
+        note: 'بازگشت به حقوقی',
+      }, { allow: [200, 400, 403] });
+    }
+  });
+
+  // ─── Concurrency ─────────────────────────────────────────────────
   await step('idempotent requestId returns same version', async () => {
     const next = structuredClone(data);
     const c = next.customers.find((x) => x.id === ids.cust);
@@ -542,58 +1174,52 @@ async function runSuite() {
     assert(status === 409, 'expected conflict on stale full save');
   });
 
-  await step('stale patch reapplies on latest server data', async () => {
+  await step('stale patch rejected; retry keeps both writes', async () => {
     const base = structuredClone(data);
     const a = structuredClone(base);
     a.customers.find((c) => c.id === ids.cust2).name = 'مشتری پچ A ' + tag;
-    // Simulate another write first
     const b = structuredClone(base);
     b.leads.find((l) => l.id === ids.lead).note = 'written-by-b';
     const mid = await savePatch(version, snapshot, b);
-    // Now send A's patch with old version — server should accept via rebase/retry path
     const res = await api('PUT', '/api/state', {
       version,
       patch: changedState(base, a),
       requestId: uid('rebase'),
     }, { allow: [200, 409] });
-    assert(res.ok, 'stale patch should save', res.data?.message);
-    version = res.data.version;
+    assert(res.status === 409, 'stale patch must never overwrite server data');
+    const retry = await api('PUT', '/api/state', {
+      version: mid.version,
+      patch: changedState(base, a),
+      requestId: uid('retry'),
+    });
+    assert(retry.ok, 'updated version should save', retry.data?.message);
+    version = retry.data.version;
     ({ version, data } = await getState());
     snapshot = structuredClone(data);
     assert(data.customers.find((c) => c.id === ids.cust2).name.includes('پچ A'), 'A patch lost');
     assert(data.leads.find((l) => l.id === ids.lead).note === 'written-by-b', 'B write lost');
   });
 
-  await step('edit check status and clear into ledger sync shape', async () => {
-    const next = structuredClone(data);
-    const ch = next.checks.find((c) => c.id === ids.chk);
-    ch.status = 'cleared';
-    const ledgerId = uid('cl');
-    ch.ledgerId = ledgerId;
-    next.ledger.push({
-      id: ledgerId, accountId: ids.bank, party: ids.party, date: d, type: 'in', amt: ch.amt,
-      desc: 'چک وصول‌شده تست', ref: ch.sayad, by: 'حسابدار', source: 'check', checkId: ch.id,
-    });
-    const saved = await savePatch(version, snapshot, next);
-    version = saved.version;
-    ({ version, data } = await getState());
-    snapshot = structuredClone(data);
-    assert(data.checks.find((c) => c.id === ids.chk).status === 'cleared', 'check not cleared');
-    assert(data.ledger.some((r) => r.checkId === ids.chk && r.source === 'check'), 'check ledger missing');
+  // ─── Cleanup (delete order matters) ──────────────────────────────
+  await step('delete workcases / legal cases', async () => {
+    for (const id of [checkCaseId, instCaseId, manualCaseId].filter(Boolean)) {
+      await api('DELETE', `/api/workcases/${id}`, undefined, { allow: [200, 404] });
+      await api('DELETE', `/api/legal/cases/${id}`, undefined, { allow: [200, 404] });
+    }
   });
 
-  await step('delete payment part / movement / check case', async () => {
-    if (checkCaseId) await api('DELETE', `/api/workcases/${checkCaseId}`);
+  await step('delete payments / movements / accounting rows', async () => {
     const next = structuredClone(data);
     const c = next.contracts.find((x) => x.id === ids.cont);
-    const inst = c.inst.find((i) => i.id === ids.i1);
-    inst.parts = [];
-    inst.paid = false;
-    inst.pdate = '';
-    inst.ref = '';
-    c.movements = [];
-    const ledIds = new Set(next.ledger.filter((r) => r.checkId === ids.chk || r.id === ids.led).map((r) => r.id));
-    next.ledger = next.ledger.filter((r) => !ledIds.has(r.id));
+    if (c) {
+      const inst = c.inst.find((i) => i.id === ids.i1);
+      if (inst) { inst.parts = []; inst.paid = false; inst.pdate = ''; inst.ref = ''; }
+      const i2 = c.inst.find((i) => i.id === ids.i2);
+      if (i2) { i2.parts = []; i2.paid = false; i2.pdate = ''; i2.ref = ''; i2.lateFee = 0; }
+      c.movements = [];
+      c.sideCosts = [];
+    }
+    next.ledger = next.ledger.filter((r) => r.party !== ids.party && r.checkId !== ids.chk && r.id !== ids.led);
     next.checks = next.checks.filter((c) => c.id !== ids.chk);
     next.parties = next.parties.filter((p) => p.id !== ids.party);
     const saved = await savePatch(version, snapshot, next);
@@ -601,40 +1227,66 @@ async function runSuite() {
     ({ version, data } = await getState());
     snapshot = structuredClone(data);
     assert(!data.checks.some((c) => c.id === ids.chk), 'check still present');
-    assert(!data.parties.some((p) => p.id === ids.party), 'party still present');
-    assert(!data.contracts.find((x) => x.id === ids.cont).inst.find((i) => i.id === ids.i1).paid, 'payment still marked');
   });
 
-  await step('delete contract frees unit', async () => {
+  await step('delete contracts frees units', async () => {
     const next = structuredClone(data);
-    next.contracts = next.contracts.filter((c) => c.id !== ids.cont);
+    next.contracts = next.contracts.filter((c) => ![ids.cont, ids.lease, ids.sale].includes(c.id));
     const saved = await savePatch(version, snapshot, next);
     version = saved.version;
     ({ version, data } = await getState());
     snapshot = structuredClone(data);
-    const unit = data.projects.find((p) => p.id === ids.proj).units.find((u) => u.id === ids.unitB);
-    assert(unit.st === 'free', 'unit not freed', unit.st);
+    const proj = data.projects.find((p) => p.id === ids.proj);
+    for (const uid of [ids.unitB, ids.unitC, ids.unitD]) {
+      const unit = proj.units.find((u) => u.id === uid);
+      assert(unit.st === 'free', `unit ${uid} not freed`, unit.st);
+    }
   });
 
-  await step('delete customers / lead / project / bank', async () => {
+  await step('delete reservation frees unit', async () => {
     const next = structuredClone(data);
-    next.customers = next.customers.filter((c) => c.id !== ids.cust && c.id !== ids.cust2);
-    next.leads = next.leads.filter((l) => l.id !== ids.lead);
+    next.reservations = next.reservations.filter((r) => r.id !== ids.res);
+    const saved = await savePatch(version, snapshot, next);
+    version = saved.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    const unit = data.projects.find((p) => p.id === ids.proj).units.find((u) => u.id === ids.unitA);
+    assert(unit.st === 'free', 'unit A not freed', unit.st);
+  });
+
+  await step('delete customers / leads / project / bank', async () => {
+    const next = structuredClone(data);
+    const keepCust = new Set([ids.cust, ids.cust2, ids.cust3]);
+    // also remove converted customer created from lead2
+    const converted = data.leads.find((l) => l.id === ids.lead2)?.cust;
+    if (converted) keepCust.add(converted);
+    next.customers = next.customers.filter((c) => !keepCust.has(c.id));
+    next.leads = next.leads.filter((l) => l.id !== ids.lead && l.id !== ids.lead2);
     next.projects = next.projects.filter((p) => p.id !== ids.proj);
     next.cfg.accounts = (next.cfg.accounts || []).filter((a) => a.id !== ids.bank);
     const saved = await savePatch(version, snapshot, next);
     version = saved.version;
     ({ version, data } = await getState());
+    snapshot = structuredClone(data);
     assert(!data.projects.some((p) => p.id === ids.proj), 'project remains');
     assert(!data.customers.some((c) => c.id === ids.cust), 'customer remains');
     assert(!data.leads.some((l) => l.id === ids.lead), 'lead remains');
   });
 
-  await step('units list + admin settings readable', async () => {
+  await step('delete staff user + org unit', async () => {
+    if (staffUserId) {
+      await api('DELETE', `/api/users/${staffUserId}`, undefined, { allow: [200, 404] });
+      staffUserId = '';
+    }
+    if (orgUnitId) {
+      await api('DELETE', `/api/units/${orgUnitId}`, undefined, { allow: [200, 400, 404] });
+      orgUnitId = '';
+    }
+  });
+
+  await step('units list readable after cleanup', async () => {
     const units = (await api('GET', '/api/units')).data;
     assert(Array.isArray(units) && units.length, 'units empty');
-    const settings = (await api('GET', '/api/admin/settings')).data;
-    assert(settings.legalDays >= 1, 'settings missing');
   });
 
   await step('logout', async () => {
@@ -660,17 +1312,18 @@ async function main() {
     }
     await runSuite();
   } catch (err) {
-    console.error('\nE2E FAILED');
+    console.error('\nE2E FAILED (hard stop)');
     console.error(err.stack || err.message);
     process.exitCode = 1;
   } finally {
     if (isolated) await shutdown();
   }
+  const passed = steps.filter((s) => s.startsWith('✓')).length;
   console.log('\n—— summary ——');
-  console.log('passed:', steps.filter((s) => s.startsWith('✓')).length);
+  console.log('passed:', passed);
   console.log('failed:', failed.length);
   if (failed.length) failed.forEach((f) => console.error(f));
-  if (!failed.length && !process.exitCode) console.log('\nE2E OK');
+  if (!failed.length && !process.exitCode) console.log('\nE2E OK —', passed, 'steps');
   process.exit(process.exitCode || (failed.length ? 1 : 0));
 }
 

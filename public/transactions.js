@@ -2,10 +2,10 @@ function ownerList(c) {
   return c.owners?.length ? c.owners : [{customer:c.cust,share:6000}];
 }
 function ownerText(c) {
-  return ownerList(c).map(o=>cust(o.customer).name+' — '+F(o.share/1000)+' دانگ').join('، ');
+  return ownerList(c).map(o=>custLabel(cust(o.customer))+' — '+F(o.share/1000)+' دانگ').join('، ');
 }
 function holderMap(){
-  const names=new Map(S.customers.map(c=>[c.id,c.name])),holders=new Map();
+  const names=new Map(S.customers.map(c=>[c.id,custLabel(c)])),holders=new Map();
   for(const r of S.reservations)if(['active','cancelling'].includes(r.st))holders.set(r.proj+'|'+r.unit,names.get(r.cust)||'—');
   for(const c of S.contracts)holders.set(c.proj+'|'+c.unit,ownerList(c).map(o=>(names.get(o.customer)||'—')+' — '+F(o.share/1000)+' دانگ').join('، '));
   return holders;
@@ -25,7 +25,7 @@ function readOwnership(primary){
   return rows;
 }
 function customerOptions(){
-  return [['','انتخاب مشتری'],...S.customers.map(c=>[c.id,c.name+' — '+F(c.nid)])];
+  return [['','انتخاب مشتری'],...S.customers.map(c=>[c.id,custLabel(c)+' — '+F(c.nid)])];
 }
 function optionList(options){
   return options.map(([key,label])=>'<option value="'+esc(key)+'">'+esc(F(label))+'</option>').join('');
@@ -73,7 +73,7 @@ function buildOwners(host,rows,addPartner){
   };
 }
 function section(title){
-  return {t:'html',html:'<h4 class="deal-heading">'+title+'</h4>'};
+  return {t:'section',l:title};
 }
 function dealTools(pre,record,kind){
   const modal=$('#modal'),field=k=>modal.querySelector('[name='+k+']');
@@ -120,7 +120,7 @@ function dealTools(pre,record,kind){
     button(project.parentElement,'＋ پروژه جدید',()=>child(addP,p=>({project:p.id,unit:'',base:0,total:0,accountId:p.accountId})));
     button(unit.parentElement,'＋ واحد جدید',()=>{const p=proj(project.value);if(!p)return toast('ابتدا پروژه را انتخاب کنید');child(done=>addU(p,done),u=>({unit:p.id+'|'+u.id,total:unitSaleTotal(u),base:unitSaleTotal(u)}))});
   }
-  if(canAct('cust_write'))button(customer.parentElement,'＋ مشتری جدید',()=>child(addCu,c=>customer.disabled?{}:{cust:c.id}));
+  if(canAct('cust_write')&&op('customer_create'))button(customer.parentElement,'＋ مشتری جدید',()=>child(addCu,c=>customer.disabled?{}:{cust:c.id}));
   groupDealFields(modal,isContract);
   if(isContract&&!record&&!pre.resId&&canAct('cont_add'))button(modal.querySelector('.act'),'ذخیره پیش‌نویس',()=>saveDraft(snapshot()));
 }
@@ -237,13 +237,13 @@ function addR(pre={}){if(!pre.editId&&!op('reserve_create'))return toast('اجا
     {k:'total',l:'مبلغ کل رزرونامه (تومان)',t:'money',r:1},
     {t:'html',html:'<div class="reserve-live" aria-live="polite"></div>'},
     {k:'fine',l:'کسری انصراف (تومان)',t:'money',d:RF()},{k:'deadline',l:'مهلت تکمیل وجه',j:1,r:1,d:addD(todayJ(),RD())},
-    ...(!r?[section('واریز اولیه (اختیاری)'),{k:'amt',l:'مبلغ واریزی (تومان)',t:'money'},{k:'pdate',l:'تاریخ واریز',j:1,d:todayJ()},...paymentFields().map(f=>({...f,r:0}))]:[]),
+    ...(!r&&canAct('pay_add')?[section('واریز اولیه (اختیاری)'),{k:'amt',l:'مبلغ واریزی (تومان)',t:'money'},{k:'pdate',l:'تاریخ واریز',j:1,d:todayJ()},...paymentFields().map(f=>({...f,r:0}))]:[]),
     section('وعده‌های پرداخت'),{t:'html',html:'<div data-promises></div><button type="button" class="sm" data-add-promise>＋ افزودن وعده پرداخت</button>'},
     section('تعیین تکلیف مانده و تنظیم قرارداد نهایی'),
     {k:'finalAmount',l:'مبلغ مانده در بند نهایی (تومان)',t:'money',d:r?.doc?.finalAmount},
     {k:'finalDate',l:'حداکثر تاریخ تعیین تکلیف',j:1,clearable:true,d:r?.doc?.finalDate||''},
     {t:'html',html:'<small data-final-hint></small>'},
-    section('ثبت و تأیید'),{k:'by',l:'ثبت‌کننده',d:actor(),r:1},{k:'appr',l:'تأییدکننده',r:1}
+    section('ثبت و تأیید'),actorField(),{k:'appr',l:'تأییدکننده',r:1,w:1}
   ],init,async v=>{
     const [pid,unit]=v.unit.split('|');
     if((!r||r.unit!==unit||r.proj!==pid)&&unitOf(pid,unit).st!=='free'){toast('واحد آزاد نیست');return false}
@@ -259,9 +259,20 @@ function addR(pre={}){if(!pre.editId&&!op('reserve_create'))return toast('اجا
     const pay=v.amt?mkPay({...v,date:v.pdate,payer:v.payer},cust(v.cust)):null;
     if(v.amt&&!pay)return false;
     const row=r||{id:uid(),no:nextReserveNo(v.date),st:'active',log:[],pays:pay?[pay]:[]};
+    const before=r?structuredClone({cust:r.cust,proj:r.proj,unit:r.unit,date:r.date,deadline:r.deadline,fine:r.fine,by:r.by,appr:r.appr,doc:r.doc,need:r.need}):null;
     Object.assign(row,{cust:v.cust,proj:pid,unit,need:r?.need||0,fine:v.fine,deadline:v.deadline,date:v.date,by:v.by,appr:v.appr,doc:{...row.doc,total:v.total,schedule,finalAmount,finalDate:v.finalDate||v.deadline}});
-    delete row.ed;lg(row,r?'ویرایش مشخصات رزرو':'ثبت رزرونامه',actor());
-    if(!r){S.reservations.push(row);repairLinks();save();go('rd',row.id);return}
+    delete row.ed;
+    if(r){
+      const changes=typeof reserveEditChanges==='function'?reserveEditChanges(before,row):[];
+      lg(row,changes.length?`ویرایش مشخصات رزرو (${changes.length} تغییر)`:'ویرایش مشخصات رزرو',actor(),{k:'edit',changes});
+    }else lg(row,'ثبت رزرونامه',actor(),{k:'create'});
+    if(!r){
+      S.reservations.push(row);repairLinks();
+      if(!await persistOk('رزرونامه ذخیره شد')){
+        S.reservations=S.reservations.filter(item=>item!==row);repairLinks();return false;
+      }
+      go('rd',row.id);return
+    }
     repairLinks();render();
     if(!await persistOk('رزرونامه ذخیره شد'))return false;
     go('rd',row.id);
@@ -348,7 +359,9 @@ async function toggleReferralSound(btn){
   let enabled=!soundEnabled();
   if(enabled){try{enabled=await enableAlarm()}catch{enabled=false}if(!enabled)return toast('مرورگر اجازه پخش صدا را نداد');ringAlarm()}
   localStorage.setItem('crm-referral-sound:'+meId(),enabled?'on':'off');
-  btn.textContent=enabled?'صدای اعلان روشن':'فعال کردن صدای اعلان';btn.setAttribute('aria-pressed',String(enabled));
+  btn.setAttribute('aria-pressed',String(enabled));
+  if(!btn.querySelector('svg'))btn.textContent=enabled?'صدای اعلان روشن':'فعال کردن صدای اعلان';
+  toast(enabled?'صدای اعلان فعال شد':'صدای اعلان خاموش شد');
 }
 document.addEventListener('pointerdown',()=>{if(meId()&&soundEnabled()&&audioAlarm?.state!=='running')enableAlarm().catch(()=>{})});
 function updateReferralAlerts(){
@@ -495,7 +508,7 @@ function groupDealFields(modal,contract){
   const icons=contract?['proj','cont','acct']:['proj','acct','acct','cust'];
   let group,heading,index=0;
   for(const child of [...grid.children]){
-    const label=child.querySelector('.deal-heading');
+    const label=child.classList?.contains('dlg-sec')?child:child.querySelector('.deal-heading,.dlg-sec');
     if(label){
       const optional=label.textContent.includes('واریز اولیه');
       group=document.createElement(optional?'details':'section');
@@ -507,18 +520,18 @@ function groupDealFields(modal,contract){
       const fields=document.createElement('div');fields.className='grid';group.append(fields);
     }else group?.lastElementChild.append(child);
   }
-  const headingEl=modal.querySelector('.deal-box>h3');
-  headingEl.classList.add('deal-title');headingEl.insertAdjacentHTML('afterbegin',uiIcon(contract?'cont':'res'));
+  const headingEl=modal.querySelector('.deal-box .dlg-head h3, .deal-box>h3');
+  if(headingEl){headingEl.classList.add('deal-title')}
   modal.scrollTop=0;
 }
 function agreementCard(c){
   const status=contStatus(c),paid=paidSum(c),remaining=Math.max(0,c.total-paid),percent=c.total?Math.min(100,Math.round(100*paid/c.total)):0;
   const next=c.inst.filter(i=>!i.paid).sort((a,b)=>a.date.localeCompare(b.date))[0];
-  const home=unitTxt(c.proj,c.unit),owners=ownerList(c),search=[home,c.no,typeName(c.type),...owners.flatMap(o=>[cust(o.customer).name,cust(o.customer).phone])];
+  const home=unitTxt(c.proj,c.unit),owners=ownerList(c),search=[home,c.no,typeName(c.type),...owners.flatMap(o=>[custLabel(cust(o.customer)),cust(o.customer).phone])];
   return `<article data-open-card class="agreement-card" data-s="${esc(N(search.join(' ')))}">
     <header><span class="agreement-symbol">${uiIcon('cont')}</span><div><small>${esc(typeName(c.type))}</small><h4><button data-card-primary onclick="go('cd','${c.id}')">${esc(home)}</button></h4></div><span class="badge ${status.k}">${esc(status.l)}</span></header>
     <p class="agreement-meta">${esc(F(c.no))} <span>—</span> ${F(c.date)}</p>
-    <ul class="buyer-chips">${owners.map(o=>'<li>'+esc(cust(o.customer).name)+' <b>'+F(o.share/1000)+' دانگ</b></li>').join('')}</ul>
+    <ul class="buyer-chips">${owners.map(o=>'<li>'+esc(custLabel(cust(o.customer)))+' <b>'+F(o.share/1000)+' دانگ</b></li>').join('')}</ul>
     <div class="agreement-amount"><span>مبلغ قرارداد</span><strong>${T(c.total)}</strong></div><div class="barwrap"><div class="barfill" style="width:${percent}%"></div></div>
     <div class="agreement-balance"><span>وصول ${T(paid)}</span><span>مانده ${T(remaining)}</span></div>
     <footer><small>${next?'نزدیک‌ترین سررسید — '+F(next.date):remaining?'در انتظار تعیین سررسید':'تسویه شده'}</small><button class="sm" onclick="go('cd','${c.id}')">مشاهده قرارداد ‹</button></footer>

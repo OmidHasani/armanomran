@@ -168,3 +168,81 @@ test('sales desk follows the user selection and unit defaults',()=>{
   assert.equal(resolveDashKind({...clerk,dashKind:'sales'}),'sales');
   assert.equal(resolveDashKind({...clerk,dashKind:'',$locals:{dashKind:'sales'}}),'sales');
 });
+
+import policy from './workspace-policy.cjs';
+import {publicUser,hasPerm} from './perms.js';
+import {canAccessCase,removeLinkedCases} from './workcases.js';
+import {LegalCase,Contract} from './models.js';
+import {contractDoc} from './persist.js';
+import {validateChecks} from './payment-checks.js';
+import {AppError} from './validate.js';
+for(const [module,action,collection] of [['cust','cust_write','customers'],['proj','proj_write','projects'],['lead','lead_write','leads'],['cont','cont_edit','contracts'],['res','res_write','reservations']]){
+  test('explicit deny wins against direct + inherited rights: '+module,()=>{
+    const user={role:'staff',perms:['dash','rep',action],blocked:[module],$locals:{unitPerms:[module,'write','admin']}};
+    const effective=policy.effectiveAccess(publicUser(user));
+    assert.equal(hasPerm(user,'admin'),false);
+    assert.equal(effective.visible(module),false);
+    assert.equal(effective.action(action),false);
+    assert.equal(canAct(user,action),false);
+    const prior=crm();prior.reservations=[{id:'r',pays:[]}];
+    const view=scopedState(user,prior);
+    assert.deepEqual(view[collection],[]);
+    view[collection]=prior[collection];
+    assert.throws(()=>mergeState(user,view,prior),e=>e.status===403);
+  });
+}
+test('payment scope is confined to its authorized module',()=>{
+  const prior=crm();prior.reservations=[{id:'res100',pays:[{id:'receipt',amt:100}]}];
+  assert.deepEqual(scopedState(payer,prior).reservations,[]);
+  const resOnly={role:'staff',perms:['res','pay_add']};
+  assert.deepEqual(scopedState(resOnly,prior).contracts,[]);
+  assert.equal(canAct({role:'staff',perms:['pay_add']},'pay_add'),false);
+  assert.deepEqual(mergeState(payer,scopedState(payer,prior),prior).reservations,prior.reservations);
+});
+test('reservation write cannot create, alter, remove or indirectly delete receipts',()=>{
+  const user={role:'staff',perms:['res','res_write']};
+  const prior=crm();prior.reservations=[{id:'r1',pays:[{id:'p1',amt:30}]}];
+  for(const change of [r=>r[0].pays.push({id:'p2',amt:20}),r=>r[0].pays[0].amt++,r=>r[0].pays.pop(),r=>r.pop()]){
+    const body=structuredClone(scopedState(user,prior));change(body.reservations);
+    assert.throws(()=>mergeState(user,body,prior),e=>e.status===403);
+  }
+});
+test('side expenses are persisted for cashiers and protected from contract-only edits',()=>{
+  const {prior,body}=submit(payer,b=>b.contracts[0].sideCosts=[{id:'cost',amt:12}]);
+  assert.equal(mergeState(payer,body,prior).contracts[0].sideCosts[0].amt,12);
+  assert.throws(()=>mergeState(clerk,body,prior),e=>e.status===403);
+});
+test('cannot reuse a bank cheque for a side expense and a movement',()=>{
+  const data=crm();data.checks=[{id:'cc',party:'p',amt:25,type:'in'}];data.parties=[{id:'p',custId:'c1'}];
+  data.contracts[0].sideCosts=[{amt:25,paymentCheck:'cc'}];validateChecks(data,AppError);
+  data.contracts[0].movements=[{amt:25,paymentCheck:'cc',type:'in'}];
+  assert.throws(()=>validateChecks(data,AppError),/قبلاً/);
+});
+test('explicit inbox denial excludes direct assignments and unit leads',()=>{
+  const user={_id:'user1',perms:['inbox_all','inbox'],role:'staff',blocked:['inbox'],unitIds:['sales'],$locals:{headOfUnitIds:['sales']}};
+  assert.equal(canAccessCase(user,{assignedTo:'user1',currentUnitId:'sales'}),false);
+});
+test('linked referrals require permission and use the same transaction',async t=>{
+  const session={}, cases=[{_id:'case1',assignedTo:'u'}];
+  t.mock.method(LegalCase,'find',()=>({session(s){assert.equal(s,session);return {lean:async()=>cases}}}));
+  const del=t.mock.method(LegalCase,'deleteMany',async(q,opt)=>{assert.equal(opt.session,session);assert.deepEqual(q._id.$in,['case1'])});
+  await assert.rejects(removeLinkedCases('contracts',['k1'],{_id:'u',role:'staff',perms:['write']},session),e=>e.status===403);
+  assert.equal(del.mock.callCount(),0);
+  assert.deepEqual(await removeLinkedCases('contracts',['k1'],{role:'admin'},session),['case1']);
+  assert.equal(del.mock.callCount(),1);
+});
+test('contract serializer and Mongoose schema preserve installment series, document and side charges',async()=>{
+  const c=crm().contracts[0];c.inst[0].series='series100';c.inst[0].year='1';
+  c.sourceFields={legal_face:'شمال'};c.doc={addr:'اصفهان',qarzPays:[{date:'1404/02/14',amt:50}]};c.sideCosts=[{id:'cost',amt:20}];
+  const model=new Contract(contractDoc(c));await model.validate();
+  const copy=model.toObject();assert.equal(copy.inst[0].series,'series100');assert.deepEqual(copy.sourceFields,c.sourceFields);
+  assert.deepEqual(copy.sideCosts,c.sideCosts);assert.equal(copy.doc.qarzPays[0].amt,50);
+});
+test('read-only accounting permits viewing and rejects changes in all four areas',()=>{
+ const user={role:'staff',perms:['acct','write'],blocked:Object.keys(policy.operationGroups['حسابداری'])};
+ const prior=crm();const view=scopedState(user,prior);assert.equal(view.ledger.length,1);
+ for(const key of ['parties','ledger','checks','accounts']){
+  const body=structuredClone(view);(key==='accounts'?body.cfg.accounts:body[key]).push({id:'extra001'});
+  assert.throws(()=>mergeState(user,body,prior),e=>e.status===403);
+ }
+});

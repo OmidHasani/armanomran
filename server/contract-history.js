@@ -10,6 +10,7 @@ function paymentMap(c){
       result.set(i.id+'/'+p.id,[i.title,p.date,p.amt+' تومان',p.ref||'بدون پیگیری',p.name||p.owner||'',p.fee?'جریمه '+p.fee:'',p.accountId?'حساب '+p.accountId:'',p.paymentCheck?'چک '+p.paymentCheck:'',p.note||''].filter(Boolean).join(' · '));
     }
   }
+  for(const p of c.sideCosts||[])result.set('side/'+p.id,['هزینه جانبی',p.kind,p.note,p.date,p.amt+' تومان',p.ref,p.paymentCheck||''].join(' · '));
   for(const p of c.movements||[])result.set('movement/'+p.id,[p.type,p.note,p.date,p.amt+' تومان',p.ref,p.paymentCheck?'چک '+p.paymentCheck:''].filter(Boolean).join(' · '));
   return result;
 }

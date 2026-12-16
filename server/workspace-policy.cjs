@@ -7,8 +7,21 @@ const operationGroups = {
   'حسابداری': {party_change:'تغییر طرف حساب',ledger_change:'تغییر اسناد مالی',check_change:'تغییر چک‌ها',account_change:'تغییر حساب‌های بانکی'},
   'مدارک': {file_upload:'بارگذاری مدرک',file_remove:'حذف مدرک'}
 };
+const actionParent={cont_add:'cont',cont_edit:'cont',cust_write:'cust',lead_write:'lead',proj_write:'proj',res_write:'res',inbox_all:'inbox',work_delete:'inbox'};
 function permittedOperation(user,key){
-  return !!user && (user.role==='admin'||!(user.blocked||[]).includes(key));
+  return !!user && (user.role==='admin'||![key,actionParent[key]].some(k=>k&&user.blocked?.includes(k)));
+}
+function effectiveAccess(user){
+ const set=new Set([...(user.perms||[]),...(user.$locals?.unitPerms||[]).filter(k=>k!=='admin')]);
+ const admin=user.role==='admin', has=k=>admin||set.has(k)&&permittedOperation(user,k);
+ const visible=k=>has(k)||Object.keys(actionParent).some(a=>actionParent[a]===k&&a!=='work_delete'&&a!=='inbox_all'&&has(a));
+ const action=k=>{
+   if(admin)return true;
+   if(!permittedOperation(user,k))return false;
+   if(k==='pay_add'||k==='pay_edit')return (has(k)||has('write'))&&(visible('cont')||visible('res'));
+   return has(k)||(k!=='work_delete'&&!!actionParent[k]&&has('write')&&has(actionParent[k]));
+ };
+ return {has,visible,action};
 }
 function referralParticipant(c,id,units=[]){
   if(!id)return false;
@@ -17,4 +30,4 @@ function referralParticipant(c,id,units=[]){
   return c.assignedTo===id || (c.audience?.includes(id)&&units.includes(c.currentUnitId)) ||
     c.referredById===id || route?.byId===id || last?.byId===id;
 }
-if(typeof module!=='undefined')module.exports={operationGroups,permittedOperation,referralParticipant};
+if(typeof module!=='undefined')module.exports={effectiveAccess,operationGroups,permittedOperation,referralParticipant};
