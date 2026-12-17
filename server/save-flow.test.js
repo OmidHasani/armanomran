@@ -168,6 +168,27 @@ test('staff can add edit and delete installments including lump cash row', () =>
   assert.ok(removed.contracts[0].inst.some((i) => i.kind === 'lump'));
 });
 
+test('blocked schedule_remove prevents deleting installments while allowing other contract edits', () => {
+  const prior = commit(staff, priorState(), (body) => {
+    body.contracts.push(contract('cont0005', 'unit0001', {
+      total: 50000000,
+      inst: [
+        { id: 'insts001', title: 'قسط ۱', amt: 25000000, date: '1404/02/15', paid: false, pdate: '', ref: '', series: 'ser1', year: '1' },
+        { id: 'insts002', title: 'قسط ۲', amt: 25000000, date: '1404/03/15', paid: false, pdate: '', ref: '', series: 'ser1', year: '1' },
+      ],
+    }));
+  });
+  const blocked = { ...clerk, blocked: ['schedule_remove'] };
+  assert.throws(() => commit(blocked, prior, (body) => {
+    body.contracts[0].inst = body.contracts[0].inst.filter((i) => i.id !== 'insts002');
+  }), (e) => e.status === 403);
+  const noted = commit(blocked, prior, (body) => {
+    body.contracts[0].note = 'یادداشت مجاز';
+  });
+  assert.equal(noted.contracts[0].note, 'یادداشت مجاز');
+  assert.equal(noted.contracts[0].inst.length, 2);
+});
+
 test('accounting party ledger and checks support create edit delete with unique refs', () => {
   const withParty = commit(staff, priorState(), (body) => {
     body.parties.push({ id: 'party001', name: 'پیمانکار الف', kind: 'contractor', phone: '09121112233', note: '' });

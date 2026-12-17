@@ -23,21 +23,40 @@
   }
 
   function groupInstForLease(inst) {
-    const sorted = [...(inst || [])].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-    const lumps = sorted.filter(isLumpInst);
-    const regs = sorted.filter((i) => !isLumpInst(i) && i.kind !== 'deposit' && !/پیش.پرداخت|قرض.الحسنه/.test(i.title || ''));
-    const deposits = sorted.filter((i) => i.kind === 'deposit' || /پیش.پرداخت|قرض.الحسنه/.test(i.title || ''));
-    const groups = [];
-    for (const i of regs) {
-      const last = groups[groups.length - 1];
-      if (last && last.amt === i.amt) {
-        last.items.push(i);
-        last.count += 1;
-        last.total += i.amt;
-      } else {
-        groups.push({ amt: i.amt, count: 1, total: i.amt, first: i.date, items: [i] });
-      }
-    }
+    const list = [...(inst || [])];
+    const lumps = list.filter(isLumpInst);
+    const regs = list.filter((i) => !isLumpInst(i) && i.kind !== 'deposit' && !/پیش.پرداخت|قرض.الحسنه/.test(i.title || ''));
+    const deposits = list.filter((i) => i.kind === 'deposit' || /پیش.پرداخت|قرض.الحسنه/.test(i.title || ''));
+    const groups = typeof groupMonthlyRuns === 'function'
+      ? groupMonthlyRuns(regs).map((g) => ({
+          amt: g.amt,
+          count: g.count,
+          total: g.total,
+          first: g.first,
+          series: g.series,
+          items: g.items,
+        }))
+      : (() => {
+          const out = [];
+          const sorted = [...regs].sort((a, b) =>
+            String(a.series || '').localeCompare(String(b.series || '')) ||
+            String(a.date || '').localeCompare(String(b.date || '')) ||
+            (Number(a.amt) || 0) - (Number(b.amt) || 0));
+          for (const i of sorted) {
+            const last = out[out.length - 1];
+            const d = typeof normJ === 'function' ? (normJ(i.date) || i.date) : i.date;
+            const ok = last && last.series === (i.series || '') && last.amt === i.amt && d && last.first
+              && (typeof addM === 'function' ? addM(last.first, last.count) === d : true);
+            if (ok) {
+              last.items.push(i);
+              last.count += 1;
+              last.total += Number(i.amt) || 0;
+            } else {
+              out.push({ amt: i.amt, count: 1, total: Number(i.amt) || 0, first: d, series: i.series || '', items: [i] });
+            }
+          }
+          return out;
+        })();
     return { groups, lumps, deposits };
   }
 

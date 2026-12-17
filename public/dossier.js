@@ -137,7 +137,7 @@ function installmentRow(c,i){
   const status=i.paid?'تسویه':paid?'پرداخت بخشی':diff(i.date)<0?'معوق':'در انتظار';
   const extra=[canAct('cont_edit')?`<button onclick="startInstEdit('${i.id}')">ویرایش قسط</button>`:'',
     canRefer()&&!i.paid?`<button onclick="referInst('${c.id}','${i.id}')">ارجاع قسط</button>`:'',
-    canAct('cont_edit')?`<button class="x" onclick="delI('${i.id}')">حذف</button>`:'',
+    canRemoveSchedule()?`<button class="x" onclick="delI('${i.id}')">حذف</button>`:'',
     list.length?`<button onclick="openRc('${c.id}','${i.id}')">رسید واریزها</button>`:''].join('');
   const payBtn=canAct('pay_edit')||(canAct('pay_add')&&!i.paid);
   const series=typeof seriesLabelOf==='function'&&typeof hasMultipleSeries==='function'&&hasMultipleSeries(c)?seriesLabelOf(c,i):'';
@@ -222,7 +222,7 @@ function editYear(cid,yearKey){
   });
 }
 async function deleteYear(cid,key){
-  if(!canAct('cont_edit'))return toast('اجازه ویرایش اقساط ندارید');
+  if(!canRemoveSchedule())return toast('اجازه حذف اقساط را ندارید');
   const c=S.contracts.find(x=>x.id===cid);if(!c)return;
   const rows=c.inst.filter(i=>isYearInst(i)&&instYearOf(c,i)===key);
   const removable=rows.filter(i=>!i.paid&&!recorded(i));
@@ -235,6 +235,117 @@ async function deleteYear(cid,key){
   if(c.rates&&!c.inst.some(i=>instYearOf(c,i)===key))delete c.rates[key];
   if(c.ed){delete c.ed.c;delete c.ed.sched}
   alignInstSchedule(c);render();await persistOk('اقساط بدون واریز حذف شدند');
+}
+function periodDeleteMeta(c,seriesId){
+  const rows=(c.inst||[]).filter(i=>isScheduleYearRow(i)&&i.series===seriesId);
+  const dates=rows.map(i=>normJ(i.date)).filter(Boolean).sort();
+  const paid=rows.filter(i=>i.paid||recorded(i)).length;
+  const label=typeof seriesLabelOf==='function'?seriesLabelOf(c,{series:seriesId}):'دوره';
+  const range=dates.length?F(dates[0])+(dates.length>1?' تا '+F(dates.at(-1)):''):'بدون سررسید';
+  return {rows,paid,label,range,total:sum(rows,i=>i.amt)};
+}
+async function deletePeriods(cid,seriesIds){
+  if(!canRemoveSchedule())return toast('اجازه حذف اقساط را ندارید');
+  const c=S.contracts.find(x=>x.id===cid);if(!c)return false;
+  const picked=[...new Set((seriesIds||[]).filter(Boolean))];
+  if(!picked.length){toast('حداقل یک دوره را انتخاب کنید');return false}
+  const metas=picked.map(id=>periodDeleteMeta(c,id)).filter(m=>m.rows.length);
+  if(!metas.length)return toast('دوره‌ای برای حذف پیدا نشد.');
+  const rows=metas.flatMap(m=>m.rows);
+  const paidCount=metas.reduce((n,m)=>n+m.paid,0);
+  if(paidCount&&!canAct('pay_edit'))return toast('حذف دوره دارای واریز به دسترسی ویرایش پرداخت نیاز دارد');
+  const names=metas.map(m=>m.label).join('، ');
+  const ok=await confirmUI({
+    title:metas.length===1?'حذف '+metas[0].label:'حذف '+F(metas.length)+' دوره',
+    danger:true,
+    okLabel:'بله، حذف کامل شود',
+    body:`<p>${esc(names)} · ${F(rows.length)} قسط به جمع <b>${T(sum(rows,i=>i.amt))}</b> به‌طور کامل از جدول پرداخت حذف شود؟</p>`,
+    items:[
+      paidCount?F(paidCount)+' قسط دارای واریز هم حذف می‌شود و سابقه پرداخت از جدول برداشته می‌شود.':'همه اقساط این دوره(ها) بدون واریز هستند.',
+      'مبلغ کل قرارداد ثابت می‌ماند.',
+    ],
+  });
+  if(!ok)return false;
+  const remove=new Set(rows.map(i=>i.id));
+  if(INST_EDIT&&remove.has(INST_EDIT))INST_EDIT=null;
+  if(V.openRow&&remove.has(V.openRow))V.openRow=null;
+  c.inst=c.inst.filter(i=>!remove.has(i.id));
+  if(c.ed){delete c.ed.c;delete c.ed.sched}
+  alignInstSchedule(c);render();
+  await persistOk(metas.length===1?metas[0].label+' حذف شد':F(metas.length)+' دوره حذف شد');
+  return true;
+}
+async function deletePeriod(cid,seriesId){
+  return deletePeriods(cid,seriesId?[seriesId]:[]);
+}
+function deletePeriodPrompt(cid){
+  if(!canRemoveSchedule())return toast('اجازه حذف اقساط را ندارید');
+  const c=S.contracts.find(x=>x.id===cid);if(!c)return;
+  const ids=typeof orderedSeriesIds==='function'?orderedSeriesIds(c):[];
+  if(!ids.length)return toast('دوره چندماهه‌ای برای حذف وجود ندارد.');
+  const checks=ids.map(id=>{
+    const m=periodDeleteMeta(c,id);
+    const hint=m.paid?` · ${F(m.paid)} دارای واریز`:'';
+    return `<label><input type="checkbox" name="periodPick" value="${esc(id)}"><span>${esc(m.label)} · ${F(m.rows.length)} قسط · ${m.range} · ${T(m.total)}${hint}</span></label>`;
+  }).join('');
+  form('حذف دوره',[
+    dlgNote('دوره‌هایی را که می‌خواهید حذف شوند تیک بزنید. کل دوره — با واریز یا بدون واریز — حذف می‌شود.'),
+    {t:'html',html:`<div class="checks w" id="periodDelBox" style="display:grid;gap:10px;margin:0">${checks}</div>`},
+  ],{_okLabel:'ادامه',_sub:'یک یا چند دوره را انتخاب کنید',_cancelLabel:'انصراف'},async()=>{
+    const picked=[...($('#modal')?.querySelectorAll('#periodDelBox input[name=periodPick]:checked')||[])].map(el=>el.value);
+    if(!picked.length){toast('حداقل یک دوره را انتخاب کنید');return false}
+    return deletePeriods(cid,picked);
+  });
+}
+async function deleteAllInstallments(cid){
+  if(!canRemoveSchedule())return toast('اجازه حذف اقساط را ندارید');
+  const c=S.contracts.find(x=>x.id===cid);if(!c)return;
+  const rows=(c.inst||[]).filter(isScheduleYearRow);
+  if(!rows.length)return toast('قسط ماهانه‌ای برای حذف وجود ندارد.');
+  const paidCount=rows.filter(i=>i.paid||recorded(i)).length;
+  if(paidCount&&!canAct('pay_edit'))return toast('حذف اقساط دارای واریز به دسترسی ویرایش پرداخت نیاز دارد');
+  const ok=await confirmUI({
+    title:'حذف کل اقساط',
+    danger:true,
+    okLabel:'بله، همه اقساط حذف شود',
+    body:`<p>${F(rows.length)} قسط ماهانه به جمع <b>${T(sum(rows,i=>i.amt))}</b> به‌طور کامل حذف شود؟</p>`,
+    items:[
+      paidCount?F(paidCount)+' قسط دارای واریز هم حذف می‌شود و سابقه پرداخت از جدول برداشته می‌شود.':'هیچ‌کدام از این اقساط واریز ندارند.',
+      'پیش‌پرداخت و الباقی نقدی حذف نمی‌شوند.',
+      'مبلغ کل قرارداد ثابت می‌ماند.',
+    ],
+  });
+  if(!ok)return;
+  const remove=new Set(rows.map(i=>i.id));
+  if(INST_EDIT&&remove.has(INST_EDIT))INST_EDIT=null;
+  if(V.openRow&&remove.has(V.openRow))V.openRow=null;
+  c.inst=c.inst.filter(i=>!remove.has(i.id));
+  if(c.rates){
+    for(const key of Object.keys(c.rates)){
+      if(!c.inst.some(i=>instYearOf(c,i)===key))delete c.rates[key];
+    }
+  }
+  if(c.ed){delete c.ed.c;delete c.ed.sched}
+  alignInstSchedule(c);render();await persistOk('همه اقساط ماهانه حذف شدند');
+}
+async function deleteUnpaidSchedule(cid){
+  if(!canRemoveSchedule())return toast('اجازه حذف اقساط را ندارید');
+  const c=S.contracts.find(x=>x.id===cid);if(!c)return;
+  const removable=(c.inst||[]).filter(i=>!i.paid&&!recorded(i));
+  if(!removable.length)return toast('مبلغ بدون واریزی برای حذف وجود ندارد.');
+  const kept=(c.inst||[]).length-removable.length;
+  const ok=await confirmUI({title:'حذف مبالغ بدون واریز جدول پرداخت',danger:true,okLabel:'حذف از جدول',
+    body:'<p>'+F(removable.length)+' مورد به جمع '+T(sum(removable,i=>i.amt))+' از جدول پرداخت حذف شود؟</p><p>'+(kept?F(kept)+' مورد دارای واریز حفظ می‌شود. ':'')+'سال‌ها، ماه‌ها و دوره‌های بدون واریز پاک می‌شوند؛ مبلغ کل قرارداد ثابت می‌ماند.</p>'});
+  if(!ok)return;
+  const ids=new Set(removable.map(i=>i.id));
+  c.inst=c.inst.filter(i=>!ids.has(i.id));
+  if(c.rates){
+    for(const key of Object.keys(c.rates)){
+      if(!c.inst.some(i=>instYearOf(c,i)===key))delete c.rates[key];
+    }
+  }
+  if(c.ed){delete c.ed.c;delete c.ed.sched}
+  alignInstSchedule(c);render();await persistOk('مبالغ بدون واریز از جدول پرداخت حذف شدند');
 }
 function transferContract(id){
   const c=S.contracts.find(x=>x.id===id);
@@ -435,9 +546,11 @@ function scheduleHtml(c){
       range:(seriesHint||'')+(p.from?`<span class="sy-range"><span>از ${F(p.from)}</span><i aria-hidden="true"></i><span>تا ${F(p.to)}</span></span>`:''),
       rows:sortedRows,
       open:year===primary,
-      actions:canEdit?`<button type="button" class="btn-soft sm" onclick="event.stopPropagation();editYear('${c.id}','${year}')">ویرایش ${esc(p.title)}</button>
-        <button type="button" class="sm x" onclick="event.stopPropagation();deleteYear('${c.id}','${year}')">حذف سال</button>
-        <button type="button" class="btn-soft sm" onclick="event.stopPropagation();addI('${c.id}','${year}')"><span class=plus>+</span> قسط در این سال</button>`:'',
+      actions:[
+        canEdit?`<button type="button" class="btn-soft sm" onclick="event.stopPropagation();editYear('${c.id}','${year}')">ویرایش ${esc(p.title)}</button>`:'',
+        canRemoveSchedule()?`<button type="button" class="sm x" onclick="event.stopPropagation();deleteYear('${c.id}','${year}')">حذف سال</button>`:'',
+        canEdit?`<button type="button" class="btn-soft sm" onclick="event.stopPropagation();addI('${c.id}','${year}')"><span class=plus>+</span> قسط در این سال</button>`:'',
+      ].filter(Boolean).join(''),
     }));
   }
   if(lumps.length){
@@ -715,13 +828,25 @@ function previousContracts(id){
   if(!items.length)return '';
   return '<details class="file-fold"><summary>قراردادهای واگذارشده</summary>'+items.map(c=>`<div class="bank-row"><b>${esc(c.no)}</b><span>انتقال در ${F(c.transfers.filter(t=>t.from===id).at(-1).date)}</span><button onclick="go('cd','${c.id}')">تاریخچه قرارداد</button></div>`).join('')+'</details>';
 }
-document.addEventListener('pointerdown',e=>{
-  for(const menu of document.querySelectorAll('.action-menu[open]')){
-    if(menu.contains(e.target))continue;
+const POPOVER_MENU='.more-wrap[open],.action-menu[open],.stwrap[open]';
+function closePopoverMenus(except){
+  for(const menu of document.querySelectorAll(POPOVER_MENU)){
+    if(except&&(menu===except||menu.contains(except)))continue;
     menu.open=false;
   }
-});
-document.addEventListener('keydown',e=>{
-  if(e.key!=='Escape')return;
-  const menu=document.querySelector('.action-menu[open]');if(menu){menu.open=false;menu.querySelector('summary')?.focus()}
-});
+}
+if(!window.__popoverMenusBound){
+  window.__popoverMenusBound=1;
+  document.addEventListener('pointerdown',e=>{
+    const inside=e.target.closest?.('.more-wrap,.action-menu,.stwrap');
+    closePopoverMenus(inside||null);
+  },true);
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Escape')return;
+    const open=[...document.querySelectorAll(POPOVER_MENU)];
+    if(!open.length)return;
+    const menu=open.at(-1);
+    menu.open=false;
+    menu.querySelector('summary')?.focus();
+  });
+}

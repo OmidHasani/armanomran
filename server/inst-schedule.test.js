@@ -36,7 +36,7 @@ test('monthly installments stay in anniversary years and titles follow date orde
   const dated = inst.filter((i) => i.id !== 'dep' && i.id !== 'blank').sort((a, b) => a.date.localeCompare(b.date));
   assert.equal(c.scheduleAnchor, anchor);
   assert.equal(instYearOf(c, inst[0]), '');
-  assert.equal(instYearOf(c, inst.at(-1)), '12');
+  assert.equal(instYearOf(c, inst.at(-1)), '11');
   inst.at(-1).year='13';
   alignInstSchedule(c);
   assert.equal(instYearOf(c, inst.at(-1)), '13');
@@ -68,7 +68,7 @@ test('anniversary date starts the next year and year one is twelve installments'
   assert.equal(instYearOf(c, dated[12]), '2');
 });
 
-test('a duplicate month is grouped by installment count without rewriting its due date', () => {
+test('a duplicate month joins the anniversary year of its due date', () => {
   const anchor = '1405/01/10';
   const c = { inst: [] };
   for (let i = 0; i < 24; i++) c.inst.push(row(i + 1, addM(anchor, i), { amt: i < 12 ? 5000000 : 28000000 }));
@@ -76,23 +76,40 @@ test('a duplicate month is grouped by installment count without rewriting its du
   alignInstSchedule(c);
   const dated = [...c.inst].sort((a, b) => a.date.localeCompare(b.date));
   const yearOf = (n) => dated.filter((i) => instYearOf(c, i) === String(n));
-  assert.equal(dated[12].date, '1405/12/15');
-  assert.equal(yearOf(1).length, 12);
-  assert.equal(yearOf(2).length, 12);
-  assert.equal(yearOf(1).reduce((s, i) => s + i.amt, 0), 60000000);
+  assert.equal(dated.find((i) => i.id === c.inst[12].id).date, '1405/12/15');
+  assert.equal(instYearOf(c, c.inst[12]), '1');
+  assert.equal(yearOf(1).length, 13);
+  assert.equal(yearOf(2).length, 11);
 });
 
-test('changing only the day keeps the installment in the same year', () => {
+test('same-day parallel installments stay in the same anniversary year', () => {
+  const c = { inst: [] };
+  for (let i = 0; i < 12; i++) c.inst.push(row(i + 1, addM('1404/06/01', i), { amt: 22000000, series: 'a' }));
+  for (let i = 0; i < 12; i++) c.inst.push(row(100 + i, addM('1404/06/01', i), { amt: 4000000, series: 'b' }));
+  // Pretend an old counter-based align had pushed the second stack to year 5.
+  c.inst.filter((i) => i.series === 'b').forEach((i) => { i.year = '5'; });
+  alignInstSchedule(c);
+  assert.equal(c.inst.filter((i) => i.date === '1404/06/01').length, 2);
+  assert.ok(c.inst.filter((i) => i.date === '1404/06/01').every((i) => instYearOf(c, i) === '1'));
+  assert.equal(c.inst.filter((i) => instYearOf(c, i) === '1').length, 24);
+  assert.equal(c.inst.filter((i) => instYearOf(c, i) === '5').length, 0);
+});
+
+test('moving a due date across the anniversary moves its year', () => {
   const anchor = '1404/01/15';
   const c = { scheduleAnchor: anchor, inst: [] };
   for (let i = 0; i < 24; i++) c.inst.push(row(i + 1, addM(anchor, i)));
+  alignInstSchedule(c);
   const target = c.inst[12];
   target.date = '1405/01/20';
+  alignInstSchedule(c);
   assert.equal(instYearOf(c, target), '2');
   target.date = '1405/01/15';
+  alignInstSchedule(c);
   assert.equal(instYearOf(c, target), '2');
   target.date = '1406/01/15';
-  assert.equal(instYearOf(c, target), '2');
+  alignInstSchedule(c);
+  assert.equal(instYearOf(c, target), '3');
 });
 
 test('deleting the first year preserves the anniversary of remaining installments',()=>{
@@ -167,6 +184,7 @@ function periodHarness(contract){
     instYearOf:context.instYearOf,stampInstYears:context.stampInstYears,
     instSeqNo:context.instSeqNo,isAutoInstTitle:context.isAutoInstTitle,
     scheduleAnchorOf:context.scheduleAnchorOf,instYearKeyFromAnchor:context.instYearKeyFromAnchor,
+    yearForPeriodDate:context.yearForPeriodDate,
     S:{contracts:[contract]},
     num:s=>Number(context.N(s))||0,
     canAct:()=>true,
@@ -192,22 +210,25 @@ function periodHarness(contract){
   };
 }
 
-test('adding a monthly period after a partial year starts at the next year',async()=>{
+test('adding a monthly period continues in anniversary years and keeps its own series',async()=>{
   const c={id:'k',date:'1405/01/25',inst:Array.from({length:11},(_,i)=>row(i+1,addM('1405/01/25',i)))};
   const {addPeriod}=periodHarness(c);
   const submit=addPeriod();
   assert.equal(await submit({first:'1405/12/10',count:174,budget:174003}),true);
   const loaded=JSON.parse(JSON.stringify(c));
   alignInstSchedule(loaded);
-  assert.equal(loaded.inst.filter(i=>i.year==='1').length,11);
-  assert.equal(loaded.inst.filter(i=>i.year==='2').length,12);
-  assert.equal(loaded.inst.find(i=>i.year==='2').date,'1405/12/10');
-  assert.equal(loaded.inst.filter(i=>i.year==='16').length,6);
-  assert.equal(loaded.inst.slice(11).reduce((sum,i)=>sum+i.amt,0),174003);
-  assert.ok(loaded.inst.slice(11).every(i=>i.series));
+  const added=loaded.inst.slice(11);
+  assert.ok(added.every(i=>i.series));
+  assert.equal(added.reduce((sum,i)=>sum+i.amt,0),174003);
+  // دوره جدید سال جدا نمی‌سازد؛ با سال‌های تقویمی برنامه هم‌تراز می‌شود.
+  assert.equal(instYearOf(loaded,added[0]),'1');
+  assert.equal(added.filter(i=>i.year==='1').length,2); // آذر و دی قبل از سالگرد
+  assert.ok(loaded.inst.filter(i=>i.year==='1').length>=13);
+  assert.equal(Math.max(...added.map(i=>Number(i.year))),Math.max(...loaded.inst.map(i=>Number(i.year)||0)));
+  assert.equal(added.at(-1).date,addM('1405/12/10',173));
 });
 
-test('overlapping monthly periods with the same due day stay separate series',async()=>{
+test('overlapping monthly periods share years and stay separate series',async()=>{
   const c={id:'k',date:'1405/08/12',inst:[],total:1e12};
   const harness=periodHarness(c);
   let submit=harness.addPeriod();
@@ -224,15 +245,23 @@ test('overlapping monthly periods with the same due day stay separate series',as
   assert.equal(c.inst.filter(i=>i.date==='1405/08/12').length,2);
   assert.equal(c.inst.filter(i=>i.date==='1405/08/12').map(i=>i.amt).sort((a,b)=>a-b).join(','),'23000000,45000000');
   alignInstSchedule(c);
-  assert.equal(c.inst.filter(i=>i.year==='1').length,12);
-  assert.equal(c.inst.filter(i=>i.year==='2').length,3);
-  assert.equal(c.inst.filter(i=>i.year==='3').length,12);
+  assert.equal(c.inst.filter(i=>i.year==='1'&&i.series===seriesA).length,12);
+  assert.equal(c.inst.filter(i=>i.year==='2'&&i.series===seriesA).length,3);
+  assert.equal(c.inst.filter(i=>i.year==='1'&&i.series===seriesB).length,12);
+  assert.equal(c.inst.filter(i=>i.year==='3').length,0);
+  assert.equal(c.inst.filter(i=>i.year==='1').length,24);
   assert.equal(harness.box.orderedSeriesIds(c).length,2);
   assert.equal(harness.box.seriesLabelOf(c,{series:seriesA}),'دوره '+context.F(1));
   assert.equal(harness.box.seriesLabelOf(c,{series:seriesB}),'دوره '+context.F(2));
   const lines=harness.box.installmentClauses(c);
   assert.ok(lines.some(t=>/دوره/.test(t)));
   assert.ok(lines.length>=2);
+  assert.ok(lines.some(t=>/۱۵ قسط ماهانه/.test(t)), lines.join(' | '));
+  assert.ok(lines.some(t=>/۱۲ قسط ماهانه/.test(t)), lines.join(' | '));
+  assert.equal(lines.filter(t=>/در یک قسط/.test(t)).length,0, lines.join(' | '));
+  const runs=harness.box.groupMonthlyRuns(c.inst.filter(context.isScheduleYearRow));
+  assert.equal(runs.length,2);
+  assert.equal(runs.map(g=>g.count).sort((a,b)=>a-b).join(','),'12,15');
 });
 
 import settlementIndex from './settlement.cjs';
@@ -266,4 +295,21 @@ test('fully paid and lump payments remain distinct',()=>{
   const plan=context.leasePlan(c,settlementIndex(),options);assert.equal(plan.lines.at(-1).type,'lump');
   c.inst.forEach(i=>i.parts=[{amt:i.amt,date:i.date}]);
   const paid=context.leasePlan(c,settlementIndex(),options);assert.equal(paid.due,0);assert.equal(paid.lines.length,0);
+});
+test('lease plan groups overlapping monthly series instead of writing one installment each',()=>{
+  const c={total:26_560_000*2,inst:[
+    {kind:'deposit',amt:1,date:'1404/03/01',parts:[{date:'1404/03/01',amt:1}]},
+    {id:'a1',series:'s1',amt:4_200_000,date:'1404/06/01'},
+    {id:'b1',series:'s2',amt:22_360_000,date:'1404/06/01'},
+    {id:'a2',series:'s1',amt:4_200_000,date:'1404/07/01'},
+    {id:'b2',series:'s2',amt:22_360_000,date:'1404/07/01'},
+    {id:'a3',series:'s1',amt:4_200_000,date:'1404/08/01'},
+    {id:'b3',series:'s2',amt:22_360_000,date:'1404/08/01'},
+  ]};
+  const plan=context.leasePlan(c,settlementIndex(),options);
+  const monthly=plan.lines.filter(l=>l.type==='monthly');
+  assert.equal(monthly.length,2, JSON.stringify(monthly));
+  assert.equal(monthly.map(l=>l.count).sort((a,b)=>a-b).join(','),'3,3');
+  assert.equal(monthly.map(l=>l.amt).sort((a,b)=>a-b).join(','),'4200000,22360000');
+  assert.equal(monthly.every(l=>l.first==='1404/06/01'),true);
 });

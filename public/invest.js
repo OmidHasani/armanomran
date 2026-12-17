@@ -30,23 +30,51 @@
   const dots = (n = 20) => '.'.repeat(n);
   const lumpOf = (i) => (typeof isLumpInst === 'function' ? isLumpInst(i) : ((i.kind || '') === 'lump' || /الباقی|نقدی|یکجا|تسویه\s*نهایی/.test(i.title || '')));
 
+  function depositOf(i) {
+    return typeof isDepositInst === 'function'
+      ? isDepositInst(i)
+      : ((i.kind || '') === 'deposit' || /پیش.?پرداخت|قرض.?الحسنه/.test(i.title || ''));
+  }
+
   function groupUnpaid(inst) {
-    const sorted = [...(inst || [])].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-    const lumps = sorted.filter(lumpOf);
-    const paid = sorted.filter((i) => i.paid && !lumpOf(i));
-    const regs = sorted.filter((i) => !i.paid && !lumpOf(i));
-    const groups = [];
-    for (const i of regs) {
-      const last = groups[groups.length - 1];
-      if (last && last.amt === i.amt) {
-        last.items.push(i);
-        last.count += 1;
-        last.total += i.amt;
-      } else {
-        groups.push({ amt: i.amt, count: 1, total: i.amt, first: i.date, items: [i] });
-      }
-    }
-    return { paid, groups, lumps };
+    const list = [...(inst || [])];
+    const lumps = list.filter(lumpOf);
+    const paid = list.filter((i) => i.paid && !lumpOf(i));
+    const regs = list.filter((i) => !i.paid && !lumpOf(i) && !depositOf(i));
+    const unpaidDeposits = list.filter((i) => !i.paid && depositOf(i));
+    // دوره‌های هم‌پوشان را فقط با series جدا نگه دار؛ مرتب‌سازی فقط بر اساس تاریخ
+    // باعث می‌شد اقساط متناوب هر دوره «۱ قسط متوالی» نوشته شوند.
+    const groups = typeof groupMonthlyRuns === 'function'
+      ? groupMonthlyRuns(regs).map((g) => ({
+          amt: g.amt,
+          count: g.count,
+          total: g.total,
+          first: g.first,
+          series: g.series,
+          items: g.items,
+        }))
+      : (() => {
+          const out = [];
+          const sorted = [...regs].sort((a, b) =>
+            String(a.series || '').localeCompare(String(b.series || '')) ||
+            String(a.date || '').localeCompare(String(b.date || '')) ||
+            (Number(a.amt) || 0) - (Number(b.amt) || 0));
+          for (const i of sorted) {
+            const last = out[out.length - 1];
+            const d = typeof normJ === 'function' ? (normJ(i.date) || i.date) : i.date;
+            const ok = last && last.series === (i.series || '') && last.amt === i.amt && d && last.first
+              && (typeof addM === 'function' ? addM(last.first, last.count) === d : true);
+            if (ok) {
+              last.items.push(i);
+              last.count += 1;
+              last.total += Number(i.amt) || 0;
+            } else {
+              out.push({ amt: i.amt, count: 1, total: Number(i.amt) || 0, first: d, series: i.series || '', items: [i] });
+            }
+          }
+          return out;
+        })();
+    return { paid, groups, lumps, unpaidDeposits };
   }
 
   function defaultChequeNo(c) {
@@ -94,8 +122,8 @@
   }
 
   function investArt6Html(c, x) {
-    const { paid, groups, lumps } = groupUnpaid(c.inst);
-    const empty = !paid.length && !groups.length && !lumps.length;
+    const { paid, groups, lumps, unpaidDeposits = [] } = groupUnpaid(c.inst);
+    const empty = !paid.length && !groups.length && !lumps.length && !unpaidDeposits.length;
     if (empty) {
       return `<p class=art><b>۱-۶)</b> مبلغ ((------ میلیون تومان)) در تاریخ --/--/---- از حساب خانم/ آقای -------- به حساب ${esc(x.pay.name)} بانک ${esc(x.pay.bank)} به شماره پیگیری ---------؛ از سوی سرمایه‌گذار تسلیم سازنده گردید.</p>
 <p class=art><b>۲-۶)</b> مبلغ ((--------- میلیون تومان)) در تاریخ --/--/---- از حساب خانم/ آقای -------- به حساب بانک ${esc(x.pay.bank)} ${esc(x.pay.name)} به شماره پیگیری ---------؛ از سوی سرمایه‌گذار تسلیم سازنده گردید.</p>
@@ -113,6 +141,11 @@
       const when = i.pdate || i.date;
       const who = `${x.title} ${x.name}`;
       parts.push(`<p class=art><b>${F(n)}-۶)</b> مبلغ ((${esc(WW(i.amt))})) در تاریخ ${F(when)} از حساب ${esc(who)} به حساب ${esc(x.pay.name)} بانک ${esc(x.pay.bank)} به شماره پیگیری ${F(fillOr(i.ref, '---------'))}؛ از سوی سرمایه‌گذار تسلیم سازنده گردید.</p>`);
+    });
+    unpaidDeposits.forEach((i) => {
+      n += 1;
+      const when = i.date || '----/--/--';
+      parts.push(`<p class=art><b>${F(n)}-۶)</b> مبلغ ((${esc(WW(i.amt))})) را در تاریخ ${F(when)} به حساب ${esc(x.pay.name)} بانک ${esc(x.pay.bank)} تسلیم شرکت سازنده نماید.</p>`);
     });
     groups.forEach((g) => {
       n += 1;

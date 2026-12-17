@@ -40,6 +40,7 @@ const actor=()=>ME.name||S.me||ME.username||'—';
 let LEAD_DND={id:null,from:null,dirty:false};
 const can=k=>ME.role==='admin'||(ME.perms||[]).includes(k)&&permittedOperation(ME,k);
 const op=k=>permittedOperation(ME,k);
+const canRemoveSchedule=()=>canAct('cont_edit')&&op('schedule_remove');
 const canAct=k=>effectiveAccess(ME).action(k);
 const dashKind=()=>ME.dash||(ME.role==='legal'?'legal':'manage');
 const roleLabel=r=>({admin:'مدیر',staff:'کارشناس فروش',legal:'واحد حقوقی'}[r]||r);
@@ -248,45 +249,53 @@ function scheduleAnchorOf(c){
 }
 function instYearOf(c,i){
   if(!isScheduleYearRow(i))return '';
-  if(!/^[1-9]\d{0,2}$/.test(String(i.year)))alignInstSchedule(c);
+  if(!/^(early|[1-9]\d{0,2})$/.test(String(i.year)))alignInstSchedule(c);
   return String(i.year);
 }
-// Keep assigned years when dates change. Import older, unassigned rows in due-date order.
+// Year buckets follow the contract anniversary by due date — not a 12-row counter.
+// Same-day / parallel installments therefore stay in the same year.
 function alignInstSchedule(c){
   if(!Array.isArray(c?.inst))return false;
   let dirty=false;
-  const rows=c.inst.filter(isScheduleYearRow).sort((a,b)=>
-    (normJ(a.date)||'9999').localeCompare(normJ(b.date)||'9999')||
-    (instSeqNo(a.title)||Infinity)-(instSeqNo(b.title)||Infinity));
-  const counts=new Map(),pending=[];
+  const rows=c.inst.filter(isScheduleYearRow);
+  const dates=rows.map(i=>normJ(i.date)).filter(Boolean).sort();
+  const first=dates[0]||'';
+  // Keep an earlier anniversary when older years were deleted; never pull the anchor forward.
+  if(!c.scheduleAnchor&&first){c.scheduleAnchor=first;dirty=true}
+  else if(c.scheduleAnchor&&!first){delete c.scheduleAnchor;dirty=true}
+  else if(c.scheduleAnchor&&first&&normJ(first)<normJ(c.scheduleAnchor)){c.scheduleAnchor=first;dirty=true}
+  const anchor=c.scheduleAnchor||first;
   for(const row of rows){
-    const y=Number(row.year);
-    if(Number.isInteger(y)&&y>=1&&y<=999&&(counts.get(y)||0)<12){
-      counts.set(y,(counts.get(y)||0)+1);
-    }else pending.push(row);
+    const d=normJ(row.date);if(!d)continue;
+    const next=instYearKeyFromAnchor(anchor||d,d)||'1';
+    if(String(row.year)!==String(next)){row.year=String(next);dirty=true}
   }
-  const first=rows.find(i=>normJ(i.date));
-  const historicYear=first&&c.scheduleAnchor&&normJ(c.scheduleAnchor)<normJ(first.date)
-    ?Number(instYearKeyFromAnchor(c.scheduleAnchor,first.date)):1;
-  for(const row of pending){
-    let y=Number(row.year)||historicYear||1;
-    while(counts.get(y)>=12)y++;
-    row.year=String(y);
-    counts.set(y,(counts.get(y)||0)+1);
-    dirty=true;
+  const maxY=Math.max(1,...rows.map(i=>Number(i.year)||0).filter(n=>n>=1));
+  for(const row of rows){
+    if(normJ(row.date))continue;
+    const next=/^[1-9]\d{0,2}$/.test(String(row.year))?String(row.year):String(maxY);
+    if(String(row.year)!==next){row.year=next;dirty=true}
   }
-  rows.sort((a,b)=>Number(a.year)-Number(b.year));
-  rows.forEach((row,index)=>{
+  const ordered=[...rows].sort((a,b)=>
+    (Number(a.year==='early'?0:a.year)||0)-(Number(b.year==='early'?0:b.year)||0)||
+    (normJ(a.date)||'9999').localeCompare(normJ(b.date)||'9999')||
+    (Number(b.amt)||0)-(Number(a.amt)||0)||
+    (instSeqNo(a.title)||Infinity)-(instSeqNo(b.title)||Infinity)||
+    String(a.id||'').localeCompare(String(b.id||'')));
+  ordered.forEach((row,index)=>{
     if(isAutoInstTitle(row.title)&&instSeqNo(row.title)!==index+1){
       row.title='قسط '+F(index+1);dirty=true;
     }
   });
-  const anchor=scheduleAnchorOf(c);
-  if(anchor!==(c.scheduleAnchor||'')){
-    if(anchor)c.scheduleAnchor=anchor;else delete c.scheduleAnchor;
-    dirty=true;
-  }
   return dirty;
+}
+/** سال مناسب برای قسط یک دوره هم‌پوشان: سال تقویمی برنامه بر اساس سررسید */
+function yearForPeriodDate(c,date){
+  const d=normJ(date);
+  if(!d)return '1';
+  const anchor=scheduleAnchorOf(c)||d;
+  const y=instYearKeyFromAnchor(anchor,d);
+  return y&&y!=='early'?y:'1';
 }
 function stampInstYears(c){return alignInstSchedule(c)}
 function instYearParts(c,key){
@@ -2227,7 +2236,7 @@ function setI(id,k,v){if(!canAct('cont_edit'))return toast('اجازه ویرا�
 const pay=id=>{if(!canAct('pay_add')&&!canAct('pay_edit'))return toast('اجازه ثبت پرداخت ندارید');payEditor(id)};
 const editPay=id=>pay(id);
 const unpay=id=>{if(!canAct('pay_edit'))return toast('اجازه تغییر پرداخت ندارید');askConfirm({title:'لغو پرداخت',body:'وضعیت این قسط به «پرداخت‌نشده» برمی‌گردد و جریمه ثبت‌شده پاک می‌شود.',okLabel:'بله، لغو شود',danger:true},async()=>{const pair=gi(id);if(!pair)return false;pair[1].paid=false;pair[1].pdate='';pair[1].ref='';delete pair[1].parts;clearLateFields(pair[1]);render();return persistOk('وضعیت پرداخت به‌روز شد')})};
-const delI=id=>{if(!canAct('cont_edit'))return toast('اجازه ویرایش قرارداد ندارید');const pair=gi(id);if(!pair)return;const[c,i]=pair;
+const delI=id=>{if(!canRemoveSchedule())return toast('اجازه حذف اقساط را ندارید');const pair=gi(id);if(!pair)return;const[c,i]=pair;
   const paidAmt=recorded(i),list=receipts(c,i);
   if(paidAmt&&!canAct('pay_edit'))return toast('حذف قسط وصول‌شده به دسترسی ویرایش پرداخت نیاز دارد');
   askConfirm({
@@ -2410,13 +2419,24 @@ function addInstToYear(cid,yearKey){
     const date=normJ(v.date);if(!date&&v.kind==='lump'){toast('سررسید تسویه نقدی را وارد کنید');return false}
     if(!(v.amt>0)){toast('مبلغ قسط باید مثبت باشد');return false}
     const kind=v.kind||'';
-    if(!kind&&c.inst.filter(i=>instYearOf(c,i)===key).length>=12){toast('این سال ۱۲ قسط دارد. قسط جدید را در سال بعد ثبت کنید.');return false}
+    const seriesHint=kind?'':yearSeriesHint(c,key);
+    if(!kind){
+      const peers=c.inst.filter(i=>instYearOf(c,i)===key&&(seriesHint?i.series===seriesHint:true));
+      const byDate=new Map();
+      for(const i of peers){const d=normJ(i.date)||'_';byDate.set(d,(byDate.get(d)||0)+1)}
+      const parallel=[...byDate.values()].some(n=>n>1)||(typeof hasMultipleSeries==='function'&&hasMultipleSeries(c));
+      // سقف ۱۲ فقط برای برنامه ماهانه تک‌ردیفه؛ اقساط هم‌روز/چنددوره آزادند.
+      if(!parallel&&peers.length>=12){
+        toast('این سال ۱۲ قسط ماهانه دارد. برای مبلغ هم‌روز از «دوره چندماهه» استفاده کنید.');
+        return false;
+      }
+    }
     if((c.inst||[]).length>=500){toast('سقف تعداد ردیف‌ها پر است');return false}
     let title=v.title.trim();
     if(kind==='deposit')title=/پیش.پرداخت|قرض.الحسنه/.test(title)?title:(c.depositLabel||depositDefault);
     else if(kind==='lump')title=/الباقی|نقدی/.test(title)?title:'الباقی نقدی';
     if(!await confirmBudget(c,v.amt))return false;
-    const series=kind?'':yearSeriesHint(c,key);
+    const series=kind?'':seriesHint;
     const row=blankInst({title,amt:v.amt,date,kind:kind||'',...(kind?'':{year:key}),...(series?{series}:{})});
     if(String(v.latePctDaily||'').trim()!=='')row.latePctDaily=num(v.latePctDaily);
     if(kind==='deposit'){c.inst.unshift(row);c.inst.sort(compareInstRows);if(c.ed){delete c.ed.c;delete c.ed.sched}}

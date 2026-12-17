@@ -358,6 +358,24 @@ async function runSuite() {
     }
   });
 
+  await step('cdd same-day UI assets', async () => {
+    const asText = (payload) => {
+      if (typeof payload?.raw === 'string') return payload.raw;
+      if (Buffer.isBuffer(payload?.buf)) return payload.buf.toString('utf8');
+      return '';
+    };
+    const jsText = asText((await api('GET', '/cdd.js')).data);
+    const cssText = asText((await api('GET', '/cdd.css')).data);
+    assert(jsText.includes('cddDayClusterHtml'), 'cdd.js missing cluster helper');
+    assert(jsText.includes('dayg-brace'), 'cdd.js missing bracket mark');
+    assert(jsText.includes('هم‌روز'), 'cdd.js missing same-day label');
+    assert(!jsText.includes('cddSameDayRowHtml'), 'legacy same-day row helper still present');
+    assert(cssText.includes('.dayg-brace'), 'cdd.css missing brace');
+    assert(cssText.includes('.dayg-badge'), 'cdd.css missing badge');
+    assert(cssText.includes('min-width:36px'), 'pay button column room missing');
+    assert(!cssText.includes('.g-pill{'), 'legacy same-day pill css still present');
+  });
+
   await step('meta options include case kinds', async () => {
     const { data } = await api('GET', '/api/meta/options');
     assert(data.caseKinds?.some((k) => k.k === 'check'), 'check kind missing');
@@ -749,6 +767,54 @@ async function runSuite() {
     ({ version, data } = await getState());
     snapshot = structuredClone(data);
     assert(data.contracts.some((c) => c.id === ids.sale && c.type === 'sale'), 'sale missing');
+  });
+
+  await step('same-day parallel installments persist independently', async () => {
+    const due = addMonths(d, 1);
+    const twinId = uid('tw');
+    const next = structuredClone(data);
+    const c = next.contracts.find((x) => x.id === ids.sale);
+    const base = c.inst.find((i) => i.title === 'قسط ۱' && i.kind !== 'lump' && i.kind !== 'deposit');
+    assert(base, 'base installment missing');
+    base.date = due;
+    base.series = 's1';
+    base.year = '1';
+    const twinAmt = 8_000_000;
+    base.amt = Math.max(1_000_000, (Number(base.amt) || 0) - twinAmt);
+    c.inst.splice(c.inst.indexOf(base) + 1, 0, {
+      ...unpaidInst(twinId, 'قسط الحاقیه', twinAmt, due),
+      series: 's2',
+      year: '1',
+    });
+    const saved = await savePatch(version, snapshot, next);
+    version = saved.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    const got = data.contracts.find((x) => x.id === ids.sale);
+    const sameDay = (got.inst || []).filter((i) => i.date === due && i.kind !== 'deposit' && i.kind !== 'lump');
+    assert(sameDay.length >= 2, 'same-day pair missing', String(sameDay.length));
+    assert(sameDay.every((i) => String(i.year) === '1'), 'same-day years drifted');
+    assert(new Set(sameDay.map((i) => i.series).filter(Boolean)).size >= 2, 'series not preserved');
+
+    const payNext = structuredClone(data);
+    const payC = payNext.contracts.find((x) => x.id === ids.sale);
+    const twin = payC.inst.find((i) => i.id === twinId);
+    twin.parts = [{
+      id: uid('tp'), amt: twinAmt, date: d, ref: 'TWIN-' + tag,
+      owner: ids.cust3, name: 'مشتری سوم', fee: 0, note: 'هم‌روز', accountId: ids.bank,
+    }];
+    twin.paid = true;
+    twin.pdate = d;
+    twin.ref = 'TWIN-' + tag;
+    const savedPay = await savePatch(version, snapshot, payNext);
+    version = savedPay.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    const after = data.contracts.find((x) => x.id === ids.sale);
+    const paidTwin = after.inst.find((i) => i.id === twinId);
+    const sibling = after.inst.find((i) => i.id === base.id);
+    assert(paidTwin?.paid, 'same-day twin not paid');
+    assert(!sibling?.paid, 'sibling should stay unpaid');
   });
 
   await step('contract history endpoint', async () => {

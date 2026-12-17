@@ -183,7 +183,7 @@ function addPeriod(cid){
   };
   let addedRows;
   form('افزودن دوره ماهانه',[
-    dlgNote('می‌توانید دوره جدیدی با مبلغ متفاوت و موعد یکسان با اقساط فعلی ثبت کنید؛ هر دوره جداگانه شماره‌گذاری می‌شود.'),
+    dlgNote('دوره جدید با مبلغ متفاوت می‌تواند هم‌موعد اقساط فعلی باشد؛ داخل همان سال‌ها می‌ماند و فقط به‌صورت دوره جدا نشان داده می‌شود.'),
     {k:'first',l:'اولین سررسید',j:1,r:1,d:addM(lastDue||c.date,1),on:sync},
     {k:'end',l:'آخرین سررسید (در صورت تعیین بازه)',j:1,clearable:true,on:sync},
     {k:'count',l:'تعداد ماه‌ها',t:'fa',on:sync},
@@ -203,18 +203,57 @@ function addPeriod(cid){
     }
     if(!await confirmBudget(c,p.total))return false;
     const series=uid();
-    const startYear=Number(nextYearKey(c));
+    const existingYears=typeof scheduleYears==='function'?scheduleYears(c):[];
     const existingCount=c.inst.filter(isScheduleYearRow).length;
-    const rows=Array.from({length:p.n},(_,i)=>blankInst({
-      title:'قسط '+F(existingCount+i+1),
-      date:addM(p.first,i),
-      amt:p.base+(i===p.n-1?p.total%p.n:0),
-      year:String(startYear+Math.floor(i/12)),
-      series,
-    }));
+    const rows=Array.from({length:p.n},(_,i)=>{
+      const date=addM(p.first,i);
+      // دوره هم‌پوشان داخل همان سال‌های برنامه می‌ماند؛ سال جدید ساخته نمی‌شود.
+      const year=existingYears.length
+        ?(typeof yearForPeriodDate==='function'?yearForPeriodDate(c,date):'1')
+        :String(1+Math.floor(i/12));
+      return blankInst({
+        title:'قسط '+F(existingCount+i+1),
+        date,
+        amt:p.base+(i===p.n-1?p.total%p.n:0),
+        year,
+        series,
+      });
+    });
     pushInstRows(c,rows);addedRows=rows;
     return finishInstAdd(rows[0],F(p.n)+' قسط به برنامه اضافه شد');
   });
+}
+/** اقساط ماهانهٔ هم‌مبلغ هر دوره را جدا جمع می‌کند تا دوره‌های هم‌پوشان قاطی نشوند. */
+function groupMonthlyRuns(rows,{getSeries=i=>i.series||'',getDate=i=>normJ(i.date),getAmt=i=>Number(i.amt)||0}={}){
+  const seriesOrder=[];
+  for(const row of rows||[]){
+    const s=getSeries(row);
+    if(s&&!seriesOrder.includes(s))seriesOrder.push(s);
+  }
+  const rank=s=>{
+    if(!s)return seriesOrder.length+1;
+    const idx=seriesOrder.indexOf(s);
+    return idx>=0?idx:seriesOrder.length;
+  };
+  const sorted=[...(rows||[])].sort((a,b)=>
+    rank(getSeries(a))-rank(getSeries(b))||
+    String(getDate(a)||'9999').localeCompare(String(getDate(b)||'9999'))||
+    getAmt(a)-getAmt(b)||
+    String(a.id||'').localeCompare(String(b.id||''))||
+    String(a.title||'').localeCompare(String(b.title||''),'fa'));
+  const groups=[];
+  for(const row of sorted){
+    const series=getSeries(row),d=getDate(row)||'',amt=getAmt(row),year=row.year;
+    const g=groups.at(-1);
+    const continuous=!!(g&&g.series===series&&g.amt===amt&&d&&g.first&&addM(g.first,g.count)===d);
+    const undated=!!(g&&g.series===series&&g.amt===amt&&!d&&!g.first&&year===g.year);
+    if(continuous||undated){
+      g.count+=1;g.last=d||g.last;g.lastYear=year;g.total+=amt;g.items.push(row);
+    }else{
+      groups.push({series,first:d,last:d,count:1,amt,total:amt,year,lastYear:year,items:[row]});
+    }
+  }
+  return groups;
 }
 function installmentClauses(c){
   alignInstSchedule(c);
@@ -223,25 +262,20 @@ function installmentClauses(c){
     const idx=orderedSeriesIds(c).indexOf(id);
     return idx>=0?idx+1:0;
   };
-  const rows=c.inst.filter(isScheduleYearRow).sort((a,b)=>
+  const rows=c.inst.filter(isScheduleYearRow);
+  const ordered=[...rows].sort((a,b)=>
     seriesRank(a.series)-seriesRank(b.series)||
-    Number(a.year)-Number(b.year)||
-    (a.date||'9999').localeCompare(b.date||'9999')||
-    (Number(a.amt)||0)-(Number(b.amt)||0));
-  const groups=[];
-  for(const row of rows){
-    const g=groups.at(-1),d=normJ(row.date),year=row.year,series=row.series||'';
-    if(g&&g.series===series&&g.amt===row.amt&&(d&&g.first&&addM(g.first,g.count)===d||!d&&!g.first&&year===g.year)){
-      g.count++;g.last=d;g.lastYear=year;
-    }else groups.push({first:d,last:d,count:1,amt:row.amt,year,lastYear:year,series});
-  }
+    String(normJ(a.date)||'9999').localeCompare(String(normJ(b.date)||'9999'))||
+    (Number(a.amt)||0)-(Number(b.amt)||0)||
+    String(a.id||'').localeCompare(String(b.id||'')));
+  const groups=groupMonthlyRuns(ordered);
   const multiSeries=typeof hasMultipleSeries==='function'&&hasMultipleSeries(c);
   const paragraphs=[];
   for(const g of groups){
     const seriesBit=multiSeries&&g.series?(typeof seriesLabelOf==='function'?seriesLabelOf(c,{series:g.series}):'')+'، ':'';
     const label=groups.length>1&&Number(g.year)>0?seriesBit+'سال '+F(g.year)+(g.year!==g.lastYear?' تا '+F(g.lastYear):'')+'، ':seriesBit;
     const when=g.first?'، '+(g.count===1?'سررسید '+F(g.first):'از '+F(g.first)+' تا '+F(g.last)):'، تاریخ سررسید تعیین نشده است';
-    const term='مبلغ '+words(g.count*g.amt)+' تومان'+(g.count===1?' در یک قسط':' در '+F(g.count)+(g.first?' قسط ماهانه':' قسط')+'، هر قسط '+words(g.amt)+' تومان')+when+'.';
+    const term='مبلغ '+words(g.total)+' تومان'+(g.count===1?' در یک قسط':' در '+F(g.count)+(g.first?' قسط ماهانه':' قسط')+'، هر قسط '+words(g.amt)+' تومان')+when+'.';
     const previous=paragraphs.at(-1);
     if(previous&&g.year===g.lastYear&&previous.year===g.year&&previous.series===g.series)previous.text+=' '+term;
     else paragraphs.push({year:g.year===g.lastYear?g.year:null,series:g.series,text:label+term});

@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "node --test server/validate.test.js server/access.test.js server/reports.test.js server/save-flow.test.js server/inst-schedule.test.js server/http-access.test.js",
+    "test": "node --test server/validate.test.js server/access.test.js server/reports.test.js server/save-flow.test.js server/inst-schedule.test.js server/http-access.test.js scripts/cdd-ui.test.mjs",
     "smoke": "node scripts/smoke-flow.mjs",
     "test:e2e": "node scripts/e2e-full.mjs",
     "test:all": "npm test && npm run test:e2e",

@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>پرونده قرارداد — مهدی بهروزی نیا (Exact CDD)</title>
+<style>
+@font-face{font-family:Vazirmatn;src:url('../fonts/vazirmatn-arabic-400-normal.woff2') format('woff2'),url('../fonts/vazirmatn-latin-400-normal.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/vazirmatn-arabic-600-normal.woff2') format('woff2'),url('../fonts/vazirmatn-latin-600-normal.woff2') format('woff2');font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/vazirmatn-arabic-800-normal.woff2') format('woff2'),url('../fonts/vazirmatn-latin-800-normal.woff2') format('woff2');font-weight:800;font-style:normal;font-display:swap}
+@font-face{font-family:'B Nazanin';src:local('B Nazanin'),local('BNazanin'),url('../fonts/BNazanin.woff2') format('woff2'),url('../fonts/BNazanin.ttf') format('truetype');font-weight:400;font-display:swap}
+@font-face{font-family:'B Nazanin';src:local('B Nazanin Bold'),local('BNazanin Bold'),url('../fonts/BNazanin.woff2') format('woff2'),url('../fonts/BNazanin.ttf') format('truetype');font-weight:700;font-display:swap}
+:root{
+  --bg:#F8FAF9;
+  --card:#ffffff;
+  --ink:#17201E;
+  --mut:#72807B;
+  --line:#E6ECEA;
+  --side:#ffffff;
+  --side-line:#E6ECEA;
+  --side-ink:#374151;
+  --side-on:#0F766E;
+  --side-on-bg:#E4F4F1;
+  --acc:#0F766E;
+  --acc-deep:#0F766E;
+  --acc-soft:#E4F4F1;
+  --brand:#0F766E;
+  --brand-dark:#4FD1C5;
+  --soft:#E4F4F1;
+  --ok:#0F766E;
+  --ok-soft:#E4F4F1;
+  --hover:#F3F7F6;
+  --warn:#A3560B;
+  --warn-soft:#FDF2E1;
+  --bad:#B3261E;
+  --bad-soft:#FCEBE9;
+  --prio:#8a5520;
+  --prio-bg:#f4ebe0;
+  --prio-line:#e2c9ae;
+  --late:#B3261E;
+  --late-bg:#FCEBE9;
+  --late-line:#e3c4c4;
+  --in:#f3f4f6;
+  --shadow:0 1px 2px rgba(17,24,39,.04),0 4px 16px rgba(17,24,39,.04);
+  --radius:12px;
+  --radius-sm:8px;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media(prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0A0D0C;--card:#111615;--hover:#171D1B;--line:#222B28;--ink:#EAF1EF;--mut:#8A9792;
+    --side:#0A0D0C;--side-line:#222B28;--side-ink:#D1D5DB;--side-on:#4FD1C5;--side-on-bg:#13302C;
+    --acc:#4FD1C5;--acc-deep:#4FD1C5;--acc-soft:#13302C;--brand:#4FD1C5;--soft:#13302C;
+    --ok:#4FD1C5;--ok-soft:#13302C;--warn:#F0B35E;--warn-soft:#33270F;--bad:#FF8A80;--bad-soft:#3A1A18;
+    --late:#FF8A80;--late-bg:#3A1A18;--late-line:#5c2a28;--in:#171D1B;--shadow:none;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0A0D0C;--card:#111615;--hover:#171D1B;--line:#222B28;--ink:#EAF1EF;--mut:#8A9792;
+  --side:#0A0D0C;--side-line:#222B28;--side-ink:#D1D5DB;--side-on:#4FD1C5;--side-on-bg:#13302C;
+  --acc:#4FD1C5;--acc-deep:#4FD1C5;--acc-soft:#13302C;--brand:#4FD1C5;--soft:#13302C;
+  --ok:#4FD1C5;--ok-soft:#13302C;--warn:#F0B35E;--warn-soft:#33270F;--bad:#FF8A80;--bad-soft:#3A1A18;
+  --late:#FF8A80;--late-bg:#3A1A18;--late-line:#5c2a28;--in:#171D1B;--shadow:none;
+}
+html{color-scheme:light}
+html.theme-dark,html[data-theme="dark"]{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.7 Vazirmatn,Tahoma,sans-serif;-webkit-font-smoothing:antialiased}
+#main{max-width:1160px;margin:0 auto;padding:20px 18px 48px}
+
+/* Live cdd.css (selectors unchanged — page uses #main .cdd-ui) */
+/* Exact port of contract-dossier (5).html — scoped under #main .cdd-ui */
+#main .cdd-ui{
+  color-scheme:light;
+  --ink2:#46524F;--line2:#EEF2F1;--acc-ink:#FFFFFF;--info:#2A5F7E;--info-soft:#E7F0F6;--ring:rgba(15,118,110,.18);
+  max-width:1160px;margin:0 auto;padding:0 0 72px;
+  color:var(--ink);background:transparent;
+  font:14px/1.75 Vazirmatn,Tahoma,sans-serif;-webkit-font-smoothing:antialiased;
+  box-sizing:border-box;
+}
+html.theme-dark #main .cdd-ui,html[data-theme="dark"] #main .cdd-ui{color-scheme:dark;--ink2:#B5C0BD;--line2:#1A2120;--acc-ink:#06201D;--info:#8CC4E4;--info-soft:#14293A;--ring:rgba(79,209,197,.22)}
+@media(prefers-color-scheme:dark){html:not([data-theme="light"]):not(.theme-light) #main .cdd-ui{color-scheme:dark;--ink2:#B5C0BD;--line2:#1A2120;--acc-ink:#06201D;--info:#8CC4E4;--info-soft:#14293A;--ring:rgba(79,209,197,.22)}}
+/* Same canvas as the rest of the app — no separate page tint */
+#main[data-view=cd]{max-width:1160px!important;background:transparent!important}
+#main .cdd-ui *, #main .cdd-ui *::before, #main .cdd-ui *::after{box-sizing:border-box}
+#main .cdd-ui h1,#main .cdd-ui h2,#main .cdd-ui h3,#main .cdd-ui p,#main .cdd-ui dl,#main .cdd-ui dd,#main .cdd-ui dt,#main .cdd-ui ul{margin:0;padding:0}
+#main .cdd-ui button,#main .cdd-ui input,#main .cdd-ui select,#main .cdd-ui textarea{font:inherit;color:inherit}
+#main .cdd-ui button{cursor:pointer}
+#main .cdd-ui svg{flex:none;display:block}
+#main .cdd-ui :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#main .cdd-ui .num{font-variant-numeric:tabular-nums}#main .cdd-ui .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:38px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:500;font-size:13.5px;transition:background .15s,border-color .15s,transform .05s;white-space:nowrap}#main .cdd-ui .btn:hover{background:var(--hover)}#main .cdd-ui .btn:active{transform:translateY(1px)}#main .cdd-ui .btn.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:600}#main .cdd-ui .btn.pri:hover{filter:brightness(1.06)}#main .cdd-ui .btn.danger{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:600}#main .cdd-ui .btn.danger:hover{background:var(--bad);filter:brightness(1.08)}#main .cdd-ui .btn.ghost-d{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 30%,var(--line))}#main .cdd-ui .btn.icon{width:38px;padding:0}#main .cdd-ui .btn.sm{height:30px;padding:0 12px;font-size:12.5px;border-radius:8px}#main .cdd-ui .btn.xs{height:26px;width:26px;padding:0;border-radius:8px;border-color:transparent;background:none;color:var(--mut)}#main .cdd-ui .btn.xs:hover{background:var(--hover);color:var(--ink)}#main .cdd-ui .btn[disabled]{opacity:.5;pointer-events:none}#main .cdd-ui .link{background:none;border:0;padding:0;color:var(--acc);font-weight:500;font-size:13px}#main .cdd-ui .link:hover{text-decoration:underline;text-underline-offset:4px}#main .cdd-ui .crumb{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:13px;min-width:0}#main .cdd-ui .crumb button{background:none;border:0;padding:4px 0;color:var(--mut);display:inline-flex;align-items:center;gap:6px}#main .cdd-ui .crumb button:hover{color:var(--ink)}#main .cdd-ui .crumb i{font-style:normal;opacity:.5}#main .cdd-ui .crumb span{color:var(--ink2);white-space:nowrap}#main .cdd-ui .head{display:flex;gap:24px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin-bottom:32px}#main .cdd-ui .head-main{flex:1;min-width:260px}#main .cdd-ui .kicker{font-size:12.5px;color:var(--mut)}#main .cdd-ui .head h1{font-size:clamp(23px,2.6vw,29px);font-weight:700;line-height:1.45;letter-spacing:-.3px;margin-top:2px}#main .cdd-ui .head h1 small{font-size:.55em;font-weight:500;color:var(--mut);margin-inline-start:8px;letter-spacing:0}#main .cdd-ui .sub{color:var(--mut);font-size:13.5px;margin-top:2px}#main .cdd-ui .meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin-top:14px;color:var(--mut);font-size:13px}#main .cdd-ui .pill{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 12px 0 11px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:13px;color:var(--ink)}#main .cdd-ui .pill .d{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}#main .cdd-ui .pill.done .d{background:var(--mut);box-shadow:0 0 0 3px var(--line2)}#main .cdd-ui .sep{width:3px;height:3px;border-radius:50%;background:color-mix(in srgb,var(--mut) 50%,transparent)}#main .cdd-ui .flag{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:600}#main .cdd-ui .flag.bad{background:var(--bad-soft);color:var(--bad)}#main .cdd-ui .note{display:flex;gap:10px;align-items:flex-start;margin-top:16px;max-width:620px;padding:10px 14px;border-radius:12px;background:var(--hover);color:var(--ink2);font-size:13px;line-height:1.9}#main .cdd-ui .note svg{margin-top:5px;color:var(--mut)}#main .cdd-ui .head-acts{display:flex;gap:8px;align-items:center}#main .cdd-ui .pop{position:fixed;z-index:50;min-width:220px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 14px 36px rgba(0,0,0,.16)}#main .cdd-ui .pop button{display:flex;width:100%;align-items:center;gap:10px;text-align:start;background:none;border:0;padding:9px 12px;border-radius:8px;font-size:13.5px}#main .cdd-ui .pop button:hover{background:var(--hover)}#main .cdd-ui .pop .x{color:var(--bad)}#main .cdd-ui .pop hr{border:0;border-top:1px solid var(--line2);margin:4px 6px}#main .cdd-ui .grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:28px;align-items:start}#main .cdd-ui .main{min-width:0;display:grid;gap:24px}#main .cdd-ui .side{display:grid;gap:16px}#main .cdd-ui .card{background:var(--card);border:1px solid var(--line);border-radius:18px}#main .cdd-ui .sum{padding:24px}#main .cdd-ui .lbl{font-size:12px;color:var(--mut)}#main .cdd-ui .big{font-size:26px;font-weight:700;letter-spacing:-.4px;line-height:1.4;margin-top:2px;white-space:nowrap}#main .cdd-ui .big small{font-size:13px;font-weight:500;color:var(--mut);margin-inline-start:5px;letter-spacing:0}#main .cdd-ui .bar2{height:5px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:16px}#main .cdd-ui .bar2 i{display:block;height:100%;background:var(--acc);border-radius:99px;transition:width .4s}#main .cdd-ui .two{display:flex;justify-content:space-between;gap:12px;margin-top:10px;font-size:12.5px;color:var(--mut)}#main .cdd-ui .two b{color:var(--ink2);font-weight:500}#main .cdd-ui .dl{margin-top:18px;border-top:1px solid var(--line2);display:grid}#main .cdd-ui .dl>div{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 0;border-top:1px solid var(--line2)}#main .cdd-ui .dl>div:first-child{border-top:0}#main .cdd-ui .dl dt{color:var(--mut);font-size:13px;white-space:nowrap}#main .cdd-ui .dl dd{font-weight:500;font-size:13.5px;text-align:end;min-width:0}#main .cdd-ui .dl dd.bad{color:var(--bad);font-weight:600}#main .cdd-ui .dl a{color:var(--ink);text-decoration:none}#main .cdd-ui .dl a:hover{color:var(--acc)}#main .cdd-ui .blk{padding:22px 24px}#main .cdd-ui .blk-h{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12.5px;font-weight:600;color:var(--mut);margin-bottom:6px}#main .cdd-ui .blk-h small{font-weight:400}#main .cdd-ui .buyer{display:flex;gap:12px;align-items:center;margin-bottom:6px}#main .cdd-ui .av{width:42px;height:42px;border-radius:50%;background:var(--acc-soft);color:var(--acc);display:grid;place-items:center;font-weight:700;font-size:16px;flex:none}#main .cdd-ui .buyer b{display:block;font-weight:600;line-height:1.5}#main .cdd-ui .buyer a{font-size:13px;color:var(--mut);text-decoration:none}#main .cdd-ui .buyer a:hover{color:var(--acc)}#main .cdd-ui .fl{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line2)}#main .cdd-ui .fl:first-of-type{border-top:0}#main .cdd-ui .fl-ic{width:34px;height:34px;border-radius:10px;background:var(--info-soft);color:var(--info);display:grid;place-items:center;flex:none}#main .cdd-ui .fl-tx{flex:1;min-width:0}#main .cdd-ui .fl-tx a{display:block;font-weight:500;font-size:13.5px;color:var(--ink);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#main .cdd-ui .fl-tx a:hover{color:var(--acc)}#main .cdd-ui .fl-tx small{color:var(--mut);font-size:12px}#main .cdd-ui .hrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line2);font-size:13.5px}#main .cdd-ui .hrow:first-of-type{border-top:0}#main .cdd-ui .sel{width:100%;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 12px;font-size:13.5px;outline:none}#main .cdd-ui .sel:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--ring)}#main .cdd-ui .sw{position:relative;display:inline-block;width:38px;height:22px;flex:none}#main .cdd-ui .sw input{appearance:none;-webkit-appearance:none;width:100%;height:100%;margin:0;border-radius:99px;background:var(--line);cursor:pointer;transition:.2s;border:0}#main .cdd-ui .sw input::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:.2s}#main .cdd-ui .sw input:checked{background:var(--acc)}#main .cdd-ui .sw input:checked::after{inset-inline-start:19px}#main .cdd-ui .seg{display:inline-flex;gap:2px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:12px}#main .cdd-ui .seg button{height:34px;padding:0 18px;border:0;border-radius:9px;background:none;color:var(--mut);font-weight:600;font-size:13.5px;transition:.15s;display:inline-flex;align-items:center;gap:8px}#main .cdd-ui .seg button:hover{color:var(--ink)}#main .cdd-ui .seg button.cur{background:var(--ink);color:var(--bg)}#main .cdd-ui .seg small{font-weight:500;opacity:.7;font-size:12px}#main .cdd-ui .seg.mini{padding:3px;border-radius:10px}#main .cdd-ui .seg.mini button{height:28px;padding:0 12px;font-size:12.5px;border-radius:8px}#main .cdd-ui .pane{display:none}#main .cdd-ui .pane.on{display:grid;gap:24px}#main .cdd-ui .sch-h{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:20px 24px}#main .cdd-ui .sch-h h2{font-size:16px;font-weight:700}#main .cdd-ui .sch-h h2 small{font-size:12.5px;font-weight:400;color:var(--mut);margin-inline-start:8px}#main .cdd-ui .tools{display:flex;align-items:center;gap:8px}#main .cdd-ui .sec-t{display:flex;justify-content:space-between;align-items:center;padding:14px 24px 8px;font-size:12.5px;font-weight:600;color:var(--mut);border-top:1px solid var(--line2)}#main .cdd-ui .sec-t small{font-weight:400;font-size:12px}#main .cdd-ui .sec-t.first{border-top:0;padding-top:4px}#main .cdd-ui .fd{color:var(--mut);font-size:12.5px;line-height:1.8}#main .cdd-ui .yr{border-top:1px solid var(--line2)}#main .cdd-ui .yr-h{display:flex;align-items:center;gap:4px;padding-inline-end:12px}#main .cdd-ui .yr-t{flex:1;min-width:0;display:grid;grid-template-columns:20px minmax(0,1fr) 150px 140px;gap:16px;align-items:center;padding:16px 12px 16px 12px;padding-inline-start:24px;background:none;border:0;text-align:start;transition:background .15s}#main .cdd-ui .yr-t:hover{background:var(--hover)}#main .cdd-ui .yr-t .cv{color:var(--mut);transition:transform .18s}#main .cdd-ui .yr.on .yr-t .cv{transform:rotate(-90deg)}#main .cdd-ui .yr-t b{font-weight:600;font-size:14.5px}#main .cdd-ui .yr-t small{display:block;color:var(--mut);font-size:12.5px;line-height:1.6}#main .cdd-ui .prg{display:block}#main .cdd-ui .prg .b{display:block;height:4px;border-radius:99px;background:var(--line);overflow:hidden}#main .cdd-ui .prg .b i{display:block;height:100%;background:var(--acc);border-radius:99px}#main .cdd-ui .prg small{margin-top:5px;font-size:12px}#main .cdd-ui .yr-m{text-align:end}#main .cdd-ui .yr-m b{display:block;font-size:14px;font-weight:600;line-height:1.6}#main .cdd-ui .yr-m small{font-size:11.5px}#main .cdd-ui .yr-body{display:none;background:transparent}#main .cdd-ui .yr.on .yr-body{display:block}#main .cdd-ui .ir{display:grid;grid-template-columns:34px minmax(0,1.05fr) minmax(0,1fr) 118px 96px;gap:16px;align-items:center;padding:14px 24px;border-top:1px solid var(--line2);cursor:pointer;transition:background .15s;outline-offset:-2px}#main .cdd-ui .ir:hover{background:var(--hover)}#main .cdd-ui .ir.top{background:none}#main .cdd-ui .ir.sel-open{background:var(--hover)}#main .cdd-ui .no{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:12.5px;font-weight:600;border:1.5px dashed color-mix(in srgb,var(--mut) 55%,transparent);color:var(--mut);background:var(--card)}#main .cdd-ui .no.settled{background:var(--acc-soft);border:0;color:var(--acc)}#main .cdd-ui .no.partial{background:var(--warn-soft);border:0;color:var(--warn)}#main .cdd-ui .no.overdue{background:var(--bad-soft);border:0;color:var(--bad)}#main .cdd-ui .ir-tx b{display:block;font-weight:600;font-size:14px;line-height:1.6}#main .cdd-ui .ir-tx small{display:block;color:var(--mut);font-size:12.5px;line-height:1.6}#main .cdd-ui .ir-am b{display:block;font-weight:600;font-size:14px;line-height:1.6;white-space:nowrap}#main .cdd-ui .ir-am b em{font-style:normal;font-size:12px;font-weight:400;color:var(--mut);margin-inline-start:4px}#main .cdd-ui .ir-am small{display:block;font-size:12px;color:var(--mut);line-height:1.6}#main .cdd-ui .ir-am small.bad{color:var(--bad)}#main .cdd-ui .ir-am small.ok{color:var(--acc)}#main .cdd-ui .bd{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}#main .cdd-ui .bd.settled{background:var(--acc-soft);color:var(--acc)}#main .cdd-ui .bd.partial{background:var(--warn-soft);color:var(--warn)}#main .cdd-ui .bd.overdue{background:var(--bad-soft);color:var(--bad)}#main .cdd-ui .bd.pending{background:var(--hover);color:var(--ink2);border:1px solid var(--line)}#main .cdd-ui .ir-ac{text-align:end}#main .cdd-ui .ir-ac .ch{color:var(--mut);opacity:.6}#main .cdd-ui .ir-d{display:none;padding:2px 24px 18px;padding-inline-start:74px;border-top:0}#main .cdd-ui .ir-d.on{display:block}#main .cdd-ui .rcs{background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:2px 16px}#main .cdd-ui .rc{display:flex;justify-content:space-between;gap:14px;align-items:center;padding:11px 0;border-top:1px solid var(--line2)}#main .cdd-ui .rc:first-child{border-top:0}#main .cdd-ui .rc b{font-weight:600;font-size:13.5px}#main .cdd-ui .rc small{display:block;color:var(--mut);font-size:12px;line-height:1.7}#main .cdd-ui .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}#main .cdd-ui .acts .sp{flex:1}#main .cdd-ui .mv{display:grid;grid-template-columns:36px minmax(0,1fr) auto auto;gap:16px;align-items:center;padding:16px 24px;border-top:1px solid var(--line2)}#main .cdd-ui .mv-ic{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--acc-soft);color:var(--acc)}#main .cdd-ui .mv-ic.out{background:var(--warn-soft);color:var(--warn)}#main .cdd-ui .mv-ic.cost{background:var(--info-soft);color:var(--info)}#main .cdd-ui .mv-tx b{display:block;font-weight:600;font-size:14px;line-height:1.6}#main .cdd-ui .mv-tx small{display:block;color:var(--mut);font-size:12.5px;line-height:1.6}#main .cdd-ui .mv-am{text-align:end;white-space:nowrap}#main .cdd-ui .mv-am b{display:block;font-weight:600;font-size:14px}#main .cdd-ui .mv-am b em{font-style:normal;font-size:12px;font-weight:400;color:var(--mut);margin-inline-start:4px}#main .cdd-ui .mv-am small{display:block;font-size:12px;color:var(--mut)}#main .cdd-ui .empty-r{padding:14px 24px 18px;color:var(--mut);font-size:13px}#main .cdd-ui .add-r{display:flex;padding:8px 24px 18px}#main .cdd-ui .tl{padding:6px 24px}#main .cdd-ui .ev{position:relative;padding-inline-start:56px;min-width:0}#main .cdd-ui .ev::before{content:"";position:absolute;inset-inline-start:17px;top:58px;bottom:-16px;width:2px;border-radius:2px;background:var(--line)}#main .cdd-ui .ev:last-child::before{display:none}#main .cdd-ui .ev .ic{position:absolute;inset-inline-start:0;top:20px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--hover);color:var(--ink2);border:1px solid var(--line);z-index:1}#main .cdd-ui .ev.pay .ic{background:var(--acc-soft);color:var(--acc);border-color:transparent}#main .cdd-ui .ev.cost .ic{background:var(--info-soft);color:var(--info);border-color:transparent}#main .cdd-ui .ev.warn .ic{background:var(--warn-soft);color:var(--warn);border-color:transparent}#main .cdd-ui .ev.bad .ic{background:var(--bad-soft);color:var(--bad);border-color:transparent}#main .cdd-ui .ev-in{padding:20px 0}#main .cdd-ui .ev+.ev .ev-in{border-top:1px solid var(--line2)}#main .cdd-ui .ev-h{display:flex;align-items:baseline;gap:12px;justify-content:space-between}#main .cdd-ui .ev-h b{font-weight:600;font-size:14.5px;line-height:1.7}#main .cdd-ui .ev-h time{color:var(--mut);font-size:12px;white-space:nowrap}#main .cdd-ui .ev-by{color:var(--mut);font-size:12.5px;margin-top:1px}
+
+@media(max-width:1000px){#main .cdd-ui .grid{grid-template-columns:minmax(0,1fr);gap:20px}#main .cdd-ui .side{display:contents}#main .cdd-ui .side .sum{order:-1}#main .cdd-ui .side .blk-card{order:1}
+}
+@media(max-width:760px){#main .cdd-ui .ir{grid-template-columns:34px minmax(0,1fr) auto;grid-template-areas:"no tx ac" "no am bd";gap:4px 14px;padding:14px 18px}#main .cdd-ui .ir>.no{grid-area:no;align-self:start}#main .cdd-ui .ir>.ir-tx{grid-area:tx}#main .cdd-ui .ir>.ir-am{grid-area:am}#main .cdd-ui .ir>.bd{grid-area:bd;justify-self:end}#main .cdd-ui .ir>.ir-ac{grid-area:ac}#main .cdd-ui .ir-d{padding-inline-start:18px;padding-inline-end:18px}#main .cdd-ui .yr-t{grid-template-columns:20px minmax(0,1fr) auto;gap:12px;padding-inline-start:18px}#main .cdd-ui .yr-t .prg{display:none}#main .cdd-ui .mv{grid-template-columns:36px minmax(0,1fr) auto;padding:16px 18px}#main .cdd-ui .mv>.btn{display:none}#main .cdd-ui .sec-t,#main .cdd-ui .sch-h{padding-inline:18px}#main .cdd-ui .add-r,#main .cdd-ui .empty-r{padding-inline:18px}
+}
+@media(max-width:560px){#main .cdd-ui .head-acts{width:100%}#main .cdd-ui .head-acts .pri{flex:1}#main .cdd-ui .sum,#main .cdd-ui .blk{padding:20px}#main .cdd-ui .big{font-size:23px}#main .cdd-ui .tl{padding:4px 18px}#main .cdd-ui .ev{padding-inline-start:50px}#main .cdd-ui .ev .ic{width:32px;height:32px}#main .cdd-ui .ev::before{inset-inline-start:15px;top:54px}
+  
+  
+  
+  
+}#main .cdd-ui .note{background:none;padding:0;margin-top:12px;max-width:640px;font-size:12.5px;color:var(--mut);line-height:1.9}#main .cdd-ui .note svg{margin-top:6px}#main .cdd-ui .focus{display:flex;align-items:center;gap:14px;padding:16px 20px;border-radius:16px;background:var(--hover);border:1px solid var(--line2)}#main .cdd-ui .focus.bad{background:var(--bad-soft);border-color:transparent}#main .cdd-ui .focus.ok{background:var(--acc-soft);border-color:transparent}#main .cdd-ui .fc-ic{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--card);color:var(--ink2);flex:none}#main .cdd-ui .focus.bad .fc-ic{color:var(--bad)}#main .cdd-ui .focus.ok .fc-ic{color:var(--acc)}#main .cdd-ui .fc-tx{flex:1;min-width:0}#main .cdd-ui .fc-tx b{display:block;font-weight:600;font-size:14.5px;line-height:1.6}#main .cdd-ui .fc-tx small{display:block;color:var(--ink2);opacity:.8;font-size:12.5px;line-height:1.6}#main .cdd-ui .focus.bad .fc-tx b{color:var(--bad)}#main .cdd-ui .ir{grid-template-columns:34px minmax(0,1fr) auto 112px;gap:16px;padding:11px 24px}#main .cdd-ui .stg.on svg{transform:rotate(180deg)}#main .cdd-ui .ir-ac{display:flex;justify-content:flex-end}#main .cdd-ui .ir .hov{opacity:0;transition:opacity .15s}#main .cdd-ui .ir:hover .hov,#main .cdd-ui .ir:focus-within .hov,#main .cdd-ui .ir.sel-open .hov{opacity:1}#main .cdd-ui .ir.done .ir-tx b{font-weight:500;color:var(--ink2)}#main .cdd-ui .ir.done .ir-am b{font-weight:500;color:var(--mut)}#main .cdd-ui .ir.done .ir-tx small{opacity:.8}#main .cdd-ui .tg{font-weight:600}#main .cdd-ui .tg.bad{color:var(--bad)}#main .cdd-ui .tg.warn{color:var(--warn)}#main .cdd-ui .yr-t{grid-template-columns:20px minmax(0,1fr) auto;gap:14px}#main .cdd-ui .yr-t small{font-size:12px}#main .cdd-ui .stg{display:flex;align-items:center;gap:8px;width:100%;padding:11px 24px;padding-inline-start:68px;border:0;border-top:1px solid var(--line2);background:none;color:var(--mut);font-size:12.5px;text-align:start}#main .cdd-ui .stg:hover{background:var(--hover);color:var(--ink)}#main .cdd-ui .stg svg{transition:transform .18s}#main .cdd-ui .stg.on svg{transform:rotate(-90deg)}#main .cdd-ui .chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#main .cdd-ui .fch{height:32px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:none;font-size:13px;color:var(--ink2);display:inline-flex;align-items:center;gap:7px}#main .cdd-ui .fch small{color:var(--mut);font-size:12px}#main .cdd-ui .fch:hover{background:var(--hover)}#main .cdd-ui .fch.cur{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:600}#main .cdd-ui .fch.cur small{color:inherit;opacity:.7}#main .cdd-ui .tx-sum{display:flex;gap:18px;flex-wrap:wrap;padding:0 24px 14px;font-size:12.5px;color:var(--mut)}#main .cdd-ui .tx-sum b{color:var(--ink2);font-weight:500}#main .cdd-ui .mv{grid-template-columns:36px minmax(0,1fr) auto;cursor:pointer;width:100%;background:none;border-inline:0;border-bottom:0;text-align:start;transition:background .15s}#main .cdd-ui .mv:hover{background:var(--hover)}#main .cdd-ui .lk-card{padding:8px}#main .cdd-ui .lk-top{display:flex;gap:12px;align-items:center;padding:14px 16px 12px}#main .cdd-ui .lk-top b{display:block;font-weight:600;line-height:1.5}#main .cdd-ui .lk-top a{font-size:13px;color:var(--mut);text-decoration:none}#main .cdd-ui .lk-top a:hover{color:var(--acc)}#main .cdd-ui .lk{display:flex;align-items:center;gap:12px;width:100%;padding:12px 16px;border:0;border-top:1px solid var(--line2);background:none;border-radius:0;text-align:start;font-size:13.5px;transition:background .15s}#main .cdd-ui .lk:last-child{border-radius:0 0 12px 12px}#main .cdd-ui .lk:hover{background:var(--hover)}#main .cdd-ui .lk .lk-ic{width:32px;height:32px;border-radius:10px;background:var(--hover);color:var(--ink2);display:grid;place-items:center;flex:none}#main .cdd-ui .lk span.t{flex:1;min-width:0}#main .cdd-ui .lk small{color:var(--mut);font-size:12px;display:block;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#main .cdd-ui .lk .cv{color:var(--mut);opacity:.6}#main .cdd-ui .hc{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line2);font-size:13.5px}#main .cdd-ui .hc:first-child{border-top:0}#main .cdd-ui .hc .ck{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;border:1.5px dashed color-mix(in srgb,var(--mut) 55%,transparent);color:transparent;flex:none}#main .cdd-ui .hc .ck.on{background:var(--acc);border:0;color:var(--acc-ink)}#main .cdd-ui .hc span.l{display:flex;align-items:center;gap:10px}
+
+@media(max-width:760px){#main .cdd-ui .ir{grid-template-columns:34px minmax(0,1fr) auto;gap:2px 14px;padding:13px 18px}#main .cdd-ui .ir>.ir-ac{display:none}#main .cdd-ui .stg{padding-inline:18px;padding-inline-start:18px}#main .cdd-ui .focus{padding:14px 16px;flex-wrap:wrap}#main .cdd-ui .focus .btn{width:100%}#main .cdd-ui .tx-sum{padding-inline:18px}
+}#main .cdd-ui .ins-t{display:grid;grid-template-columns:34px minmax(0,1fr) auto 20px;gap:16px;align-items:center;width:100%;padding:16px 24px;background:none;border:0;border-top:1px solid var(--line2);text-align:start;transition:background .15s}#main .cdd-ui .ins-t:hover{background:var(--hover)}#main .cdd-ui .ins-ic{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--info-soft);color:var(--info)}#main .cdd-ui .ins-t b{display:block;font-weight:600;font-size:14.5px;line-height:1.6}#main .cdd-ui .ins-t small{display:block;color:var(--mut);font-size:12.5px;line-height:1.6}#main .cdd-ui .ins-m{text-align:end}#main .cdd-ui .ins-m b{font-size:14px}#main .cdd-ui .ins-t .cv{color:var(--mut);transition:transform .2s}#main .cdd-ui .ins-t.on .cv{transform:rotate(-90deg)}#main .cdd-ui .ins-bar{height:4px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:8px;max-width:260px}#main .cdd-ui .ins-bar i{display:block;height:100%;background:var(--acc);border-radius:99px}#main .cdd-ui .ins-body{border-top:1px solid var(--line2)}#main .cdd-ui .ins-body .yr:first-child{border-top:0}#main .cdd-ui .fp{background:transparent;overflow:visible;opacity:1;transform:none;padding:0}#main .cdd-ui .fp-in{max-width:900px;margin:0 auto;padding:clamp(16px,3vw,32px) clamp(16px,3vw,32px) calc(80px + env(safe-area-inset-bottom,0px))}#main .cdd-ui .fp-bar{display:flex;align-items:center;gap:14px;margin-bottom:28px}#main .cdd-ui .fp-cr{color:var(--mut);font-size:13px}#main .cdd-ui .fp-cr i{font-style:normal;opacity:.5;margin:0 6px}#main .cdd-ui .fp-h{font-size:clamp(23px,2.6vw,29px);font-weight:700;letter-spacing:-.3px;line-height:1.45}#main .cdd-ui .fp-s{color:var(--mut);font-size:13.5px;margin-top:2px;margin-bottom:26px}#main .cdd-ui .fp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}#main .cdd-ui .fp-card{padding:22px 24px}#main .cdd-ui .fp-card h3{font-size:13px;font-weight:600;color:var(--mut)}#main .cdd-ui .fp-card .dl{margin-top:8px}#main .cdd-ui .fp-hero{display:flex;align-items:center;gap:16px;padding:22px 24px;margin-bottom:16px;flex-wrap:wrap}#main .cdd-ui .fp-hero .av{width:56px;height:56px;font-size:21px}#main .cdd-ui .fp-hero b{display:block;font-size:18px;font-weight:700;line-height:1.5}#main .cdd-ui .fp-hero b span{font-weight:400;color:var(--mut);font-size:14px}#main .cdd-ui .fp-hero a{color:var(--mut);text-decoration:none;font-size:14px}#main .cdd-ui .fp-hero a:hover{color:var(--acc)}#main .cdd-ui .fp-hero .grow{flex:1}#main .cdd-ui .ff{display:flex;align-items:center;gap:14px;padding:16px 24px;border-top:1px solid var(--line2)}#main .cdd-ui .ff:first-child{border-top:0}#main .cdd-ui .ff .fl-ic{width:40px;height:40px;border-radius:12px}#main .cdd-ui .ff b{display:block;font-weight:500;font-size:14px;line-height:1.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#main .cdd-ui .ff small{display:block;color:var(--mut);font-size:12.5px}#main .cdd-ui .ff .fl-tx{flex:1;min-width:0}#main .cdd-ui .ff .cat{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:99px;background:var(--hover);color:var(--ink2);font-size:12px;white-space:nowrap}#main .cdd-ui .fp-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:18px 24px;border-bottom:1px solid var(--line2)}#main .cdd-ui .cost-r{display:grid;grid-template-columns:24px minmax(0,1fr) 170px;gap:14px;align-items:center;padding:12px 24px;border-top:1px solid var(--line2)}#main .cdd-ui .cost-r:first-of-type{border-top:0}#main .cdd-ui .cost-r input[type=text]{height:36px;width:100%;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card);text-align:end;outline:none}#main .cdd-ui .cost-r input[type=text]:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--ring)}#main .cdd-ui .cost-r input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}#main .cdd-ui .fp-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 24px;border-top:1px solid var(--line2);background:color-mix(in srgb,var(--hover) 60%,transparent);border-radius:0 0 18px 18px;font-size:13px;color:var(--mut)}#main .cdd-ui .fp-foot b{color:var(--ink);font-weight:600}
+@media(max-width:760px){#main .cdd-ui .ins-t{grid-template-columns:34px minmax(0,1fr) 20px;padding:14px 18px}#main .cdd-ui .ins-t .ins-m{display:none}#main .cdd-ui .fp-grid{grid-template-columns:1fr}#main .cdd-ui .cost-r{grid-template-columns:24px minmax(0,1fr) 120px;padding-inline:16px}#main .cdd-ui .ff{padding-inline:16px;flex-wrap:wrap}#main .cdd-ui .ff .cat{display:none}
+}#main .cdd-ui .ir,#main .cdd-ui .ins-t,#main .cdd-ui .yr-h{display:grid;grid-template-columns:34px minmax(0,1fr) 176px 112px;gap:16px;align-items:center;padding-inline:24px}#main .cdd-ui .ir{padding-block:11px}#main .cdd-ui .ins-t{padding-block:16px}#main .cdd-ui .yr-h{padding-block:14px;cursor:pointer;border:0;background:none;transition:background .15s}#main .cdd-ui .yr-h:hover{background:var(--hover)}#main .cdd-ui .yr-h .cv{display:grid;place-items:center;width:34px;height:34px;color:var(--mut);transition:transform .18s}#main .cdd-ui .yr.on .yr-h .cv{transform:rotate(-90deg)}#main .cdd-ui .yr-tx b{font-weight:600;font-size:14.5px}#main .cdd-ui .yr-tx small{display:block;color:var(--mut);font-size:12px;line-height:1.6}#main .cdd-ui .yr-k{justify-self:end}#main .cdd-ui .ir-am,#main .cdd-ui .ins-m,#main .cdd-ui .yr-m,#main .cdd-ui .mv-am{text-align:end}#main .cdd-ui .ir-am b,#main .cdd-ui .ins-m b,#main .cdd-ui .yr-m b,#main .cdd-ui .mv-am b{display:block;font-weight:600;font-size:14px;line-height:1.6;white-space:nowrap}#main .cdd-ui .ir.done .ir-am b{font-weight:500}#main .cdd-ui .ir-am b em,#main .cdd-ui .ins-m b em,#main .cdd-ui .yr-m b em,#main .cdd-ui .mv-am b em{font-style:normal;font-size:12px;font-weight:400;color:var(--mut);margin-inline-start:4px}#main .cdd-ui .ir-am small,#main .cdd-ui .ins-m small,#main .cdd-ui .yr-m small{display:block;font-size:12px;color:var(--mut);line-height:1.6}#main .cdd-ui .ins-t .cv{justify-self:end;margin-inline-end:6px}#main .cdd-ui .ir-ac .ch{margin-inline-end:6px}#main .cdd-ui .mv{grid-template-columns:36px minmax(0,1fr) 176px 112px;gap:16px;padding-inline:24px}#main .cdd-ui .mv-ch{justify-self:end;margin-inline-end:6px;color:var(--mut);opacity:.5;transition:.15s}#main .cdd-ui .mv:hover .mv-ch{opacity:1;color:var(--acc)}
+@media(max-width:760px){#main .cdd-ui .ir,#main .cdd-ui .ins-t,#main .cdd-ui .yr-h,#main .cdd-ui .mv{grid-template-columns:34px minmax(0,1fr) auto;gap:2px 14px;padding-inline:18px}#main .cdd-ui .yr-h{grid-template-columns:34px minmax(0,1fr) auto auto}#main .cdd-ui .ins-t .ins-m{display:none}#main .cdd-ui .ir>.ir-ac,#main .cdd-ui .mv-ch{display:none}#main .cdd-ui .yr-m small{display:none}
+}#main .cdd-ui .ir,#main .cdd-ui .ins-t,#main .cdd-ui .yr-h{grid-template-columns:34px minmax(0,1fr) 150px 80px}#main .cdd-ui .mv{grid-template-columns:36px minmax(0,1fr) 150px 80px}#main .cdd-ui .ir-ac .btn.sm{padding:0 10px}#main .cdd-ui .ir-ac .ch,#main .cdd-ui .ins-t .cv,#main .cdd-ui .mv-ch{margin-inline-end:2px}#main .cdd-ui .sec-t{padding:16px 24px 10px;border-top:1px solid var(--line2)}#main .cdd-ui .sch-h+.sec-t{border-top:1px solid var(--line2)}
+@media(max-width:760px){#main .cdd-ui .ir,#main .cdd-ui .ins-t,#main .cdd-ui .yr-h,#main .cdd-ui .mv{grid-template-columns:34px minmax(0,1fr) auto;gap:2px 14px;padding-inline:18px}#main .cdd-ui .yr-h{grid-template-columns:34px minmax(0,1fr) auto auto}#main .cdd-ui .sec-t{padding-inline:18px}
+}}
+
+#main .cdd-ui .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:38px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:500;font-size:13.5px;transition:background .15s,border-color .15s,transform .05s;box-shadow:none;white-space:nowrap}
+#main .cdd-ui .btn:hover{background:var(--hover);border-color:var(--line);color:var(--ink);opacity:1}
+#main .cdd-ui .btn:active{transform:translateY(1px)}
+#main .cdd-ui .btn.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:600}
+#main .cdd-ui .btn.pri:hover{filter:brightness(1.06);background:var(--acc);color:var(--acc-ink);opacity:1}
+#main .cdd-ui .btn.danger{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:600}
+#main .cdd-ui .btn.ghost-d{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 30%,var(--line))}
+#main .cdd-ui .btn.icon{width:38px;padding:0}
+#main .cdd-ui .btn.sm{height:30px;padding:0 12px;font-size:12.5px;border-radius:8px}
+#main .cdd-ui .btn.xs{height:26px;width:26px;padding:0;border-radius:8px;border-color:transparent;background:none;color:var(--mut);box-shadow:none}
+#main .cdd-ui .btn.xs:hover{background:var(--hover);color:var(--ink)}
+#main .cdd-ui .btn[disabled]{opacity:.5;pointer-events:none}
+#main .cdd-ui .card{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:none;color:var(--ink);overflow:hidden}
+#main .cdd-ui .grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:28px;align-items:start}
+#main .cdd-ui .main{min-width:0;display:grid;gap:24px}
+#main .cdd-ui .crumb{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:13px;min-width:0;margin-bottom:28px}
+#main .cdd-ui .crumb button{background:none;border:0;padding:4px 0;color:var(--mut);display:inline-flex;align-items:center;gap:6px;box-shadow:none}
+#main .cdd-ui .crumb button:hover{color:var(--ink);background:none}
+#main .cdd-ui .crumb i{font-style:normal;opacity:.5}
+#main .cdd-ui .crumb span{color:var(--ink2);white-space:nowrap}
+#main .cdd-ui .link{background:none;border:0;padding:0;color:var(--acc);font-weight:500;font-size:13px;box-shadow:none}
+#main .cdd-ui .link:hover{text-decoration:underline;text-underline-offset:4px;background:none}
+#main .cdd-ui .pop{position:absolute;z-index:50;min-width:220px;inset-inline-end:0;top:calc(100% + 6px);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 14px 36px rgba(0,0,0,.16)}
+#main .cdd-ui .pop button{display:flex;width:100%;align-items:center;gap:10px;text-align:start;background:none;border:0;padding:9px 12px;border-radius:8px;font-size:13.5px;color:var(--ink);box-shadow:none}
+#main .cdd-ui .pop button:hover{background:var(--hover)}
+#main .cdd-ui .pop .x{color:var(--bad)}
+#main .cdd-ui .pop hr{border:0;border-top:1px solid var(--line2);margin:4px 6px}
+#main .cdd-ui details.more-wrap{position:relative}
+#main .cdd-ui details.more-wrap>summary{list-style:none;cursor:pointer}
+#main .cdd-ui details.more-wrap>summary::-webkit-details-marker{display:none}
+#main .cdd-ui details.more-wrap:not([open]) .pop{display:none}
+#main .cdd-ui .file-fold{border:0!important;background:transparent!important;margin:0!important;padding:0!important;border-radius:0!important;box-shadow:none!important}
+#main .cdd-ui .file-fold>summary{display:none}
+#main .cdd-ui .files-body{padding:0}
+#main .cdd-ui .file-results .bank-row,#main .cdd-ui .file-results>div{display:flex;align-items:center;gap:14px;padding:16px 24px;border-top:1px solid var(--line2);background:transparent;margin:0}
+#main .cdd-ui .file-results .bank-row:first-child,#main .cdd-ui .file-results>div:first-child{border-top:0}
+#main .cdd-ui .file-results a{font-weight:500;color:var(--ink);text-decoration:none}
+#main .cdd-ui .file-results a:hover{color:var(--acc)}
+#main .cdd-ui .file-results small{display:block;color:var(--mut);font-size:12px}
+#main .cdd-ui .upload-row{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:4px 24px 20px;padding:14px;border:1.5px dashed var(--line);border-radius:12px}
+#main .cdd-ui .upload-row:hover{border-color:var(--acc);background:var(--acc-soft)}
+#main .cdd-ui .upload-row label{display:grid;gap:4px;font-size:12px;color:var(--mut);flex:1;min-width:140px}
+#main .cdd-ui .upload-row select,#main .cdd-ui .upload-row input[type=file],#main .cdd-ui .upload-row input[type=text]{width:100%;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 10px;font:inherit;color:var(--ink)}
+#main .cdd-ui .upload-row button{height:36px;padding:0 14px;border-radius:10px;border:0;background:var(--acc);color:var(--acc-ink);font:inherit;font-weight:600;cursor:pointer}
+#main .cdd-ui .files-body>p[role=status]{padding:0 24px 16px;margin:0;color:var(--mut);font-size:12.5px}
+#main .cdd-ui .files-body>p[role=status]:empty{display:none}
+#main .cdd-ui .install-line.ic.edit{padding:16px 24px;border-top:1px solid var(--line2)}
+#main .cdd-ui .uc-edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#main .cdd-ui .uc-edit-grid label{display:grid;gap:6px;font-size:12px;color:var(--mut)}
+#main .cdd-ui .uc-edit-grid .span2{grid-column:1/-1}
+#main .cdd-ui .uc-edit-grid input,#main .cdd-ui .uc-edit-grid select{width:100%;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 12px;font-size:13.5px;color:var(--ink);outline:none}
+#main .cdd-ui .uc-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+@media(max-width:1000px){#main .cdd-ui .grid{grid-template-columns:minmax(0,1fr);gap:20px}#main .cdd-ui .side{display:contents}#main .cdd-ui .side .sum{order:-1}#main .cdd-ui .side .blk-card{order:1}}
+@media print{#main .cdd-ui .head-acts,#main .cdd-ui .seg,#main .cdd-ui .pop,#main .cdd-ui .tools,#main .cdd-ui .btn.sm,#main .cdd-ui .side .blk-card{display:none!important}#main .cdd-ui .grid{grid-template-columns:1fr}#main .cdd-ui .pane{display:grid!important}}
+/* force collapse outside print */
+#main .cdd-ui .yr-body{display:none!important}
+#main .cdd-ui .yr.on .yr-body{display:block!important}
+
+/* Expand polish for movements + year collapse guard */
+#main .cdd-ui .mv + .ir-d{padding-inline-start:24px;padding-inline-end:24px;padding-bottom:14px}
+#main .cdd-ui .yr-body{display:none!important}
+#main .cdd-ui .yr.on .yr-body{display:block!important}
+@media print{#main .cdd-ui .yr-body{display:block!important}}
+
+/* Open toggle: quiet, clear, minimal */
+#main .cdd-ui .ins-t,
+#main .cdd-ui .yr-h,
+#main .cdd-ui .ir,
+#main .cdd-ui .mv{
+  transition:background .15s,box-shadow .15s,color .15s;
+}
+#main .cdd-ui .ins-t .cv,
+#main .cdd-ui .yr-h .cv,
+#main .cdd-ui .ir-ac .ch,
+#main .cdd-ui .mv-ch{
+  color:var(--mut);
+  opacity:.7;
+  transition:transform .18s,color .15s,opacity .15s;
+}
+#main .cdd-ui .ins-t.on,
+#main .cdd-ui .yr.on .yr-h,
+#main .cdd-ui .ir.sel-open,
+#main .cdd-ui .mv.sel-open{
+  background:var(--hover);
+}
+#main .cdd-ui .ins-t.on .cv,
+#main .cdd-ui .yr.on .yr-h .cv,
+#main .cdd-ui .ir.sel-open .ir-ac .ch,
+#main .cdd-ui .mv.sel-open .mv-ch{
+  color:var(--acc);
+  opacity:1;
+}
+#main .cdd-ui .ins-t.on .ins-ic{
+  background:var(--acc-soft);
+  color:var(--acc);
+}
+#main .cdd-ui .ins-t.on + .ins-body,
+#main .cdd-ui .yr.on .yr-body,
+#main .cdd-ui .ir.sel-open + .ir-d,
+#main .cdd-ui .mv.sel-open + .ir-d{
+  background:transparent;
+  border-inline-start:0;
+}
+#main .cdd-ui .ins-body,
+#main .cdd-ui .yr-body,
+#main .cdd-ui .ir-d{
+  background:transparent;
+  transition:background .15s;
+}
+
+/* Amount unit: never italic (em defaults to italic and skews Vazirmatn) */
+#main .cdd-ui em{font-style:normal}
+#main .cdd-ui .big{font-style:normal;font-synthesis:none}
+#main .cdd-ui .big small{
+  font-size:13px;font-weight:500;color:var(--mut);
+  margin-inline-start:5px;letter-spacing:0;font-style:normal;
+}
+#main .cdd-ui .ir-am b em,#main .cdd-ui .ins-m b em,#main .cdd-ui .yr-m b em,#main .cdd-ui .mv-am b em{
+  font-style:normal;font-size:12px;font-weight:400;color:var(--mut);margin-inline-start:4px;
+}
+
+/* Timeline icons: avoid global .ic (installment card) collision; keep SVG centered */
+#main .cdd-ui .tl{padding:6px 24px 10px}
+#main .cdd-ui .ev{position:relative;padding-inline-start:56px;min-width:0}
+#main .cdd-ui .ev::before{
+  content:"";position:absolute;inset-inline-start:17px;top:56px;bottom:-4px;
+  width:2px;border-radius:2px;background:var(--line);
+}
+#main .cdd-ui .tl > .ev:last-of-type::before{display:none}
+#main .cdd-ui .ev-ic{
+  position:absolute;inset-inline-start:0;top:18px;
+  width:36px;height:36px;margin:0;padding:0;gap:0;
+  border-radius:50%;border:1px solid var(--line);
+  display:grid;place-items:center;place-content:center;
+  background:var(--hover);color:var(--ink2);
+  box-shadow:none;flex:none;flex-direction:row;z-index:1;
+  overflow:hidden;line-height:0;
+}
+#main .cdd-ui .ev-ic svg{
+  display:block;margin:0;width:17px;height:17px;flex:none;
+}
+#main .cdd-ui .ev.pay .ev-ic{background:var(--acc-soft);color:var(--acc);border-color:transparent}
+#main .cdd-ui .ev.cost .ev-ic{background:var(--info-soft);color:var(--info);border-color:transparent}
+#main .cdd-ui .ev.warn .ev-ic{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+#main .cdd-ui .ev.bad .ev-ic{background:var(--bad-soft);color:var(--bad);border-color:transparent}
+#main .cdd-ui .ev.create .ev-ic,
+#main .cdd-ui .ev.swap .ev-ic,
+#main .cdd-ui .ev.doc .ev-ic{background:var(--hover);color:var(--ink2);border-color:var(--line)}
+#main .cdd-ui .ev-in{padding:18px 0 16px}
+#main .cdd-ui .ev + .ev .ev-in{border-top:1px solid var(--line2)}
+#main .cdd-ui .ev-h{display:flex;align-items:baseline;gap:12px;justify-content:space-between}
+#main .cdd-ui .ev-h b{font-weight:600;font-size:14.5px;line-height:1.6;min-width:0}
+#main .cdd-ui .ev-h time{color:var(--mut);font-size:12px;white-space:nowrap;flex:none}
+#main .cdd-ui .ev-by{color:var(--mut);font-size:12.5px;margin-top:2px}
+#main .cdd-ui .tl-foot{padding:4px 0 18px}
+/* Keep other round icon wells centered too */
+#main .cdd-ui .mv-ic,#main .cdd-ui .ins-ic,#main .cdd-ui .fc-ic,#main .cdd-ui .lk-ic,#main .cdd-ui .fl-ic,#main .cdd-ui .no{
+  padding:0;gap:0;box-shadow:none;overflow:hidden;line-height:0;
+  display:grid;place-items:center;place-content:center;
+}
+#main .cdd-ui .mv-ic svg,#main .cdd-ui .ins-ic svg,#main .cdd-ui .fc-ic svg,#main .cdd-ui .lk-ic svg,#main .cdd-ui .fl-ic svg,#main .cdd-ui .no svg{
+  display:block;margin:0;flex:none;
+}
+@media(max-width:560px){
+  #main .cdd-ui .tl{padding:4px 18px 8px}
+  #main .cdd-ui .ev{padding-inline-start:50px}
+  #main .cdd-ui .ev-ic{width:32px;height:32px;top:16px}
+  #main .cdd-ui .ev::before{inset-inline-start:15px;top:50px}
+}
+
+/* Date line + inline expand card (who / tracking / account) */
+#main .cdd-ui .cdd-when{
+  display:block;margin:0;padding:0;border:0;background:none;
+  color:var(--mut);font:inherit;font-size:12.5px;line-height:1.6;
+  text-align:start;cursor:inherit;text-decoration:none;
+}
+#main .cdd-ui .rc.cdd-rc{align-items:flex-start;gap:16px;padding:12px 0}
+#main .cdd-ui .cdd-rc-main{flex:1;min-width:0;display:grid;gap:6px}
+#main .cdd-ui .cdd-rc-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;font-size:13px;line-height:1.55}
+#main .cdd-ui .cdd-rc-line span{color:var(--mut);font-size:12.5px;flex:none}
+#main .cdd-ui .cdd-rc-line b{font-weight:600;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+#main .cdd-ui .cdd-rc-line small{display:block;width:100%;color:var(--ink2);font-size:12px;margin-top:1px}
+#main .cdd-ui .cdd-rc-amt{font-size:14px;font-weight:700;white-space:nowrap;padding-top:2px}
+#main .cdd-ui .cdd-rc .cdd-when{margin-top:2px;font-size:12px}
+
+/* Year / section amounts: hug the left edge next to the menu (was stuck mid-row) */
+#main .cdd-ui .yr-h{
+  grid-template-columns:34px minmax(0,1fr) max-content 36px;
+  gap:10px 12px;
+  padding-inline-end:14px;
+}
+#main .cdd-ui .yr-m{
+  justify-self:end;
+  text-align:end;
+  white-space:nowrap;
+  min-width:0;
+}
+#main .cdd-ui .yr-m b,
+#main .cdd-ui .yr-m small{white-space:nowrap}
+#main .cdd-ui .yr-k,
+#main .cdd-ui .yr-h > .more-wrap{
+  justify-self:end;
+  width:36px;
+  display:grid;
+  place-items:center;
+}
+/* Same-day installments: normal rows + quiet RTL bracket on the right */
+#main .cdd-ui .dayg{
+  display:flex;align-items:stretch;gap:8px;
+  margin:6px 16px 10px;padding:0;background:transparent;
+}
+#main .cdd-ui .dayg-mark{
+  flex:none;width:34px;position:relative;
+  display:flex;align-items:center;justify-content:center;
+  padding-block:18px;
+}
+#main .cdd-ui .dayg-brace{
+  position:absolute;inset-block:14px;inset-inline-start:10px;width:12px;
+  border:1.5px solid color-mix(in srgb,var(--mut) 42%,var(--line));
+  border-inline-end:0;
+  border-start-start-radius:9px;border-end-start-radius:9px;
+  border-start-end-radius:0;border-end-end-radius:0;
+  pointer-events:none;
+}
+#main .cdd-ui .dayg.bad .dayg-brace{border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}
+#main .cdd-ui .dayg-badge{
+  position:relative;z-index:1;
+  writing-mode:vertical-rl;transform:rotate(180deg);
+  font-size:11px;font-weight:700;letter-spacing:.06em;line-height:1;
+  color:var(--mut);background:var(--card);padding-block:8px;
+}
+#main .cdd-ui .dayg.bad .dayg-badge{color:var(--bad)}
+#main .cdd-ui .dayg-list{
+  flex:1;min-width:0;overflow:hidden;
+  border:1px solid var(--line2);border-radius:14px;background:var(--card);
+}
+#main .cdd-ui .dayg.bad .dayg-list{border-color:color-mix(in srgb,var(--bad) 22%,var(--line))}
+#main .cdd-ui .dayg .ir{
+  margin:0;padding:11px 18px;padding-inline-start:16px;
+  border:0;border-top:1px solid var(--line2);border-radius:0;background:transparent;
+}
+#main .cdd-ui .dayg .ir:first-child{border-top:0}
+#main .cdd-ui .dayg .ir.in-day{border-color:var(--line2)}
+#main .cdd-ui .dayg .ir.sel-open,
+#main .cdd-ui .dayg .ir:hover{background:var(--hover)}
+#main .cdd-ui .dayg .ir-d{padding-inline-start:16px;padding-inline-end:14px;padding-bottom:14px}
+#main .cdd-ui .ser-chip{
+  display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:999px;
+  font-size:11px;font-weight:600;background:var(--acc-soft);color:var(--acc);
+}
+@media(max-width:540px){
+  #main .cdd-ui .dayg{margin-inline:10px;gap:6px}
+  #main .cdd-ui .dayg-mark{width:28px}
+  #main .cdd-ui .dayg-brace{inset-inline-start:8px;width:10px}
+  #main .cdd-ui .dayg .ir{padding-inline:16px;padding-inline-start:14px}
+}
+/* Keep deposit/cash/installment amount columns aligned */
+#main .cdd-ui .ir,
+#main .cdd-ui .ins-t,
+#main .cdd-ui .yr-h{
+  grid-template-columns:34px minmax(0,1fr) max-content 36px;
+  gap:10px 12px;
+}
+/* Installment rows: give pay button real width + breathing room */
+#main .cdd-ui .ir{
+  grid-template-columns:34px minmax(0,1fr) max-content max-content;
+  gap:10px 16px;
+  padding-inline-end:20px;
+}
+#main .cdd-ui .ir-am,
+#main .cdd-ui .ins-m,
+#main .cdd-ui .yr-m{
+  justify-self:end;
+  text-align:end;
+  white-space:nowrap;
+  min-width:0;
+}
+#main .cdd-ui .ir-am b,
+#main .cdd-ui .ins-m b,
+#main .cdd-ui .yr-m b{
+  display:block;
+  font-size:14px;
+  font-weight:700;
+  line-height:1.55;
+  color:var(--ink);
+  letter-spacing:-.2px;
+}
+#main .cdd-ui .ir-am b em,
+#main .cdd-ui .ins-m b em,
+#main .cdd-ui .yr-m b em{
+  font-style:normal;
+  font-size:12px;
+  font-weight:500;
+  color:var(--mut);
+  margin-inline-start:4px;
+}
+#main .cdd-ui .ir-am small,
+#main .cdd-ui .ins-m small,
+#main .cdd-ui .yr-m small{
+  display:block;
+  font-size:12px;
+  color:var(--mut);
+  line-height:1.55;
+  background:none;
+  border:0;
+  padding:0;
+}
+#main .cdd-ui .ir-am .bd{
+  display:inline-flex;
+  width:fit-content;
+  max-width:100%;
+  margin-inline-start:auto;
+  margin-top:4px;
+  height:22px;
+  padding:0 8px;
+  border-radius:999px;
+  font-size:11.5px;
+  font-weight:600;
+  white-space:nowrap;
+  background:var(--acc-soft);
+  color:var(--acc);
+  border:0;
+  box-shadow:none;
+}
+#main .cdd-ui .ir-ac{
+  width:auto;
+  min-width:36px;
+  justify-self:end;
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+}
+#main .cdd-ui .ir-ac .btn.sm{
+  width:auto;
+  min-width:0;
+  height:32px;
+  padding:0 14px;
+  font-size:12.5px;
+  white-space:nowrap;
+}
+@media(max-width:760px){
+  #main .cdd-ui .yr-h{
+    grid-template-columns:34px minmax(0,1fr) max-content 32px;
+    gap:6px 10px;
+    padding-inline:18px;
+  }
+  #main .cdd-ui .ins-t{
+    grid-template-columns:34px minmax(0,1fr) 32px;
+  }
+  #main .cdd-ui .ins-t .ins-m{display:none}
+  #main .cdd-ui .ir{
+    grid-template-columns:34px minmax(0,1fr) max-content;
+  }
+  #main .cdd-ui .ir > .ir-ac{display:none}
+}
+
+
+</style>
+</head>
+<body>
+<div id="main" data-view="cd"></div>
+<script>
+/* Exact CDD runtime snapshot — stubs + live cdd.js render */
+const SAMPLE={"person":{"id":"cu-behroozi","name":"مهدی بهروزی نیا","nick":"","phone":"09121234567"},"project":{"id":"pr-1","name":"پروژه آرمان عمران"},"unit":{"no":"۱۲"},"contract":{"id":"c-behroozi","no":"۱۴۰۴/۱۱۸","cust":"cu-behroozi","proj":"pr-1","unit":"u-12","type":"sale","total":860000000,"date":"1404/03/12","dur":24,"note":"","hand":"پروژه در حال ساخت","scheduleAnchor":"1404/06/01","autoMode":"all","owners":[{"customer":"cu-behroozi","share":6000}],"sideCosts":[],"movements":[],"fac":null,"inst":[{"id":"dep1","kind":"deposit","title":"پیش‌پرداخت","amt":100000000,"date":"1404/03/20","paid":true,"year":"","series":""},{"id":"i1","title":"قسط ۱","amt":22000000,"date":"1404/06/01","paid":false,"year":"1","series":"s1"},{"id":"i2","title":"قسط الحاقیه","amt":4000000,"date":"1404/06/01","paid":false,"year":"1","series":"s2"},{"id":"i3","title":"قسط ۲","amt":18000000,"date":"1404/06/15","paid":false,"year":"1","series":"s1"},{"id":"i4","title":"قسط ۳","amt":26000000,"date":"1404/07/01","paid":false,"year":"1","series":"s1"},{"id":"i5","title":"قسط ۴","amt":26000000,"date":"1404/08/01","paid":false,"year":"1","series":"s1"},{"id":"i6","title":"قسط ۵","amt":26000000,"date":"1404/09/01","paid":false,"year":"1","series":"s1"},{"id":"i7","title":"قسط ۶","amt":26000000,"date":"1404/10/01","paid":false,"year":"1","series":"s1"},{"id":"i8","title":"قسط ۷","amt":30000000,"date":"1405/06/01","paid":false,"year":"2","series":"s1"},{"id":"i9","title":"قسط ۸","amt":30000000,"date":"1405/07/01","paid":false,"year":"2","series":"s1"},{"id":"i10","title":"قسط ۹","amt":30000000,"date":"1405/08/01","paid":false,"year":"2","series":"s1"}]}};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const F=s=>String(s).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]);
+const money=n=>F(Math.round(Number(n)||0).toLocaleString('en')).replace(/,/g,'٬');
+const N=s=>String(s??'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const sum=(a,f)=>a.reduce((s,x)=>s+(f?f(x):x),0);
+const pj=s=>N(s).replace(/-/g,'/').split('/').map(Number);
+const fj=(y,m,d)=>y+'/'+String(m).padStart(2,'0')+'/'+String(d).padStart(2,'0');
+function mlen(y,m){const leap=((y%33)%4===1);const days=[31,31,31,31,31,31,30,30,30,30,30,leap?30:29];return days[m-1]||30}
+function j2g(jy,jm,jd){jy+=1595;let days=-355668+365*jy+~~(jy/33)*8+~~((jy%33+3)/4)+jd+(jm<7?(jm-1)*31:(jm-7)*30+186),gy=400*~~(days/146097);days%=146097;if(days>36524){gy+=100*~~(--days/36524);days%=36524;if(days>=365)days++}gy+=4*~~(days/1461);days%=1461;if(days>365){gy+=~~((days-1)/365);days=(days-1)%365}let gd=days+1,sa=[0,31,(gy%4==0&&gy%100!=0)||gy%400==0?29:28,31,30,31,30,31,31,30,31,30,31],gm;for(gm=0;gm<13;gm++){if(gd<=sa[gm])break;gd-=sa[gm]}return[gy,gm,gd]}
+function todayJ(dt){const p=new Intl.DateTimeFormat('en-u-ca-persian-nu-latn',{year:'numeric',month:'numeric',day:'numeric'}).formatToParts(dt||new Date()),g=t=>p.find(x=>x.type==t).value;return fj(+g('year'),+g('month'),+g('day'))}
+const toDate=s=>{const[a,b,c]=j2g(...pj(s));return new Date(a,b-1,c)};
+const diff=s=>s?Math.round((toDate(s)-toDate(todayJ()))/864e5):Infinity;
+function normJ(s){const[y,m,d]=pj(s||'');return y>1300&&y<1600&&m>=1&&m<=12&&d>=1&&Number.isInteger(y)&&Number.isInteger(m)&&Number.isInteger(d)&&d<=mlen(y,m)?fj(y,m,d):''}
+function addY(s,k){let[y,m,d]=pj(s);y+=+k||0;return fj(y,m,Math.min(d,mlen(y,m)))}
+function isScheduleYearRow(i){return !!i&&i.kind!=='deposit'&&i.kind!=='lump'&&!/پیش.?پرداخت|قرض.?الحسنه|الباقی|نقدی|یکجا|تسویه\s*نهایی/.test(i.title||'')}
+function isDepositInst(i){return !!i&&(i.kind==='deposit'||/پیش.?پرداخت|قرض.?الحسنه/.test(i.title||''))}
+function isCashInst(i){return !!i&&!isDepositInst(i)&&(i.kind==='lump'||/الباقی|نقدی|یکجا|تسویه\s*نهایی/.test(i.title||''))}
+const isYearInst=i=>isScheduleYearRow(i);
+function instSeqNo(title){const m=String(title||'').match(/(\d+)/);return m?+m[1]:null}
+function isAutoInstTitle(title){return /^قسط\s*[\d۰-۹]+$/.test(String(title||'').trim())}
+function instYearKeyFromAnchor(anchor,date){const a=normJ(anchor),d=normJ(date);if(!a||!d)return '';if(d<a)return 'early';let n=1;while(d>=addY(a,n))n++;return String(n)}
+function scheduleAnchorOf(c){const first=(c.inst||[]).filter(isScheduleYearRow).map(i=>normJ(i.date)).filter(Boolean).sort()[0];return first||''}
+function alignInstSchedule(c){
+  if(!Array.isArray(c?.inst))return false;let dirty=false;
+  const rows=c.inst.filter(isScheduleYearRow);
+  const dates=rows.map(i=>normJ(i.date)).filter(Boolean).sort();
+  const first=dates[0]||'';
+  if(!c.scheduleAnchor&&first){c.scheduleAnchor=first;dirty=true}
+  else if(c.scheduleAnchor&&!first){delete c.scheduleAnchor;dirty=true}
+  else if(c.scheduleAnchor&&first&&normJ(first)<normJ(c.scheduleAnchor)){c.scheduleAnchor=first;dirty=true}
+  const anchor=c.scheduleAnchor||first;
+  for(const row of rows){const d=normJ(row.date);if(!d)continue;const next=instYearKeyFromAnchor(anchor||d,d)||'1';if(String(row.year)!==String(next)){row.year=String(next);dirty=true}}
+  return dirty;
+}
+function stampInstYears(c){return alignInstSchedule(c)}
+function instYearOf(c,i){if(!isScheduleYearRow(i))return '';if(!/^(early|[1-9]\d{0,2})$/.test(String(i.year)))alignInstSchedule(c);return String(i.year)}
+function instYearParts(c,key){const n=Number(key),dates=c.inst.filter(i=>isScheduleYearRow(i)&&instYearOf(c,i)===String(key)).map(i=>normJ(i.date)).filter(Boolean).sort();return {n,title:'سال '+F(n),from:dates[0]||'',to:dates.at(-1)||''}}
+function scheduleYears(c){return [...new Set((c.inst||[]).filter(isScheduleYearRow).map(i=>instYearOf(c,i)).filter(y=>/^[1-9]\d*$/.test(String(y||''))))].sort((a,b)=>+a-+b)}
+function autoModeOf(c){if(c?.autoMode==='all'||c?.autoMode==='year'||c?.autoMode==='off')return c.autoMode;return c?.auto===false?'off':'all'}
+function orderedSeriesIds(c){const seen=[];for(const i of (c.inst||[])){if(!isScheduleYearRow(i)||!i.series)continue;if(!seen.includes(i.series))seen.push(i.series)}return seen}
+function seriesLabelOf(c,i){const id=typeof i==='string'?i:(i?.series||'');const idx=orderedSeriesIds(c).indexOf(id);return idx>=0?'دوره '+F(idx+1):(id?'دوره':'')}
+function hasMultipleSeries(c){return orderedSeriesIds(c).length>1}
+const paymentSettlement={received(i){if(!i)return 0;if(i.paid)return Number(i.amt)||0;if(Array.isArray(i.parts))return sum(i.parts,p=>Number(p.amt)||0);return Number(i.collected)||0},settled(x){return !!(x&&(x.settled||x.paid||paymentSettlement.received(x)>=(x.amt||0)))}};
+function recorded(i){return Array.isArray(i.parts)?sum(i.parts,p=>p.amt):i.paid?i.amt:0}
+function collected(i){return paymentSettlement.received(i)}
+function balance(i){return Math.max(0,(Number(i.amt)||0)-collected(i))}
+function movementSum(c,type){return sum((c.movements||[]).filter(m=>!type||m.type===type),m=>Number(m.amt)||0)}
+const paidSum=c=>sum(c.inst||[],collected)+movementSum(c,'in');
+function receipts(c,i){if(Array.isArray(i.parts)&&i.parts.length)return i.parts;if(i.paid)return [{id:'p-'+i.id,amt:i.amt,date:i.date||c.date,time:'',ref:'',by:'سیستم',accountId:''}];return[]}
+function receiptReference(c,p){return p?.ref||''}
+function checkHints(){return ''}
+function sideCostKindLabel(k){return k||'هزینه جانبی'}
+function typeName(t){return t==='lease'?'اجاره':t==='invest'?'مشارکت':'فروش'}
+function cust(id){return S.customers.find(x=>x.id===id)||{name:'—'}}
+function proj(id){return S.projects.find(x=>x.id===id)||{name:'—'}}
+function unitOf(pid,uid){return SAMPLE.unit}
+function ownerList(c){return c.owners||[{customer:c.cust,share:6000}]}
+const canAct=()=>true,canRemoveSchedule=()=>true,canRefer=()=>false,op=()=>true,canSaveData=()=>false;
+const HS=['—','واحد آماده – در انتظار تحویل','پروژه در حال ساخت','تحویل شد'];
+let INST_EDIT=null,INST_FOCUS_ID='i1',SIDE_COST_FOCUS=false,MOVEMENT_FOCUS=false;
+const noop=()=>{};
+const go=noop,remember=noop,save=noop,openDoc=noop,editLeaseDoc=noop,editInvestDoc=noop,referContract=noop,editC=noop,editContractNumber=noop,setDay=noop,regen=noop,transferContract=noop,delC=noop,payEditor=noop,addI=noop,editYear=noop,deletePeriod=noop,deletePeriodPrompt=noop,deleteYear=noop,addDeposit=noop,addCashRemainder=noop,addYearPlan=noop,addPeriod=noop,setAutoMode=noop,deleteUnpaidSchedule=noop,addMovement=noop,addSideCost=noop,startInstEdit=noop,referInst=noop,delI=noop,openRc=noop,setFac=noop,setHand=noop,setF=noop,fmtIn=noop,num=v=>Number(N(v).replace(/,/g,''))||0,cont=()=>'<p>بازگشت</p>',filesPanel=()=>'<p class="fd">پیوستی نیست.</p>',installmentEditForm=()=>'',gi=id=>{const c=S.contracts[0];const i=(c.inst||[]).find(x=>x.id===id);return i?[c,i]:null};
+
+let S={
+  customers:[SAMPLE.person],
+  projects:[SAMPLE.project],
+  contracts:[JSON.parse(JSON.stringify(SAMPLE.contract))],
+  accounts:[],
+};
+let V={id:SAMPLE.contract.id,tab:'sch',sub:'',openYears:[],openSettled:[],openMore:[],openRow:null,openMv:null,instOpen:false,genOpen:false,_cddInit:null};
+
+/* Contract dossier UI — exact port of contract-dossier mock, wired to live data */
+function cddIcon(k,s=18,w=1.7){
+  const P={
+    chevR:'m9 6 6 6-6 6',chevL:'m15 6-6 6 6 6',chevD:'m6 9 6 6 6-6',
+    plus:'M12 5v14M5 12h14',dots:'M5 12h.01M12 12h.01M19 12h.01',
+    check:'m5 12 5 5 9-10',clock:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 7v5l3 2',
+    file:'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5 M9 13h6 M9 17h4',
+    flag:'M5 21V4h12l-2 4.5L17 13H5',trash:'M4 7h16 M10 11v6m4-6v6 M6 7l1 13h10l1-13 M9 7V4h6v3',
+    swap:'M7 4 3 8l4 4 M3 8h14 M17 20l4-4-4-4 M21 16H7',edit:'M4 20h4L19 9l-4-4L4 16z',
+    down:'M12 4v11m0 0-4-4m4 4 4-4 M5 20h14',up:'M12 20V9m0 0-4 4m4-4 4 4 M5 4h14',
+    bank:'M3 10 12 4l9 6 M5 10v8m4-8v8m6-8v8m4-8v8 M3 20h18',info:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 11v5m0-8h.01',
+    alert:'M12 9v4m0 4h.01 M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
+    receipt:'M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6',user:'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M15 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0',
+    home:'M4 11 12 4l8 7v9H4z M10 20v-6h4v6',send:'M4 12 20 4l-6 16-3-7z'
+  };
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"><path d="${P[k]||P.clock}"/></svg>`;
+}
+function cddAmt(n){return `${money(n)}<em>تومان</em>`}
+function cddBigAmt(n){return `${money(n)}<small>تومان</small>`}
+function cddNormTab(t){
+  if(t==='schedule'||t==='movements'||t==='sch')return'sch';
+  if(t==='history'||t==='log')return'log';
+  if(t==='tx'||t==='side')return'tx';
+  if(t==='info'||t==='files'||t==='hand'||t==='handover')return t==='handover'?'hand':t;
+  return'sch';
+}
+function setCddTab(t){V.tab=cddNormTab(t);V.sub='';remember();render()}
+function setCddSub(k){V.sub=k||'';if(k==='info'||k==='files'||k==='hand')V.tab='sch';remember();render();scrollTo(0,0)}
+function cddCloseSub(){V.sub='';remember();render()}
+function cddToggle(key,id){
+  const arr=Array.isArray(V[key])?V[key]:[];
+  V[key]=arr.includes(id)?arr.filter(x=>x!==id):[...arr,id];
+  render();
+}
+function cddToggleRow(id){V.openRow=V.openRow===id?null:id;render()}
+function cddToggleYear(id){cddToggle('openYears',id)}
+function cddToggleSettled(id){cddToggle('openSettled',id)}
+function cddToggleMore(id){cddToggle('openMore',id)}
+function cddToggleInsts(){V.instOpen=!V.instOpen;render()}
+function cddToggleGen(){V.genOpen=!V.genOpen;render()}
+function cddToggleMv(id){V.openMv=V.openMv===id?null:id;render()}
+function cddInstSt(i){
+  const rem=balance(i),paid=collected(i);
+  if(rem<=0||i.paid)return'settled';
+  if(i.date&&diff(i.date)<0)return'overdue';
+  if(paid>0)return'partial';
+  return'pending';
+}
+function cddInstName(i){
+  if(isDepositInst(i))return i.title||'پیش‌پرداخت';
+  if(isCashInst(i))return i.title||'الباقی نقدی';
+  return i.title||'قسط';
+}
+function cddFocusItem(c){
+  const open=[...(c.inst||[])].filter(i=>balance(i)>0).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+  return open.find(i=>cddInstSt(i)==='overdue')||open[0]||null;
+}
+function cddPayFocus(cid,id){
+  if(id){payEditor(id);return}
+  const c=S.contracts.find(x=>x.id==cid);if(!c)return;
+  const f=cddFocusItem(c);
+  if(f)payEditor(f.id);else toast('همه‌ی موارد تسویه شده است');
+}
+function cddYearRem(c,yearKey,mode){
+  const rows=(c.inst||[]).filter(i=>isYearInst(i)&&instYearOf(c,i)===String(yearKey));
+  if(mode==='year'||mode==='annual')return sum(rows,balance);
+  const keys=scheduleYears(c).map(String);
+  const idx=keys.indexOf(String(yearKey));
+  const from=keys.slice(idx<0?0:idx);
+  const instRem=sum((c.inst||[]).filter(i=>isYearInst(i)&&from.includes(instYearOf(c,i))),balance);
+  const cashRem=sum((c.inst||[]).filter(isCashInst),balance);
+  return instRem+cashRem;
+}
+function cddEnsureOpen(c){
+  if(V._cddInit===c.id)return;
+  V._cddInit=c.id;
+  const realigned=stampInstYears(c);
+  V.openYears=[];
+  V.openSettled=[];
+  V.openMore=[];
+  V.openRow=null;
+  V.openMv=null;
+  V.instOpen=false;
+  V.genOpen=false;
+  if(INST_FOCUS_ID||INST_EDIT){
+    V.openRow=INST_EDIT||INST_FOCUS_ID;
+    const pair=gi(V.openRow);
+    if(pair&&isYearInst(pair[1])){
+      const y=instYearOf(c,pair[1]);
+      if(y){V.openYears=[String(y)];V.instOpen=true}
+    }else if(pair&&(isDepositInst(pair[1])||isCashInst(pair[1]))){
+      /* keep row open on deposit/cash without opening years */
+    }
+  }
+  // سال‌بندی قدیمیِ شمارشی را بی‌سروصدا با سال تقویمی هم‌تراز و ذخیره کن.
+  if(realigned&&typeof canSaveData==='function'&&canSaveData()&&typeof save==='function')save();
+}
+function cddClock(t){
+  try{return typeof eventClock==='function'?eventClock(t):String(t||'').trim()}catch(_){return String(t||'').trim()}
+}
+function cddWhen(date,time){
+  const d=date?F(date):'';
+  const h=time?F(cddClock(time)):'';
+  if(d&&h)return `در تاریخ ${d} ساعت ${h}`;
+  if(d)return `در تاریخ ${d}`;
+  if(h)return `ساعت ${h}`;
+  return 'بدون تاریخ';
+}
+function cddAccount(id){
+  return id?(S.cfg.accounts||[]).find(a=>a.id===id)||null:null;
+}
+function cddActorName(...names){
+  if(typeof eventActor==='function')return eventActor(...names)||'';
+  for(const v of names){const s=String(v||'').trim();if(s&&s!=='—'&&s!=='-')return s}
+  return '';
+}
+function cddAccountLines(accountId){
+  const a=cddAccount(accountId);
+  if(!a)return {title:'',sub:''};
+  const title=[a.bank,a.holder].filter(Boolean).join(' — ')||'حساب بانکی';
+  const sub=[
+    a.number?('شماره حساب '+F(a.number)):'',
+    a.iban?('شبا '+F(a.iban)):'',
+    a.card?('کارت '+F(a.card)):''
+  ].filter(Boolean).join(' · ');
+  return {title,sub};
+}
+function cddPayFacts(c,p){return cddWhen(p.date,p.time)}
+function cddFactCard(c,{amt,date,time,ref,by,accountId,checkHtml=''}={}){
+  const accId=accountId||c.accountId||proj(c.proj)?.accountId||'';
+  const acc=cddAccountLines(accId);
+  const who=by||'نامشخص';
+  const track=ref?F(ref):'ثبت نشده';
+  const bank=acc.title||'ثبت نشده';
+  const bankSub=acc.sub||'';
+  return `<div class="rc cdd-rc">
+    <div class="cdd-rc-main">
+      <div class="cdd-rc-line"><span>ثبت‌شده توسط</span><b>${esc(who)}</b></div>
+      <div class="cdd-rc-line"><span>شماره پیگیری</span><b class="num">${esc(track)}</b></div>
+      <div class="cdd-rc-line"><span>حساب واریز</span><b>${esc(bank)}</b>${bankSub?`<small class="num">${esc(bankSub)}</small>`:''}</div>
+      <small class="cdd-when num">${esc(cddWhen(date,time))}${checkHtml||''}</small>
+    </div>
+    <b class="num cdd-rc-amt">${money(amt||0)}</b>
+  </div>`;
+}
+function cddInstRow(c,i,top,opts={}){
+  if(INST_EDIT===i.id)return installmentEditForm(c,i);
+  const s=cddInstSt(i),paid=collected(i),rem=balance(i),on=V.openRow===i.id;
+  const focus=cddFocusItem(c);
+  const act=rem>0&&(s==='overdue'||s==='partial'||(focus&&focus.id===i.id));
+  const tag=s==='overdue'?' · <span class="tg bad">معوق</span>':s==='partial'?' · <span class="tg warn">پرداخت بخشی</span>':'';
+  const kind=isDepositInst(i)?'dep':isCashInst(i)?'cash':'';
+  const seriesChip=opts.showSeries&&i.series&&typeof seriesLabelOf==='function'
+    ?`<span class="ser-chip">${esc(seriesLabelOf(c,i))}</span>`:'';
+  const dueLine=`${i.date?'سررسید '+F(i.date):'بدون سررسید'}${seriesChip?` · ${seriesChip}`:''}${tag}`;
+  const noEl=kind
+    ?`<span class="no ${s}">${s==='settled'?cddIcon('check',15,2.2):cddIcon(kind==='dep'?'bank':'file',15)}</span>`
+    :`<span class="no ${s}">${s==='settled'?cddIcon('check',15,2.2):esc(F(instSeqNo(i.title)||'·'))}</span>`;
+  let det='';
+  if(on){
+    const list=receipts(c,i);
+    const pays=list.length
+      ?`<div class="rcs">${list.map(p=>cddFactCard(c,{
+          amt:p.amt,date:p.date,time:p.time,
+          ref:receiptReference(c,p)||p.ref,
+          by:cddActorName(p.by,p.recordedBy),
+          accountId:p.accountId,
+          checkHtml:checkHints([p])
+        })).join('')}</div>`
+      :'<p class="fd">هنوز واریزی برای این مورد ثبت نشده است.</p>';
+    const canPay=canAct('pay_edit')||(canAct('pay_add')&&rem>0);
+    const payB=canPay?`<button type="button" class="btn sm pri" onclick="event.stopPropagation();payEditor('${i.id}')">${cddIcon('plus',14,2)}${paid&&canAct('pay_edit')?'مدیریت واریزها':'ثبت واریز'}</button>`:'';
+    const editB=canAct('cont_edit')?`<button type="button" class="btn sm" onclick="event.stopPropagation();startInstEdit('${i.id}')">ویرایش</button>`:'';
+    const refB=canRefer()&&rem?`<button type="button" class="btn sm" onclick="event.stopPropagation();referInst('${c.id}','${i.id}')">ارجاع</button>`:'';
+    const delB=canRemoveSchedule()?`<button type="button" class="btn sm ghost-d" onclick="event.stopPropagation();delI('${i.id}')">حذف</button>`:'';
+    const rcB=list.length?`<button type="button" class="btn sm" onclick="event.stopPropagation();openRc('${c.id}','${i.id}')">رسید واریزها</button>`:'';
+    det=`<div class="ir-d on">${pays}<div class="acts">${payB}${editB}${!kind?refB:''}${delB?`<span class="sp"></span>${delB}`:''}${rcB}</div></div>`;
+  }
+  const showPay=rem&&!on&&canAct('pay_add');
+  return `<div class="ir ${s==='settled'?'done':''} ${top?'top':''} ${opts.sameDay?'in-day':''} ${on?'sel-open':''}" data-inst-id="${i.id}" role="button" tabindex="0" aria-expanded="${on}" onclick="cddToggleRow('${i.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();cddToggleRow('${i.id}')}">
+    ${noEl}
+    <div class="ir-tx"><b>${esc(cddInstName(i))}</b><small class="num">${dueLine}</small></div>
+    <div class="ir-am num"><b>${cddAmt(i.amt)}</b>${paid&&rem?`<small>پرداخت‌شده ${money(paid)}</small>`:paid&&!rem?`<span class="bd settled">تسویه کامل</span>`:''}</div>
+    <div class="ir-ac">${showPay?`<button type="button" class="btn sm ${act?'':'hov'}" onclick="event.stopPropagation();payEditor('${i.id}')">ثبت واریز</button>`:`<span class="ch">${cddIcon(on?'chevD':'chevL',16,1.8)}</span>`}</div>
+  </div>${det}`;
+}
+function cddMvRow(c,m,kind){
+  const id=m.id,on=V.openMv===id;
+  const side=kind==='side';
+  const out=!side&&m.type==='out';
+  const title=side?sideCostKindLabel(m.kind):(out?'پرداخت عمومی':'واریز عمومی');
+  const ic=side?'receipt':(out?'up':'down');
+  const tone=side?'cost':(out?'out':'');
+  const canEdit=canAct('pay_edit');
+  const det=on?`<div class="ir-d on"><div class="rcs">${cddFactCard(c,{
+      amt:m.amt,date:m.date,time:m.time,ref:m.ref,
+      by:cddActorName(m.by),accountId:m.accountId
+    })}</div>
+    <div class="acts">${canEdit?`<button type="button" class="btn sm" onclick="event.stopPropagation();${side?`addSideCost('${c.id}','${id}')`:`addMovement('${c.id}','${id}')`}">${cddIcon('edit',14,1.8)}ویرایش</button>`:''}<span class="sp"></span></div></div>`:'';
+  return `<button type="button" class="mv ${on?'sel-open':''}" aria-expanded="${on}" onclick="cddToggleMv('${id}')"><span class="mv-ic ${tone}">${cddIcon(ic,17,1.8)}</span>
+    <div class="mv-tx"><b>${esc(title)}</b><small class="cdd-when num">${esc(cddWhen(m.date,m.time))}</small></div>
+    <div class="mv-am num"><b>${cddAmt(m.amt)}</b></div><span class="mv-ch">${cddIcon(on?'chevD':'chevL',16,1.8)}</span></button>${det}`;
+}
+function cddDayGroups(rows){
+  const sorted=[...rows].sort((a,b)=>
+    String(a.date||'').localeCompare(String(b.date||''))||
+    (Number(b.amt)||0)-(Number(a.amt)||0)||
+    String(a.title||'').localeCompare(String(b.title||''),'fa')||
+    String(a.id||'').localeCompare(String(b.id||'')));
+  const groups=[];
+  for(const row of sorted){
+    const date=normJ(row.date)||'';
+    const g=groups.at(-1);
+    if(g&&g.date===date)g.rows.push(row);
+    else groups.push({date,rows:[row]});
+  }
+  return groups;
+}
+function cddDayClusterHtml(c,g,showSeries){
+  if(g.rows.length<2||!g.date){
+    return g.rows.map(i=>cddInstRow(c,i,false,{showSeries})).join('');
+  }
+  const od=g.rows.some(i=>cddInstSt(i)==='overdue');
+  return `<div class="dayg${od?' bad':''}" data-due="${esc(g.date)}" aria-label="اقساط هم‌روز ${esc(F(g.date))}">
+    <aside class="dayg-mark" aria-hidden="true">
+      <span class="dayg-brace"></span>
+      <span class="dayg-badge">هم‌روز</span>
+    </aside>
+    <div class="dayg-list">${g.rows.map(i=>cddInstRow(c,i,false,{sameDay:true,showSeries})).join('')}</div>
+  </div>`;
+}
+function cddRenderRows(c,rows){
+  const showSeries=typeof hasMultipleSeries==='function'&&hasMultipleSeries(c);
+  return cddDayGroups(rows).map(g=>cddDayClusterHtml(c,g,showSeries)).join('');
+}
+function cddInstListHtml(c,listId,rows){
+  const done=rows.filter(i=>balance(i)<=0),pend=rows.filter(i=>balance(i)>0);
+  const allDone=pend.length===0&&rows.length>0,showS=(V.openSettled||[]).includes(listId);
+  if(allDone)return cddRenderRows(c,rows);
+  let html='';
+  if(done.length)html+=`<button type="button" class="stg ${showS?'on':''}" onclick="cddToggleSettled('${listId}')">${cddIcon('chevL',14,2)}${showS?'پنهان کردن':'نمایش'} ${F(done.length)} قسط تسویه‌شده</button>`+(showS?cddRenderRows(c,done):'');
+  const lim=(V.openMore||[]).includes(listId)||pend.length<=8?pend:pend.slice(0,6);
+  // Keep same-day siblings visible together when truncating.
+  let visible=lim;
+  if(lim.length&&lim.length<pend.length){
+    const last=normJ(lim.at(-1).date)||'';
+    visible=pend.filter((i,idx)=>idx<lim.length||(last&&normJ(i.date)===last));
+  }
+  html+=cddRenderRows(c,visible)||(rows.length?'':'<p class="empty-r">قسطی برای این بخش ثبت نشده است.</p>');
+  if(pend.length>visible.length)html+=`<button type="button" class="stg" onclick="cddToggleMore('${listId}')">${cddIcon('chevD',14,2)}نمایش ${F(pend.length-visible.length)} قسط دیگر</button>`;
+  else if(pend.length>8)html+=`<button type="button" class="stg on" onclick="cddToggleMore('${listId}')">${cddIcon('chevD',14,2)}نمایش کمتر</button>`;
+  return html;
+}
+function cddYearHtml(c,yearKey,rows,mode){
+  const id=String(yearKey),done=rows.filter(i=>balance(i)<=0);
+  const rem=cddYearRem(c,id,mode),on=(V.openYears||[]).includes(id);
+  const od=rows.some(i=>cddInstSt(i)==='overdue');
+  const p=instYearParts(c,id);
+  const dayParallel=cddDayGroups(rows).filter(g=>g.date&&g.rows.length>1).length;
+  const seriesIds=[...new Set(rows.map(i=>i.series).filter(Boolean))];
+  const range=p.from?`${F(p.from)} تا ${F(p.to)}`:'بدون قسط';
+  const extra=[
+    seriesIds.length>1?`${F(seriesIds.length)} دوره`:'',
+    dayParallel?`${F(dayParallel)} روز چندقسطی`:'',
+  ].filter(Boolean).join(' · ');
+  const body=cddInstListHtml(c,id,rows)||'<p class="empty-r">قسطی برای این سال ثبت نشده است.</p>';
+  const canEdit=canAct('cont_edit');
+  const canDel=canRemoveSchedule();
+  const yearMenu=canEdit||canDel?`<details class="more-wrap"><summary class="btn xs yr-k" aria-label="عملیات سال">${cddIcon('dots',18,2.2)}</summary><div class="pop" role="menu">
+    ${canEdit?`<button type="button" role="menuitem" onclick="this.closest('details').open=false;addI('${c.id}','${id}')">${cddIcon('plus',16)}افزودن قسط در این سال</button>
+    <button type="button" role="menuitem" onclick="this.closest('details').open=false;editYear('${c.id}','${id}')">${cddIcon('edit',16)}ویرایش سال</button>`:''}
+    ${canDel?`${canEdit?'<hr>':''}
+    ${seriesIds.length===1?`<button type="button" role="menuitem" class="x" onclick="this.closest('details').open=false;deletePeriod('${c.id}','${seriesIds[0]}')">${cddIcon('trash',16)}حذف دوره این سال</button>`:''}
+    ${seriesIds.length>1?`<button type="button" role="menuitem" class="x" onclick="this.closest('details').open=false;deletePeriodPrompt('${c.id}')">${cddIcon('trash',16)}حذف دوره</button>`:''}
+    <button type="button" role="menuitem" class="x" onclick="this.closest('details').open=false;deleteYear('${c.id}','${id}')">${cddIcon('trash',16)}حذف سال</button>`:''}
+  </div></details>`:`<span></span>`;
+  return `<div class="yr ${on?'on':''}" id="cdd-y-${id}">
+    <div class="yr-h" role="button" tabindex="0" aria-expanded="${on}" onclick="if(!event.target.closest('details'))cddToggleYear('${id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();cddToggleYear('${id}')}">
+      <span class="cv">${cddIcon('chevL',16,1.8)}</span>
+      <span class="yr-tx"><b>${esc(p.title)}</b>${od?' <span class="tg bad" style="margin-inline-start:6px;font-size:12px">· معوق</span>':''}<small class="num">${F(done.length)} از ${F(rows.length)} تسویه${extra?` · ${extra}`:''} · ${range}</small></span>
+      <span class="yr-m num">${rem?`<b>${cddAmt(rem)}</b><small>${mode==='year'||mode==='annual'?'مانده سال':'مانده کلی'}</small>`:`<b style="color:var(--acc)">تسویه شد</b><small>&nbsp;</small>`}</span>
+      ${yearMenu}
+    </div>
+    <div class="yr-body">${body}</div></div>`;
+}
+function cddFocusHtml(c){
+  const f=cddFocusItem(c);
+  if(!f)return `<div class="focus ok"><span class="fc-ic">${cddIcon('check',19,2)}</span><div class="fc-tx"><b>همه‌ی اقساط تسویه شده است</b><small>مانده‌ای برای پرداخت وجود ندارد.</small></div></div>`;
+  const od=cddInstSt(f)==='overdue';
+  const pay=canAct('pay_add');
+  return `<div class="focus ${od?'bad':''}"><span class="fc-ic">${cddIcon(od?'alert':'clock',19,1.8)}</span>
+    <div class="fc-tx"><b>${od?`${esc(cddInstName(f))} معوق است`:`قسط بعدی: ${esc(cddInstName(f))}`}</b><small class="num">${f.date?'سررسید '+F(f.date)+' · ':''}مانده ${money(balance(f))} تومان</small></div>
+    ${pay?`<button type="button" class="btn sm pri" onclick="payEditor('${f.id}')">${cddIcon('plus',14,2)}ثبت واریز</button>`:''}</div>`;
+}
+function cddScheduleHtml(c){
+  stampInstYears(c);
+  const sorted=[...(c.inst||[])].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||String(a.title||'').localeCompare(String(b.title||''),'fa'));
+  const deposits=sorted.filter(isDepositInst);
+  const lumps=sorted.filter(isCashInst);
+  const regs=sorted.filter(isYearInst);
+  const early=regs.filter(i=>instYearOf(c,i)==='early');
+  const groups=new Map();
+  for(const i of regs){
+    const year=instYearOf(c,i);
+    if(!year||year==='early')continue;
+    if(!groups.has(year))groups.set(year,[]);
+    groups.get(year).push(i);
+  }
+  const ordered=[...groups.entries()].sort((a,b)=>+a[0]-+b[0]);
+  const years=ordered.map(([y,rows])=>({y,rows}));
+  const ins=regs.filter(i=>instYearOf(c,i)!=='early');
+  const done=ins.filter(i=>balance(i)<=0).length,left=ins.length-done;
+  const rem=sum(ins,balance),tot=ins.length?done/ins.length*100:0;
+  const gen=c.movements||[];
+  const gi=gen.filter(g=>g.type==='in').reduce((a,g)=>a+(paymentSettlement.settled(g)?g.amt:0),0);
+  const go=gen.filter(g=>g.type==='out').reduce((a,g)=>a+g.amt,0);
+  const odI=ins.some(i=>cddInstSt(i)==='overdue');
+  const mode=autoModeOf(c);
+  const remMode=mode==='year'?'annual':'total';
+  const canEdit=canAct('cont_edit');
+  const canDel=canRemoveSchedule();
+  const canPay=canAct('pay_add');
+  const hasSeries=typeof orderedSeriesIds==='function'&&orderedSeriesIds(c).length>0;
+  const hasUnpaid=(c.inst||[]).some(i=>!i.paid&&!recorded(i));
+  const depBlock=deposits.length
+    ?`<div class="sec-t first"><span>پیش‌پرداخت</span></div>${deposits.map(i=>cddInstRow(c,i,true)).join('')}`
+    :canEdit?`<div class="sec-t first"><span>پیش‌پرداخت</span></div><div class="add-r"><button type="button" class="btn sm" onclick="addDeposit('${c.id}')">${cddIcon('plus',14,2)}افزودن پیش‌پرداخت</button></div>`
+    :'';
+  const earlyBlock=early.length?`<div class="sec-t"><span>قبل از شروع اقساط</span></div>${early.map(i=>cddInstRow(c,i)).join('')}`:'';
+  const cashBlock=lumps.length
+    ?`<div class="sec-t"><span>الباقی نقدی</span></div>${lumps.map(i=>cddInstRow(c,i,true)).join('')}`
+    :'';
+  const genSorted=[...gen].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  const genRows=genSorted.length?genSorted.map(m=>cddMvRow(c,m,'gen')).join(''):'<p class="empty-r">تراکنشی ثبت نشده است.</p>';
+  const genNet=gi-go;
+  const tableMenu=`<details class="more-wrap"><summary class="btn icon" aria-label="عملیات جدول">${cddIcon('dots',20,2.4)}</summary><div class="pop" role="menu">
+    ${canPay?`<button type="button" role="menuitem" onclick="this.closest('details').open=false;V.genOpen=true;addMovement('${c.id}')">${cddIcon('plus',16)}واریز / پرداخت عمومی</button>`:''}
+    ${canEdit?`<button type="button" role="menuitem" onclick="this.closest('details').open=false;addYearPlan('${c.id}')">${cddIcon('plus',16)}سال جدید</button>
+    <button type="button" role="menuitem" onclick="this.closest('details').open=false;addPeriod('${c.id}')">${cddIcon('plus',16)}دوره چندماهه</button>
+    <button type="button" role="menuitem" onclick="this.closest('details').open=false;addDeposit('${c.id}')">${cddIcon('plus',16)}پیش‌پرداخت</button>
+    <button type="button" role="menuitem" onclick="this.closest('details').open=false;addCashRemainder('${c.id}')">${cddIcon('plus',16)}الباقی نقدی</button>
+    <hr>
+    <button type="button" role="menuitem" onclick="this.closest('details').open=false;setAutoMode('${c.id}','${mode==='year'?'all':'year'}')">${cddIcon('swap',16)}${remMode==='annual'?'نمایش «مانده کلی»':'نمایش «مانده سالانه»'}</button>`:''}
+    ${canDel&&(hasSeries||hasUnpaid)?`<hr>
+    ${hasSeries?`<button type="button" role="menuitem" class="x" onclick="this.closest('details').open=false;deletePeriodPrompt('${c.id}')">${cddIcon('trash',16)}حذف دوره</button>`:''}
+    ${hasUnpaid?`<button type="button" role="menuitem" class="x" onclick="this.closest('details').open=false;deleteUnpaidSchedule('${c.id}')">${cddIcon('trash',16)}حذف مبالغ بدون واریز</button>`:''}`:''}
+    <button type="button" role="menuitem" onclick="this.closest('details').open=false;openDoc('${c.id}','sched')">${cddIcon('receipt',16)}چاپ جدول اقساط</button>
+  </div></details>`;
+  return `${cddFocusHtml(c)}<section class="card">
+    <div class="sch-h"><h2>جدول پرداخت</h2>${tableMenu}</div>
+    ${depBlock}
+    ${earlyBlock}
+    <div class="sec-t"><span>اقساط ماهانه</span></div>
+    <button type="button" class="ins-t ${V.instOpen?'on':''}" aria-expanded="${!!V.instOpen}" onclick="cddToggleInsts()">
+      <span class="ins-ic">${cddIcon('clock',17,1.8)}</span>
+      <span><b>جدول اقساط${odI?' <span class="tg bad" style="font-size:12px">· معوق</span>':''}</b><small class="num">${F(years.length)} سال · ${F(ins.length)} قسط · ${F(left)} باقی‌مانده</small><span class="ins-bar" style="display:block"><i style="width:${tot}%"></i></span></span>
+      <span class="ins-m num"><b>${cddAmt(rem)}</b><small>مانده اقساط</small></span>
+      <span class="cv">${cddIcon('chevL',16,1.8)}</span>
+    </button>
+    ${V.instOpen?`<div class="ins-body">${years.map(({y,rows})=>cddYearHtml(c,y,rows,mode)).join('')||'<p class="empty-r">قسطی ثبت نشده است.</p>'}</div>`:''}
+    ${cashBlock}
+    <div class="sec-t"><span>واریز و پرداخت عمومی</span></div>
+    <button type="button" class="ins-t ${V.genOpen?'on':''}" aria-expanded="${!!V.genOpen}" onclick="cddToggleGen()">
+      <span class="ins-ic">${cddIcon('swap',17,1.8)}</span>
+      <span><b>واریزهای عمومی</b><small class="num">وصولی ${money(gi)} · پرداختی ${money(go)}${gen.length?` · ${F(gen.length)} مورد`:''}</small></span>
+      <span class="ins-m num"><b>${cddAmt(Math.abs(genNet))}</b><small>${genNet>=0?'خالص وصولی':'خالص پرداختی'}</small></span>
+      <span class="cv">${cddIcon('chevL',16,1.8)}</span>
+    </button>
+    ${V.genOpen?`<div class="ins-body">${genRows}${canPay?`<div class="add-r"><button type="button" class="btn sm" onclick="addMovement('${c.id}')">${cddIcon('plus',14,2)}ثبت واریز / پرداخت عمومی</button></div>`:''}</div>`:''}
+  </section>`;
+}
+function cddTxHtml(c){
+  const side=c.sideCosts||[];
+  const sc=side.reduce((a,x)=>a+(paymentSettlement.settled(x)?x.amt:x.amt||0),0);
+  const canPay=canAct('pay_add');
+  const rows=[...side].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(m=>cddMvRow(c,m,'side')).join('');
+  return `<section class="card">
+    <div class="sch-h"><h2>هزینه‌های جانبی<small class="num">جمع ${money(sc)} تومان</small></h2>${canPay?`<button type="button" class="btn sm" onclick="addSideCost('${c.id}')">${cddIcon('plus',14,2)}ثبت هزینه جانبی</button>`:''}</div>
+    <p class="fd" style="padding:0 24px 14px">این مبالغ جدا از قیمت قرارداد ثبت می‌شوند و روی مانده‌ی واحد اثر ندارند.</p>
+    ${rows||'<p class="empty-r" style="border-top:1px solid var(--line2);padding-top:18px">هزینه‌ای ثبت نشده است.</p>'}
+  </section>`;
+}
+function cddLogHtml(c){
+  if(typeof ensureContractAudit==='function')ensureContractAudit(c.id);
+  const auditRows=typeof CONTRACT_AUDIT!=='undefined'?CONTRACT_AUDIT[c.id]:null;
+  const fromAudit=typeof auditEvents==='function'?auditEvents(auditRows?.rows):[];
+  const events=[];
+  // ثبت قرارداد همیشه یکی از رویدادهای تاریخچه است (حتی قبل از آمدن سوابق سرور).
+  if(!fromAudit.some(e=>e.k==='create')){
+    events.push({k:'create',t:'ثبت قرارداد'+(c.no?' '+c.no:''),d:c.date,h:'',by:c.by||c.openedBy||'—'});
+  }
+  for(const e of fromAudit)events.push(e);
+  if(!fromAudit.length){
+    for(const t of c.transfers||[])events.push({k:'swap',t:'انتقال قرارداد',d:t.date,h:'',by:t.by||'—',detail:t.fromName+' ← '+t.toName});
+    for(const i of c.inst||[])for(const p of receipts(c,i)){
+      events.push({k:'pay',t:`${cddInstName(i)} — ${money(p.amt)} تومان`,d:p.date,h:'',by:p.by||p.name||'—'});
+    }
+    for(const m of c.movements||[]){
+      events.push({k:m.type==='out'?'cost':'pay',t:(m.type==='out'?'پرداخت عمومی ':'واریز عمومی ')+money(m.amt)+' تومان'+(m.note?' — '+m.note:''),d:m.date,h:'',by:m.by||'—'});
+    }
+    for(const s of c.sideCosts||[]){
+      events.push({k:'cost',t:'هزینه جانبی — '+sideCostKindLabel(s.kind),d:s.date,h:'',by:s.by||'—'});
+    }
+  }
+  events.sort((a,b)=>{
+    const dd=String(b.d||'').localeCompare(String(a.d||''));
+    if(dd)return dd;
+    return String(b.h||'').localeCompare(String(a.h||''));
+  });
+  const ico={create:'flag',pay:'check',cost:'receipt',warn:'alert',bad:'alert',doc:'file',swap:'swap'};
+  const body=events.length
+    ?events.map(e=>`<article class="ev ${e.k}"><span class="ev-ic" aria-hidden="true">${cddIcon(ico[e.k]||'clock',17,1.7)}</span><div class="ev-in"><header class="ev-h"><b>${esc(e.t)}</b><time class="num">${F(e.d||'—')}${e.h?' · '+esc(e.h):''}</time></header><div class="ev-by">${esc(e.by||'—')}${e.detail?' · '+esc(e.detail):''}</div></div></article>`).join('')
+    :`<article class="ev"><span class="ev-ic" aria-hidden="true">${cddIcon('clock',17)}</span><div class="ev-in"><header class="ev-h"><b>هنوز رویدادی ثبت نشده است</b></header></div></article>`;
+  const more=!auditRows||auditRows.loading||!auditRows.ready
+    ?`<p class="fd" style="padding:8px 4px 0">در حال بارگذاری سوابق…</p>`
+    :auditRows.error
+      ?`<p class="fd" style="padding:8px 4px 0">${esc(auditRows.error)}</p>`
+      :(!auditRows.done?`<div class="tl-foot noprint"><button type="button" class="btn sm" onclick="loadMoreContractAudit('${c.id}')">رویدادهای قدیمی‌تر</button></div>`:'');
+  return `<div class="card tl">${body}${more}</div>`;
+}
+function cddSubHtml(c,k){
+  const cu=cust(c.cust),pr=proj(c.proj),u=unitOf(c.proj,c.unit);
+  const owners=ownerList(c);
+  const share=owners.find(o=>o.customer===c.cust)?.share??owners[0]?.share??6000;
+  const account=[c.doc?.payBank,c.doc?.payName,c.doc?.payAcct].filter(Boolean).join(' — ')||'تعیین نشده';
+  const titles={info:'مشخصات قرارداد',files:'پیوست‌ها',hand:'تسهیلات و تحویل'};
+  let body='';
+  if(k==='info'){
+    const miss=[
+      c.type==='lease'&&typeof leaseMissing==='function'?leaseMissing(c):[],
+      c.type==='invest'&&typeof investMissing==='function'?investMissing(c):[]
+    ].flat();
+    body=`<div class="card fp-hero"><div><b>${esc(cu.name||'—')}${cu.nick?` <span>(${esc(cu.nick)})</span>`:''}</b><a href="tel:${N(cu.phone||'')}" class="num" dir="ltr">${esc(F(cu.phone||'—'))}</a></div><span class="grow"></span>${cu.id&&can('cust')?`<button type="button" class="btn" onclick="go('cv','${cu.id}')">پرونده مشتری</button>`:''}</div>
+    ${miss.length?`<p class="fd" style="margin-bottom:14px;color:var(--warn)">برای چاپ رسمی هنوز کامل نیست: ${esc(miss.join('، '))}</p>`:''}
+    <div class="fp-grid">
+      <section class="card fp-card"><h3>اطلاعات خریدار</h3><dl class="dl"><div><dt>کد ملی</dt><dd class="num">${esc(F(cu.nid||'—'))}</dd></div><div><dt>نام پدر</dt><dd>${esc(cu.father||'—')}</dd></div><div><dt>سهم مالکیت</dt><dd class="num">${F(share/1000)} دانگ</dd></div></dl></section>
+      <section class="card fp-card"><h3>واحد</h3><dl class="dl"><div><dt>پروژه</dt><dd>${esc(pr?.name||'—')}</dd></div><div><dt>شماره واحد</dt><dd class="num">${esc(u.no||'—')}</dd></div><div><dt>متراژ</dt><dd class="num">${u.area?F(u.area)+' متر مربع':'—'}</dd></div></dl></section>
+      <section class="card fp-card"><h3>قرارداد</h3><dl class="dl"><div><dt>نوع</dt><dd>${esc(typeName(c.type))}</dd></div><div><dt>مدت</dt><dd class="num">${c.dur?F(c.dur)+' ماه':'—'}</dd></div><div><dt>تاریخ شروع</dt><dd class="num">${F(c.date||'—')}</dd></div></dl></section>
+      <section class="card fp-card"><h3>مالی</h3><dl class="dl"><div><dt>قیمت کل واحد</dt><dd class="num">${money(c.total)}</dd></div><div><dt>حساب مقصد</dt><dd>${esc(account)}</dd></div>${c.reservationId&&can('res')?`<div><dt>مبدأ پیش‌پرداخت</dt><dd><button type="button" class="link" onclick="go('rd','${c.reservationId}')">ریز واریزهای رزرو</button></dd></div>`:''}${(c.extraOn||c.profitOn)?`<div><dt>قیمت پایه</dt><dd class="num">${money(c.baseTotal||c.total)}</dd></div>`:''}</dl></section>
+    </div>`;
+  }else if(k==='files'){
+    body=`<section class="card"><div class="fp-top"><span class="fd">حداکثر ۸ مگابایت برای هر فایل</span></div>${filesPanel('contract',c.id,{open:true})}</section>`;
+  }else{
+    const f=c.fac,canE=canAct('cont_edit');
+    const tot=f?sum(f,x=>x.cost):0;
+    body=`<section class="card fp-card" style="margin-bottom:16px"><div class="fp-grid" style="gap:28px">
+      <div><div class="lbl" style="margin-bottom:10px">خرید با تسهیلات</div><div class="hrow" style="border:0;padding:0"><span>${f?'فعال':'غیرفعال'}</span><label class="sw"><input type="checkbox" ${f?'checked':''} ${canE?'':'disabled'} onchange="setFac('${c.id}',this.checked)" aria-label="خرید با تسهیلات"></label></div></div>
+      <div><div class="lbl" style="margin-bottom:10px">وضعیت تحویل</div><select class="sel" ${canE?'':'disabled'} onchange="setHand('${c.id}',this.value)">${HS.map(o=>`<option ${o===(c.hand||'—')?'selected':''}>${esc(o)}</option>`).join('')}</select></div>
+    </div></section>
+    ${f?`<section class="card"><div class="fp-top"><b style="font-size:15px">هزینه‌های تحویل</b><span class="fd num">انجام‌شده ${F(f.filter(x=>x.done).length)} از ${F(f.length)}</span></div>
+      ${f.map((x,i)=>`<div class="cost-r"><input type="checkbox" ${x.done?'checked':''} ${canE?'':'disabled'} onchange="setF('${c.id}',${i},'done',this.checked)" aria-label="انجام شد"><span>${esc(x.t)}</span><input type="text" inputmode="numeric" value="${x.cost?money(x.cost):''}" placeholder="۰ تومان" ${canE?'':'readonly'} oninput="fmtIn(this)" onchange="setF('${c.id}',${i},'cost',num(this.value))"></div>`).join('')}
+      <div class="fp-foot num"><span>جمع هزینه‌ها <b>${money(tot)} تومان</b></span></div></section>`:`<p class="fd" style="padding:8px 4px">برای ثبت هزینه‌های تحویل، خرید با تسهیلات را فعال کنید.</p>`}`;
+  }
+  return `<div class="fp on"><div class="fp-in"><div class="fp-bar"><button type="button" class="btn" onclick="cddCloseSub()">${cddIcon('chevR',16,2)}بازگشت</button><span class="fp-cr num">${esc(c.no)}<i>/</i>${titles[k]}</span></div><h1 class="fp-h">${titles[k]}</h1><p class="fp-s">${esc(cu.name||'—')} · ${esc(pr?.name||'—')} · واحد ${esc(u.no||'—')}</p>${body}</div></div>`;
+}
+function cd(){
+  const c=S.contracts.find(x=>x.id==V.id);if(!c)return cont();
+  if(INST_EDIT&&!(c.inst||[]).some(i=>i.id===INST_EDIT))INST_EDIT=null;
+  cddEnsureOpen(c);
+  if(SIDE_COST_FOCUS){V.tab='tx';SIDE_COST_FOCUS=false}
+  else if(MOVEMENT_FOCUS){V.tab='sch';V.genOpen=true;MOVEMENT_FOCUS=false}
+  const raw=V.tab,norm=cddNormTab(raw);
+  if(raw==='info'||raw==='files'||raw==='handover'||raw==='hand'){V.sub=raw==='handover'?'hand':raw;V.tab='sch'}
+  const tab=(V.sub&&['info','files','hand'].includes(V.sub))?'sch':(norm==='info'||norm==='files'||norm==='hand'?'sch':norm);
+  if(V.tab!==tab&&!V.sub)V.tab=tab;
+  const sub=V.sub&&['info','files','hand'].includes(V.sub)?V.sub:'';
+  if(sub)return `<div class="cdd-ui" dir="rtl">${cddSubHtml(c,sub)}</div>`;
+
+  const cu=cust(c.cust),paid=paidSum(c),rem=Math.max(0,c.total-paid),pct=c.total>0?Math.min(100,Math.round(paid/c.total*100)):0;
+  const unpaid=(c.inst||[]).filter(i=>balance(i)>0);
+  const late=unpaid.filter(i=>i.date&&diff(i.date)<0);
+  const settledAll=rem<=0&&!unpaid.length;
+  const owners=ownerList(c);
+  const share=owners.find(o=>o.customer===c.cust)?.share??owners[0]?.share??6000;
+  const pr=proj(c.proj),u=unitOf(c.proj,c.unit);
+  const sideN=(c.sideCosts||[]).length;
+  const canPay=canAct('pay_add');
+  const canEdit=canAct('cont_edit');
+  const menu=[
+    `<button type="button" role="menuitem" onclick="this.closest('details').open=false;openDoc('${c.id}','c')">${cddIcon('file',16)}متن قرارداد</button>`,
+    c.type==='lease'&&op('contract_terms')&&canEdit?`<button type="button" role="menuitem" onclick="this.closest('details').open=false;editLeaseDoc('${c.id}')">${cddIcon('edit',16)}تکمیل فیلدهای قرارداد</button>`:'',
+    c.type==='invest'&&op('contract_terms')&&canEdit?`<button type="button" role="menuitem" onclick="this.closest('details').open=false;editInvestDoc('${c.id}')">${cddIcon('edit',16)}تکمیل فیلدهای قرارداد</button>`:'',
+    `<button type="button" role="menuitem" onclick="this.closest('details').open=false;openDoc('${c.id}','sched')">${cddIcon('receipt',16)}چاپ جدول اقساط</button>`,
+    `<button type="button" role="menuitem" onclick="this.closest('details').open=false;openDoc('${c.id}','p')">${cddIcon('receipt',16)}فرم پرداخت</button>`,
+    `<button type="button" role="menuitem" onclick="this.closest('details').open=false;openDoc('${c.id}','dm')">${cddIcon('file',16)}اظهارنامه</button>`,
+    '<hr>',
+    canRefer()?`<button type="button" role="menuitem" onclick="this.closest('details').open=false;referContract('${c.id}')">${cddIcon('swap',16)}ارجاع سازمانی</button>`:'',
+    canEdit?`<button type="button" role="menuitem" onclick="this.closest('details').open=false;editC('${c.id}')">${cddIcon('edit',16)}ویرایش</button>`:'',
+    canEdit&&op('contract_number')?`<button type="button" role="menuitem" onclick="this.closest('details').open=false;editContractNumber('${c.id}')">${cddIcon('edit',16)}تغییر شماره قرارداد</button>`:'',
+    canEdit?`<button type="button" role="menuitem" onclick="this.closest('details').open=false;setDay('${c.id}')">${cddIcon('clock',16)}روز ثابت اقساط</button>`:'',
+    canEdit?`<button type="button" role="menuitem" onclick="this.closest('details').open=false;regen('${c.id}')">${cddIcon('swap',16)}بازسازی اقساط</button>`:'',
+    canEdit?'<hr>':'',
+    canEdit?`<button type="button" role="menuitem" class="x" onclick="this.closest('details').open=false;transferContract('${c.id}')">${cddIcon('swap',16)}انتقال قرارداد</button>`:'',
+    canEdit&&op('contract_remove')?`<button type="button" role="menuitem" class="x" onclick="this.closest('details').open=false;delC('${c.id}')">${cddIcon('trash',16)}حذف قرارداد</button>`:''
+  ].filter(Boolean).join('');
+
+  return `<div class="cdd-ui" dir="rtl">
+<nav class="crumb noprint" aria-label="مسیر">
+  <button type="button" onclick="go('cont')">${cddIcon('chevR',16,1.8)}قراردادها</button>
+  <i>/</i><span class="num">${esc(c.no)}</span>
+</nav>
+<article>
+  <header class="head">
+    <div class="head-main">
+      <div class="kicker">پرونده قرارداد · <span class="num">${esc(c.no)}</span></div>
+      <h1>${esc(cu.name||'—')}${cu.nick?`<small>(${esc(cu.nick)}) · ${F(share/1000)} دانگ</small>`:`<small>${F(share/1000)} دانگ</small>`}</h1>
+      <div class="sub">${esc(pr?.name||'—')} · واحد ${esc(u.no||'—')} · ${esc(typeName(c.type))}</div>
+      <div class="meta"><span class="pill ${settledAll?'done':''}"><span class="d"></span>${settledAll?'تسویه کامل':'در جریان'}</span>${late.length?`<span class="flag bad num">${F(late.length)} قسط معوق</span>`:''}<span class="sep"></span><span class="num">${c.dur?F(c.dur)+' ماهه · ':''}از ${F(c.date||'—')}</span></div>
+      ${c.note?`<div class="note">${cddIcon('info',15)}<span>${esc(c.note)}</span></div>`:''}
+    </div>
+    <div class="head-acts noprint">
+      ${canPay?`<button type="button" class="btn pri" onclick="cddPayFocus('${c.id}')">${cddIcon('plus',16,2)}ثبت واریز</button>`:''}
+      <details class="more-wrap">
+        <summary class="btn icon" aria-label="گزینه‌های بیشتر">${cddIcon('dots',20,2.4)}</summary>
+        <div class="pop" role="menu">${menu}</div>
+      </details>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="main">
+      <div><div class="seg noprint" role="tablist">
+        <button type="button" role="tab" class="${tab==='sch'?'cur':''}" aria-selected="${tab==='sch'}" onclick="setCddTab('sch')">اقساط</button>
+        <button type="button" role="tab" class="${tab==='tx'?'cur':''}" aria-selected="${tab==='tx'}" onclick="setCddTab('tx')">هزینه‌های جانبی<small class="num">${F(sideN)}</small></button>
+        <button type="button" role="tab" class="${tab==='log'?'cur':''}" aria-selected="${tab==='log'}" onclick="setCddTab('log')">تاریخچه</button>
+      </div></div>
+      <div class="pane ${tab==='sch'?'on':''}">${tab==='sch'?cddScheduleHtml(c):''}</div>
+      <div class="pane ${tab==='tx'?'on':''}">${tab==='tx'?cddTxHtml(c):''}</div>
+      <div class="pane ${tab==='log'?'on':''}">${tab==='log'?cddLogHtml(c):''}</div>
+    </div>
+    <aside class="side">
+      <section class="card sum">
+        <div class="lbl">مانده قرارداد</div>
+        <div class="big num">${cddBigAmt(rem)}</div>
+        <div class="bar2"><i style="width:${pct}%"></i></div>
+        <div class="two num"><span>پرداخت‌شده <b>${F(pct)}٪</b></span><span>از ${money(c.total)}</span></div>
+        <dl class="dl num">
+          <div><dt>اقساط باقی‌مانده</dt><dd>${F(unpaid.filter(isYearInst).length)}</dd></div>
+          <div><dt>اقساط معوق</dt><dd class="${late.length?'bad':''}">${F(late.length)}</dd></div>
+        </dl>
+      </section>
+      <section class="card lk-card blk-card">
+        <div class="lk-top"><div><b>${esc(cu.name||'—')}</b><a href="tel:${N(cu.phone||'')}" class="num" dir="ltr">${esc(F(cu.phone||'—'))}</a></div></div>
+        <button type="button" class="lk" onclick="setCddSub('info')"><span class="lk-ic">${cddIcon('user',16)}</span><span class="t">مشخصات قرارداد<small>خریدار، واحد، حساب مقصد</small></span><span class="cv">${cddIcon('chevL',16,1.8)}</span></button>
+        <button type="button" class="lk" onclick="setCddSub('files')"><span class="lk-ic">${cddIcon('file',16)}</span><span class="t">پیوست‌ها<small>مدارک و فایل‌ها</small></span><span class="cv">${cddIcon('chevL',16,1.8)}</span></button>
+        <button type="button" class="lk" onclick="setCddSub('hand')"><span class="lk-ic">${cddIcon('home',16)}</span><span class="t">تسهیلات و تحویل<small>${esc(c.hand||'—')}</small></span><span class="cv">${cddIcon('chevL',16,1.8)}</span></button>
+      </section>
+    </aside>
+  </div>
+</article>
+</div>`;
+}
+
+
+function render(){
+  const html=cd();
+  document.getElementById('main').innerHTML=html;
+  document.querySelectorAll('details.more-wrap').forEach(d=>{
+    d.addEventListener('toggle',()=>{
+      if(!d.open)return;
+      document.querySelectorAll('details.more-wrap[open]').forEach(o=>{if(o!==d)o.open=false});
+    });
+  });
+}
+document.addEventListener('click',e=>{
+  if(e.target.closest('details.more-wrap'))return;
+  document.querySelectorAll('details.more-wrap[open]').forEach(d=>d.open=false);
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('details.more-wrap[open]').forEach(d=>d.open=false)});
+render();
+
+</script>
+</body>
+</html>

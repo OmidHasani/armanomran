@@ -74,7 +74,7 @@ function cddYearRem(c,yearKey,mode){
 function cddEnsureOpen(c){
   if(V._cddInit===c.id)return;
   V._cddInit=c.id;
-  stampInstYears(c);
+  const realigned=stampInstYears(c);
   V.openYears=[];
   V.openSettled=[];
   V.openMore=[];
@@ -92,6 +92,8 @@ function cddEnsureOpen(c){
       /* keep row open on deposit/cash without opening years */
     }
   }
+  // سال‌بندی قدیمیِ شمارشی را بی‌سروصدا با سال تقویمی هم‌تراز و ذخیره کن.
+  if(realigned&&typeof canSaveData==='function'&&canSaveData()&&typeof save==='function')save();
 }
 function cddClock(t){
   try{return typeof eventClock==='function'?eventClock(t):String(t||'').trim()}catch(_){return String(t||'').trim()}
@@ -141,13 +143,16 @@ function cddFactCard(c,{amt,date,time,ref,by,accountId,checkHtml=''}={}){
     <b class="num cdd-rc-amt">${money(amt||0)}</b>
   </div>`;
 }
-function cddInstRow(c,i,top){
+function cddInstRow(c,i,top,opts={}){
   if(INST_EDIT===i.id)return installmentEditForm(c,i);
   const s=cddInstSt(i),paid=collected(i),rem=balance(i),on=V.openRow===i.id;
   const focus=cddFocusItem(c);
   const act=rem>0&&(s==='overdue'||s==='partial'||(focus&&focus.id===i.id));
   const tag=s==='overdue'?' · <span class="tg bad">معوق</span>':s==='partial'?' · <span class="tg warn">پرداخت بخشی</span>':'';
   const kind=isDepositInst(i)?'dep':isCashInst(i)?'cash':'';
+  const seriesChip=opts.showSeries&&i.series&&typeof seriesLabelOf==='function'
+    ?`<span class="ser-chip">${esc(seriesLabelOf(c,i))}</span>`:'';
+  const dueLine=`${i.date?'سررسید '+F(i.date):'بدون سررسید'}${seriesChip?` · ${seriesChip}`:''}${tag}`;
   const noEl=kind
     ?`<span class="no ${s}">${s==='settled'?cddIcon('check',15,2.2):cddIcon(kind==='dep'?'bank':'file',15)}</span>`
     :`<span class="no ${s}">${s==='settled'?cddIcon('check',15,2.2):esc(F(instSeqNo(i.title)||'·'))}</span>`;
@@ -167,15 +172,16 @@ function cddInstRow(c,i,top){
     const payB=canPay?`<button type="button" class="btn sm pri" onclick="event.stopPropagation();payEditor('${i.id}')">${cddIcon('plus',14,2)}${paid&&canAct('pay_edit')?'مدیریت واریزها':'ثبت واریز'}</button>`:'';
     const editB=canAct('cont_edit')?`<button type="button" class="btn sm" onclick="event.stopPropagation();startInstEdit('${i.id}')">ویرایش</button>`:'';
     const refB=canRefer()&&rem?`<button type="button" class="btn sm" onclick="event.stopPropagation();referInst('${c.id}','${i.id}')">ارجاع</button>`:'';
-    const delB=canAct('cont_edit')?`<button type="button" class="btn sm ghost-d" onclick="event.stopPropagation();delI('${i.id}')">حذف</button>`:'';
+    const delB=canRemoveSchedule()?`<button type="button" class="btn sm ghost-d" onclick="event.stopPropagation();delI('${i.id}')">حذف</button>`:'';
     const rcB=list.length?`<button type="button" class="btn sm" onclick="event.stopPropagation();openRc('${c.id}','${i.id}')">رسید واریزها</button>`:'';
-    det=`<div class="ir-d on">${pays}<div class="acts">${payB}${!kind?`${editB}${refB}<span class="sp"></span>${delB}`:editB}${rcB}</div></div>`;
+    det=`<div class="ir-d on">${pays}<div class="acts">${payB}${editB}${!kind?refB:''}${delB?`<span class="sp"></span>${delB}`:''}${rcB}</div></div>`;
   }
-  return `<div class="ir ${s==='settled'?'done':''} ${top?'top':''} ${on?'sel-open':''}" data-inst-id="${i.id}" role="button" tabindex="0" aria-expanded="${on}" onclick="cddToggleRow('${i.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();cddToggleRow('${i.id}')}">
+  const showPay=rem&&!on&&canAct('pay_add');
+  return `<div class="ir ${s==='settled'?'done':''} ${top?'top':''} ${opts.sameDay?'in-day':''} ${on?'sel-open':''}" data-inst-id="${i.id}" role="button" tabindex="0" aria-expanded="${on}" onclick="cddToggleRow('${i.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();cddToggleRow('${i.id}')}">
     ${noEl}
-    <div class="ir-tx"><b>${esc(cddInstName(i))}</b><small class="num">${i.date?'سررسید '+F(i.date):'بدون سررسید'}${tag}</small></div>
+    <div class="ir-tx"><b>${esc(cddInstName(i))}</b><small class="num">${dueLine}</small></div>
     <div class="ir-am num"><b>${cddAmt(i.amt)}</b>${paid&&rem?`<small>پرداخت‌شده ${money(paid)}</small>`:paid&&!rem?`<span class="bd settled">تسویه کامل</span>`:''}</div>
-    <div class="ir-ac">${rem&&!on&&(canAct('pay_add'))?`<button type="button" class="btn sm ${act?'':'hov'}" onclick="event.stopPropagation();payEditor('${i.id}')">ثبت واریز</button>`:`<span class="ch">${cddIcon(on?'chevD':'chevL',16,1.8)}</span>`}</div>
+    <div class="ir-ac">${showPay?`<button type="button" class="btn sm ${act?'':'hov'}" onclick="event.stopPropagation();payEditor('${i.id}')">ثبت واریز</button>`:`<span class="ch">${cddIcon(on?'chevD':'chevL',16,1.8)}</span>`}</div>
   </div>${det}`;
 }
 function cddMvRow(c,m,kind){
@@ -195,33 +201,81 @@ function cddMvRow(c,m,kind){
     <div class="mv-tx"><b>${esc(title)}</b><small class="cdd-when num">${esc(cddWhen(m.date,m.time))}</small></div>
     <div class="mv-am num"><b>${cddAmt(m.amt)}</b></div><span class="mv-ch">${cddIcon(on?'chevD':'chevL',16,1.8)}</span></button>${det}`;
 }
+function cddDayGroups(rows){
+  const sorted=[...rows].sort((a,b)=>
+    String(a.date||'').localeCompare(String(b.date||''))||
+    (Number(b.amt)||0)-(Number(a.amt)||0)||
+    String(a.title||'').localeCompare(String(b.title||''),'fa')||
+    String(a.id||'').localeCompare(String(b.id||'')));
+  const groups=[];
+  for(const row of sorted){
+    const date=normJ(row.date)||'';
+    const g=groups.at(-1);
+    if(g&&g.date===date)g.rows.push(row);
+    else groups.push({date,rows:[row]});
+  }
+  return groups;
+}
+function cddDayClusterHtml(c,g,showSeries){
+  if(g.rows.length<2||!g.date){
+    return g.rows.map(i=>cddInstRow(c,i,false,{showSeries})).join('');
+  }
+  const od=g.rows.some(i=>cddInstSt(i)==='overdue');
+  return `<div class="dayg${od?' bad':''}" data-due="${esc(g.date)}" aria-label="اقساط هم‌روز ${esc(F(g.date))}">
+    <aside class="dayg-mark" aria-hidden="true">
+      <span class="dayg-brace"></span>
+      <span class="dayg-badge">هم‌روز</span>
+    </aside>
+    <div class="dayg-list">${g.rows.map(i=>cddInstRow(c,i,false,{sameDay:true,showSeries})).join('')}</div>
+  </div>`;
+}
+function cddRenderRows(c,rows){
+  const showSeries=typeof hasMultipleSeries==='function'&&hasMultipleSeries(c);
+  return cddDayGroups(rows).map(g=>cddDayClusterHtml(c,g,showSeries)).join('');
+}
+function cddInstListHtml(c,listId,rows){
+  const done=rows.filter(i=>balance(i)<=0),pend=rows.filter(i=>balance(i)>0);
+  const allDone=pend.length===0&&rows.length>0,showS=(V.openSettled||[]).includes(listId);
+  if(allDone)return cddRenderRows(c,rows);
+  let html='';
+  if(done.length)html+=`<button type="button" class="stg ${showS?'on':''}" onclick="cddToggleSettled('${listId}')">${cddIcon('chevL',14,2)}${showS?'پنهان کردن':'نمایش'} ${F(done.length)} قسط تسویه‌شده</button>`+(showS?cddRenderRows(c,done):'');
+  const lim=(V.openMore||[]).includes(listId)||pend.length<=8?pend:pend.slice(0,6);
+  // Keep same-day siblings visible together when truncating.
+  let visible=lim;
+  if(lim.length&&lim.length<pend.length){
+    const last=normJ(lim.at(-1).date)||'';
+    visible=pend.filter((i,idx)=>idx<lim.length||(last&&normJ(i.date)===last));
+  }
+  html+=cddRenderRows(c,visible)||(rows.length?'':'<p class="empty-r">قسطی برای این بخش ثبت نشده است.</p>');
+  if(pend.length>visible.length)html+=`<button type="button" class="stg" onclick="cddToggleMore('${listId}')">${cddIcon('chevD',14,2)}نمایش ${F(pend.length-visible.length)} قسط دیگر</button>`;
+  else if(pend.length>8)html+=`<button type="button" class="stg on" onclick="cddToggleMore('${listId}')">${cddIcon('chevD',14,2)}نمایش کمتر</button>`;
+  return html;
+}
 function cddYearHtml(c,yearKey,rows,mode){
-  const id=String(yearKey),done=rows.filter(i=>balance(i)<=0),pend=rows.filter(i=>balance(i)>0);
+  const id=String(yearKey),done=rows.filter(i=>balance(i)<=0);
   const rem=cddYearRem(c,id,mode),on=(V.openYears||[]).includes(id);
   const od=rows.some(i=>cddInstSt(i)==='overdue');
-  const allDone=pend.length===0&&rows.length>0,showS=(V.openSettled||[]).includes(id);
   const p=instYearParts(c,id);
+  const dayParallel=cddDayGroups(rows).filter(g=>g.date&&g.rows.length>1).length;
+  const seriesIds=[...new Set(rows.map(i=>i.series).filter(Boolean))];
   const range=p.from?`${F(p.from)} تا ${F(p.to)}`:'بدون قسط';
-  let body='';
-  if(allDone)body=rows.map(i=>cddInstRow(c,i)).join('');
-  else{
-    if(done.length)body+=`<button type="button" class="stg ${showS?'on':''}" onclick="cddToggleSettled('${id}')">${cddIcon('chevL',14,2)}${showS?'پنهان کردن':'نمایش'} ${F(done.length)} قسط تسویه‌شده</button>`+(showS?done.map(i=>cddInstRow(c,i)).join(''):'');
-    const lim=(V.openMore||[]).includes(id)||pend.length<=5?pend:pend.slice(0,4);
-    body+=lim.map(i=>cddInstRow(c,i)).join('')||'<p class="empty-r">قسطی برای این سال ثبت نشده است.</p>';
-    if(pend.length>lim.length)body+=`<button type="button" class="stg" onclick="cddToggleMore('${id}')">${cddIcon('chevD',14,2)}نمایش ${F(pend.length-lim.length)} قسط دیگر</button>`;
-    else if(pend.length>5)body+=`<button type="button" class="stg on" onclick="cddToggleMore('${id}')">${cddIcon('chevD',14,2)}نمایش کمتر</button>`;
-  }
+  const extra=[
+    seriesIds.length>1?`${F(seriesIds.length)} دوره`:'',
+    dayParallel?`${F(dayParallel)} روز چندقسطی`:'',
+  ].filter(Boolean).join(' · ');
+  const body=cddInstListHtml(c,id,rows)||'<p class="empty-r">قسطی برای این سال ثبت نشده است.</p>';
   const canEdit=canAct('cont_edit');
-  const yearMenu=canEdit?`<details class="more-wrap"><summary class="btn xs yr-k" aria-label="عملیات سال">${cddIcon('dots',18,2.2)}</summary><div class="pop" role="menu">
-    <button type="button" role="menuitem" onclick="this.closest('details').open=false;addI('${c.id}','${id}')">${cddIcon('plus',16)}افزودن قسط در این سال</button>
-    <button type="button" role="menuitem" onclick="this.closest('details').open=false;editYear('${c.id}','${id}')">${cddIcon('edit',16)}ویرایش سال</button>
-    <hr>
-    <button type="button" role="menuitem" class="x" onclick="this.closest('details').open=false;deleteYear('${c.id}','${id}')">${cddIcon('trash',16)}حذف سال</button>
+  const canDel=canRemoveSchedule();
+  const yearMenu=canEdit||canDel?`<details class="more-wrap"><summary class="btn xs yr-k" aria-label="عملیات سال">${cddIcon('dots',18,2.2)}</summary><div class="pop" role="menu">
+    ${canEdit?`<button type="button" role="menuitem" onclick="this.closest('details').open=false;addI('${c.id}','${id}')">${cddIcon('plus',16)}افزودن قسط در این سال</button>
+    <button type="button" role="menuitem" onclick="this.closest('details').open=false;editYear('${c.id}','${id}')">${cddIcon('edit',16)}ویرایش سال</button>`:''}
+    ${canDel?`${canEdit?'<hr>':''}
+    <button type="button" role="menuitem" class="x" onclick="this.closest('details').open=false;deleteYear('${c.id}','${id}')">${cddIcon('trash',16)}حذف اقساط این سال</button>`:''}
   </div></details>`:`<span></span>`;
   return `<div class="yr ${on?'on':''}" id="cdd-y-${id}">
     <div class="yr-h" role="button" tabindex="0" aria-expanded="${on}" onclick="if(!event.target.closest('details'))cddToggleYear('${id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();cddToggleYear('${id}')}">
       <span class="cv">${cddIcon('chevL',16,1.8)}</span>
-      <span class="yr-tx"><b>${esc(p.title)}</b>${od?' <span class="tg bad" style="margin-inline-start:6px;font-size:12px">· معوق</span>':''}<small class="num">${F(done.length)} از ${F(rows.length)} تسویه · ${range}</small></span>
+      <span class="yr-tx"><b>${esc(p.title)}</b>${od?' <span class="tg bad" style="margin-inline-start:6px;font-size:12px">· معوق</span>':''}<small class="num">${F(done.length)} از ${F(rows.length)} تسویه${extra?` · ${extra}`:''} · ${range}</small></span>
       <span class="yr-m num">${rem?`<b>${cddAmt(rem)}</b><small>${mode==='year'||mode==='annual'?'مانده سال':'مانده کلی'}</small>`:`<b style="color:var(--acc)">تسویه شد</b><small>&nbsp;</small>`}</span>
       ${yearMenu}
     </div>
@@ -262,7 +316,11 @@ function cddScheduleHtml(c){
   const mode=autoModeOf(c);
   const remMode=mode==='year'?'annual':'total';
   const canEdit=canAct('cont_edit');
+  const canDel=canRemoveSchedule();
   const canPay=canAct('pay_add');
+  const hasSeries=typeof orderedSeriesIds==='function'&&orderedSeriesIds(c).length>0;
+  const hasYearInsts=(c.inst||[]).some(isScheduleYearRow);
+  const hasUnpaid=(c.inst||[]).some(i=>!i.paid&&!recorded(i));
   const depBlock=deposits.length
     ?`<div class="sec-t first"><span>پیش‌پرداخت</span></div>${deposits.map(i=>cddInstRow(c,i,true)).join('')}`
     :canEdit?`<div class="sec-t first"><span>پیش‌پرداخت</span></div><div class="add-r"><button type="button" class="btn sm" onclick="addDeposit('${c.id}')">${cddIcon('plus',14,2)}افزودن پیش‌پرداخت</button></div>`
@@ -282,6 +340,10 @@ function cddScheduleHtml(c){
     <button type="button" role="menuitem" onclick="this.closest('details').open=false;addCashRemainder('${c.id}')">${cddIcon('plus',16)}الباقی نقدی</button>
     <hr>
     <button type="button" role="menuitem" onclick="this.closest('details').open=false;setAutoMode('${c.id}','${mode==='year'?'all':'year'}')">${cddIcon('swap',16)}${remMode==='annual'?'نمایش «مانده کلی»':'نمایش «مانده سالانه»'}</button>`:''}
+    ${canDel&&(hasSeries||hasYearInsts||hasUnpaid)?`<hr>
+    ${hasSeries?`<button type="button" role="menuitem" class="x" onclick="this.closest('details').open=false;deletePeriodPrompt('${c.id}')">${cddIcon('trash',16)}حذف دوره</button>`:''}
+    ${hasYearInsts?`<button type="button" role="menuitem" class="x" onclick="this.closest('details').open=false;deleteAllInstallments('${c.id}')">${cddIcon('trash',16)}حذف کل اقساط</button>`:''}
+    ${hasUnpaid?`<button type="button" role="menuitem" class="x" onclick="this.closest('details').open=false;deleteUnpaidSchedule('${c.id}')">${cddIcon('trash',16)}حذف مبالغ بدون واریز</button>`:''}`:''}
     <button type="button" role="menuitem" onclick="this.closest('details').open=false;openDoc('${c.id}','sched')">${cddIcon('receipt',16)}چاپ جدول اقساط</button>
   </div></details>`;
   return `${cddFocusHtml(c)}<section class="card">

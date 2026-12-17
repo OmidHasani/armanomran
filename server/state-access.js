@@ -236,6 +236,9 @@ function checkOperationLimits(user,before,after){
       }else if(kind==='contracts'){
         if(changed('no'))requireOp('contract_number');
         if(changed('doc','sourceFields'))requireOp('contract_terms');
+        const prevIds=new Set((prev.inst||[]).map(i=>i.id));
+        const nextIds=new Set((row.inst||[]).map(i=>i.id));
+        if([...prevIds].some(id=>!nextIds.has(id)))requireOp('schedule_remove');
       }else if(kind==='reservations'&&changed('doc','sourceFields'))requireOp('reserve_terms');
       else if(kind==='projects'&&changed('units'))requireOp('unit_change');
     }
