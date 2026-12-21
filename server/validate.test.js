@@ -616,7 +616,50 @@ test('contract movements validate account and tracking code independently of ins
   assert.throws(()=>validateState(data),/حساب بانکی/);
 });
 
-test('customer birth date is optional, clears, and normalizes a valid Jalali date',()=>{
+function saleContract(inst, extra = {}) {
+  return {
+    id: 'cont0001',
+    no: 'ق-1001',
+    type: 'sale',
+    cust: 'cust0001',
+    proj: 'proj0001',
+    unit: 'unit0001',
+    date: '1405/01/12',
+    total: 80000000,
+    dur: '24',
+    note: '',
+    hand: '',
+    inst,
+    ...extra,
+  };
+}
+
+function monthInst(n, date, year, series) {
+  return { id: 'inst' + String(n).padStart(4, '0'), title: 'قسط ' + n, amt: 1000, date, paid: false, pdate: '', ref: '', year, series };
+}
+
+test('overlapping monthly periods can share a year with more than 12 installments', () => {
+  const raw = base();
+  raw.projects[0].units[0].st = 'sold';
+  const inst = [];
+  for (let m = 1; m <= 12; m++) inst.push(monthInst(m, `1405/${String(m).padStart(2, '0')}/12`, '1', 'seriesA'));
+  for (let m = 1; m <= 12; m++) inst.push(monthInst(20 + m, `1405/${String(m).padStart(2, '0')}/12`, '1', 'seriesB'));
+  raw.contracts.push(saleContract(inst, { scheduleAnchor: '1405/01/12' }));
+  const data = validateState(raw);
+  assert.equal(data.contracts[0].inst.length, 24);
+});
+
+test('an anniversary year can keep 13 due dates when the schedule is not a 12-row bucket', () => {
+  const raw = base();
+  raw.projects[0].units[0].st = 'sold';
+  const inst = [];
+  for (let m = 1; m <= 12; m++) inst.push(monthInst(m, `1405/${String(m).padStart(2, '0')}/10`, '1', ''));
+  inst.push(monthInst(13, '1405/12/15', '1', ''));
+  raw.contracts.push(saleContract(inst, { scheduleAnchor: '1405/01/10' }));
+  assert.equal(validateState(raw).contracts[0].inst.length, 13);
+});
+
+test('customer birth date is optional, clears, and normalizes a valid Jalali date', ()=>{
   const data=base(), customer=data.customers[0];
   assert.equal(validateState(data).customers[0].birth,undefined);
   customer.birth='۱۳۷۴/۷/۹';

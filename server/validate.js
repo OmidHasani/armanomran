@@ -276,16 +276,7 @@ const contractSchema = z.object({
   auto: z.boolean().optional(),
   autoMode: z.enum(['off', 'all', 'year']).optional(),
   scheduleAnchor: jdateOrEmpty.default(''),
-  inst: z.array(instSchema).max(500).default([]).refine(rows=>{
-    const counts=new Map();
-    for(const row of rows){
-      if(!row.year||row.kind==='deposit'||row.kind==='lump'||/پیش.پرداخت|قرض.الحسنه|الباقی|نقدی|یکجا|تسویه\s*نهایی/.test(row.title||''))continue;
-      const count=(counts.get(row.year)||0)+1;
-      if(count>12)return false;
-      counts.set(row.year,count);
-    }
-    return true;
-  },'حداکثر ۱۲ قسط عادی در هر سال مجاز است'),
+  inst: z.array(instSchema).max(500).default([]),
   fac: z.array(z.object({
     t: z.string().trim().max(80),
     cost: asNumber(),

@@ -190,7 +190,7 @@ function addPeriod(cid){
     {k:'each',l:'مبلغ هر ماه (تومان)',t:'money',on:sync},{k:'budget',l:'یا جمع دوره (تومان)',t:'money',on:sync},
     {t:'html',html:'<p class="fd" aria-live="polite" data-period-preview></p>'}
   ],{},async v=>{
-    if(addedRows)return finishInstAdd(addedRows[0],'دوره اقساط ذخیره شد');
+    if(addedRows)return finishInstAdd(addedRows[0],'ثبت موفق');
     let p;try{p=monthlyPeriod(v,500-c.inst.length)}catch(e){toast(e.message);return false}
     if(typeof periodRangeOverlaps==='function'&&periodRangeOverlaps(c,p.first,p.last)){
       const overlapOk=await confirmUI({
@@ -220,7 +220,7 @@ function addPeriod(cid){
       });
     });
     pushInstRows(c,rows);addedRows=rows;
-    return finishInstAdd(rows[0],F(p.n)+' قسط به برنامه اضافه شد');
+    return finishInstAdd(rows[0],'ثبت موفق');
   });
 }
 /** اقساط ماهانهٔ هم‌مبلغ هر دوره را جدا جمع می‌کند تا دوره‌های هم‌پوشان قاطی نشوند. */
