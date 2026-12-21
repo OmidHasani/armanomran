@@ -482,10 +482,10 @@
       const write=k==='res'?(op('reserve_terms')&&r.st==='active'&&canAct('res_write')):op('contract_terms')&&canAct('cont_edit');
       const incomplete=k==='lease'&&(missing.length||notes.length);
       if(k==='lease'){
-        host.classList.toggle('draft-only',!!incomplete);
+        host.classList.remove('draft-only');
         const plan=currentLeasePlan(r);
         status.textContent=['مانده بدهی '+T(plan.due),'شروع '+(date(plan.start)||'—'),'پایان '+(date(plan.end)||'—'),'تحویل '+(date(plan.hand)||'—'),...notes,
-          missing.length?'تکمیل شود — '+missing.map(f=>f.label).join('، '):'',incomplete?'پیش‌نویس است. پس از رفع موارد بالا چاپ و دریافت نسخه نهایی فعال می‌شود.':'آماده چاپ'].filter(Boolean).join('  ·  ');
+          missing.length?'تکمیل شود — '+missing.map(f=>f.label).join('، '):'',incomplete?'برخی مشخصات هنوز کامل نیست؛ چاپ و دریافت فایل فعال است.':'آماده چاپ'].filter(Boolean).join('  ·  ');
       }
       const config={res:window.editReserveDoc,lease:window.editLeaseDoc,invest:window.editInvestDoc}[k];
       form.innerHTML=(write?'<button type="button" data-agreement>ویرایش اطلاعات پرونده و مبالغ</button>':'')+(write&&config?'<button type="button" data-config>'+(k==='res'?'مشخصات تکمیلی رزرونامه':'مشخصات تکمیلی و برنامه پرداخت')+'</button>':'')+'<div class="source-grid">'+[...fields.values()].map(f=>`<label>${esc(f.label)}<input data-id="${esc(f.id)}" maxlength="1000" value="${esc(String(f.value))}" ${write&&!f.locked?'':'readonly'}></label>`).join('')+'</div>'+(write?'<button class="pri">ذخیره اطلاعات سند</button>':'');
@@ -546,14 +546,13 @@
         }
         r.sourceFields=next;if(await persistOk('اطلاعات سند ذخیره شد'))render();
       };
-      btn('word').disabled=!!incomplete;btn('word').onclick=()=>download(blob,false);
+      btn('word').disabled=false;btn('word').onclick=()=>download(blob,false);
       await docx.renderAsync(blob,preview,preview,{className:'source-page',useBase64URL:true,ignoreLastRenderedPageBreak:true});
       preview.dataset.paginating='';
       try{await paginatePreview(preview)}
       catch(err){status.textContent=(status.textContent+' — صفحه‌بندی: '+err.message).trim()}
       finally{delete preview.dataset.paginating}
-      const ready=!incomplete&&!host.classList.contains('draft-only');
-      btn('print').disabled=!ready;
+      btn('print').disabled=host.classList.contains('draft-only');
       btn('print').onclick=()=>{
         const prev=document.title;
         document.title=titles[k]+(r.no?' '+r.no:'');

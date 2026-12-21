@@ -49,17 +49,8 @@ html[data-theme="dark"] #main .resd-ui{
   }
 }
 
-#main[data-view=rd]{
-  max-width:1120px!important;
-  background:var(--bg,#F7F8F8);
-}
-html.theme-light #main[data-view=rd],
-html[data-theme="light"] #main[data-view=rd]{background:#F7F8F8!important}
-html.theme-dark #main[data-view=rd],
-html[data-theme="dark"] #main[data-view=rd]{background:#0B0E0E!important}
-@media(prefers-color-scheme:dark){
-  html:not([data-theme="light"]):not(.theme-light) #main[data-view=rd]{background:#0B0E0E!important}
-}
+/* Same canvas as the rest of the app — no separate page tint */
+#main[data-view=rd]{max-width:1120px!important;background:transparent!important}
 
 #main .resd-ui *,
 #main .resd-ui *::before,
@@ -168,7 +159,7 @@ html[data-theme="dark"] #main[data-view=rd]{background:#0B0E0E!important}
 #main .resd-ui .flag.warn{background:var(--warn-soft);color:var(--warn)}
 #main .resd-ui .flag.bad{background:var(--bad-soft);color:var(--bad)}
 
-#main .resd-ui .head-acts{display:flex;gap:8px;align-items:center;position:relative}
+#main .resd-ui .head-acts{display:flex;gap:8px;align-items:center}
 #main .resd-ui .more-wrap{position:relative}
 #main .resd-ui .more-wrap>summary.btn.icon{
   list-style:none;display:inline-grid!important;place-items:center;
@@ -177,20 +168,26 @@ html[data-theme="dark"] #main[data-view=rd]{background:#0B0E0E!important}
 }
 #main .resd-ui .more-wrap>summary.btn.icon::-webkit-details-marker{display:none}
 #main .resd-ui .more-wrap>summary.btn.icon:hover{background:var(--hover)!important}
+#main .resd-ui .pop,
 #main .resd-ui .menu{
-  position:absolute;inset-inline-start:0;inset-inline-end:auto;top:46px;min-width:210px;
-  background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;
-  box-shadow:0 14px 36px rgba(0,0,0,.14);z-index:20;display:none;
+  position:absolute;z-index:50;min-width:220px;inset-inline-end:0;inset-inline-start:auto;
+  top:calc(100% + 6px);background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:6px;box-shadow:0 14px 36px rgba(0,0,0,.16);
 }
-#main .resd-ui details.more-wrap[open] .menu{display:block}
+#main .resd-ui .pop button,
 #main .resd-ui .menu button{
   display:flex!important;width:100%;align-items:center;gap:10px;text-align:start;
   background:none!important;border:0!important;padding:9px 12px!important;
   border-radius:8px!important;font-size:13.5px;color:var(--ink)!important;
 }
+#main .resd-ui .pop button:hover,
 #main .resd-ui .menu button:hover{background:var(--hover)!important}
+#main .resd-ui .pop .x,
 #main .resd-ui .menu .x{color:var(--bad)!important}
+#main .resd-ui .pop hr,
 #main .resd-ui .menu hr{border:0;border-top:1px solid var(--line2);margin:4px 6px}
+#main .resd-ui details.more-wrap:not([open]) .pop,
+#main .resd-ui details.more-wrap:not([open]) .menu{display:none}
 
 /* Layout */
 #main .resd-ui .grid{

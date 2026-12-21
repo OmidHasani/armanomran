@@ -50,9 +50,9 @@ with sync_playwright() as pw:
  assert page.locator('#modal [name=start]').is_disabled()
  assert page.locator('#modal [name=handDate]').input_value()=='۱۴۰۵/۰۱/۰۴'
  page.evaluate("closeM();S.projects[0].units[0].face='';openDoc('cont01','c')")
- page.wait_for_selector('.draft-only .needs-value input')
- assert page.locator('[data-action=word]').is_disabled()
- assert page.locator('[data-action=print]').is_disabled()
+ page.wait_for_selector('.needs-value input')
+ assert page.locator('[data-action=word]:enabled').count()
+ assert page.locator('[data-action=print]:enabled').count()
  page.evaluate("S.projects[0].units[0].face='شرق';ME.blocked=['contract_terms'];openDoc('cont01','c')")
  page.wait_for_selector('[data-action=print]:enabled')
  assert not page.locator('[data-config]').count()

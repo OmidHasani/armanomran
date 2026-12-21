@@ -2900,7 +2900,7 @@ function rd(){
         :locked?`<button type="button" class="btn pri" disabled>${resdIcon('plus',16,2)}ثبت پرداخت</button>`:''}
       <details class="more-wrap">
         <summary class="btn icon" aria-label="گزینه‌های بیشتر">${resdIcon('dots',20,2.4)}</summary>
-        <div class="menu" role="menu">${menu}</div>
+        <div class="pop" role="menu">${menu}</div>
       </details>
     </div>
   </header>

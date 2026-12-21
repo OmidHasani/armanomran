@@ -78,7 +78,7 @@
 [data-check-picker] label[hidden]{display:none!important}
 .follow-reminder{position:fixed;inset:0;margin:auto;padding:1.75rem;border:1px solid #c9dcd4;border-radius:12px;width:min(28rem,90vw);font:inherit;color:#223a32;box-shadow:0 12px 48px #17372b36}
 .follow-reminder h3{margin:0 0 1rem}.follow-reminder::backdrop{background:#152c286b}.follow-reminder .dialog-close{position:absolute;left:.75rem;top:.75rem}
-@page agreement{size:A4;margin:0}
+@page agreement{size:A4 portrait;margin:0}
 @media print{body:has(.source-form){page:agreement}}
 @media print{.follow-reminder{display:none!important}}
 /* رزرونامه رسمی: کادر دوتایی، فونت نازنین، متن داخل قاب A4 */
@@ -117,20 +117,19 @@
     padding:0!important;margin:0!important;min-height:0!important;border:0!important;overflow:visible!important
   }
   body:has(.source-form) #shell{display:block!important}
-  body:has(.source-form) section.source-page{
-    height:296.8mm!important;min-height:296.8mm!important;
-    max-width:100%!important;min-width:0!important;width:100%!important;
-    break-inside:avoid;overflow:hidden!important;
-  }
-  body:has(.source-form) .source-preview[data-kind=res] section.source-page{
-    height:296.8mm!important;min-height:296.8mm!important;aspect-ratio:auto!important;
-    padding:13mm 16mm 11mm!important;
-  }
-  body:has(.source-form) .source-preview[data-kind=res] .source-page article{
+  body:has(.source-form) .source-form .source-preview section.source-page{
+    display:grid!important;
+    width:210mm!important;min-width:210mm!important;max-width:210mm!important;
+    height:297mm!important;min-height:297mm!important;max-height:297mm!important;
+    aspect-ratio:auto!important;break-inside:avoid;break-after:page;
     overflow:hidden!important;
   }
-  body:has(.source-form) .source-preview[data-kind=lease] section.source-page{
-    aspect-ratio:210/296.5;min-height:0!important;height:auto!important;
+  body:has(.source-form) .source-form .source-preview section.source-page:last-child{break-after:auto}
+  body:has(.source-form) .source-form .source-preview[data-kind=res] section.source-page{
+    padding:13mm 16mm 11mm!important;
+  }
+  body:has(.source-form) .source-form .source-preview section.source-page article{
+    overflow:hidden!important;height:100%!important;
   }
   .source-preview[data-kind=lease] .source-page article{zoom:.92}
 }
