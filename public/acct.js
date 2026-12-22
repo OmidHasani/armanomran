@@ -427,27 +427,42 @@
   }
 
   function referBtn(id) {
-    return typeof canRefer === 'function' && canRefer() ? `<button class=sm onclick="referCheck('${id}')">ارجاع</button>` : '';
+    return typeof canRefer === 'function' && canRefer() ? `<button type="button" class="btn sm ghost" onclick="event.stopPropagation();referCheck('${id}')">ارجاع</button>` : '';
   }
 
+  const canChangeCheck = () => canAcctWrite() && op('check_change');
+  const canCollectCheck = (c) => canChangeCheck() && (c.status === 'pending' || c.status === 'bounced');
+
   function checkBtns(c) {
+    const write = canChangeCheck();
     return [
+      canCollectCheck(c) ? `<button type="button" class="btn sm" onclick="event.stopPropagation();clearCheck('${c.id}')">وصول</button>` : '',
+      write ? `<button type="button" class="btn sm ghost" onclick="event.stopPropagation();changeCheckStatus('${c.id}')">تغییر وضعیت</button>` : '',
+      write ? `<button type="button" class="btn sm ghost" onclick="event.stopPropagation();editCheck('${c.id}')">ویرایش</button>` : '',
       referBtn(c.id),
-      canAcctWrite() ? `<button class=sm onclick="editCheck('${c.id}')">ویرایش</button>` : '',
-      canAcctWrite() ? `<button class="sm btn-ghost danger" onclick="delCheck('${c.id}')">حذف</button>` : '',
-    ].filter(Boolean).join(' ');
+      write ? `<button type="button" class="btn sm ghost danger" onclick="event.stopPropagation();delCheck('${c.id}')">حذف</button>` : '',
+    ].filter(Boolean).join('');
   }
 
   function checkRows(rows) {
     if (!rows.length) return quiet('چکی با این فیلتر نیست.');
+    const uses = new Map((typeof paymentCheckUses === 'function' ? paymentCheckUses() : []).map((u) => [u.check, u]));
     return `<ul class="ls">${rows.map((c) => {
       const p = partyOf(c.party);
       const tone = checkTone(c);
       const [, m, d] = String(c.dueDate || '//').split('/');
-      return `<li class="li" onclick="go('ad','${c.party}')">
+      const use = uses.get(c.id);
+      const detail = joinParts(
+        c.type === 'in' ? 'دریافتی' : 'پرداختی',
+        [c.bank, c.sayad || c.serial].filter(Boolean).join(' - ') || '—',
+        use ? joinParts(use.no, use.title) : '',
+      );
+      const acts = checkBtns(c);
+      return `<li class="li chk" onclick="go('ad','${c.party}')">
         <span class="db ${tone}"><b>${d ? F(+d) : '—'}</b><i>${m ? MON[+m - 1] || '' : ''}</i></span>
-        <div class="mn"><b>${esc(p?.name || '—')}</b><small>${esc(joinParts(c.type === 'in' ? 'دریافتی' : 'پرداختی', [c.bank, c.sayad || c.serial].filter(Boolean).join(' - ') || '—'))}</small></div>
+        <div class="mn"><b>${esc(p?.name || '—')}</b><small>${esc(detail)}</small></div>
         <div class="rt"><span class="amt">${money(c.amt)}</span><span class="tag ${tone}">${esc(joinParts(checkStatusLabel(c.status), tone === 'overdue' ? 'گذشته' : tone === 'soon' ? 'نزدیک' : ''))}</span></div>
+        ${acts ? `<div class="chk-acts">${acts}</div>` : ''}
       </li>`;
     }).join('')}</ul>`;
   }
@@ -1044,6 +1059,86 @@
     });
   }
 
+  function checkStatusHint(ch, next) {
+    const used = typeof paymentCheckUses === 'function' && paymentCheckUses().some((r) => r.check === ch.id);
+    if (ch.status === 'cleared' && next !== 'cleared' && used) {
+      return 'با خارج شدن چک از حالت وصول، پرداخت متصل به آن دوباره وصول‌نشده می‌شود.';
+    }
+    if (next === 'cleared' && used) {
+      return 'با وصول چک، پرداخت متصل به آن در قرارداد یا رزرو تسویه می‌شود.';
+    }
+    if (next === 'cleared') return 'با وصول، مبلغ چک در دفتر تراکنش‌ها و مانده طرف‌حساب ثبت می‌شود.';
+    return '';
+  }
+
+  async function commitCheckStatus(ch, next, okMsg) {
+    const prevStatus = ch.status;
+    const prevLedgerId = ch.ledgerId;
+    const prevLedger = (S.ledger || []).slice();
+    ch.status = next;
+    syncCheckLedger(ch);
+    render();
+    if (typeof persistOk === 'function') {
+      if (await persistOk(okMsg)) return true;
+      ch.status = prevStatus;
+      ch.ledgerId = prevLedgerId;
+      S.ledger = prevLedger;
+      render();
+      return false;
+    }
+    save();
+    toast(okMsg);
+    return true;
+  }
+
+  function clearCheck(id) {
+    if (!op('check_change')) return toast('اجازه این عملیات را ندارید');
+    if (!canAcctWrite()) return toast('اجازه ویرایش ندارید');
+    const ch = checkOf(id);
+    if (!ch) return;
+    if (ch.status === 'cleared') return toast('این چک قبلاً وصول شده است');
+    if (ch.status === 'cancelled' || ch.status === 'returned') return toast('وضعیت این چک را ابتدا از تغییر وضعیت اصلاح کنید');
+    const trackRef = String(ch.sayad || ch.serial || '').trim();
+    if (typeof assertPayRef === 'function' && !assertPayRef(trackRef, ch.ledgerId ? { kind: 'ledger', id: ch.ledgerId } : null)) return;
+    const hint = checkStatusHint(ch, 'cleared');
+    askConfirm({
+      title: 'وصول چک',
+      body: `<p>چک ${ch.type === 'in' ? 'دریافتی' : 'پرداختی'} به مبلغ <b>${money(ch.amt)}</b> به عنوان وصول‌شده ثبت شود؟</p>${hint ? `<p>${esc(hint)}</p>` : ''}`,
+      okLabel: 'وصول شد',
+    }, async () => commitCheckStatus(ch, 'cleared', 'چک به‌عنوان وصول‌شده ثبت شد'));
+  }
+
+  function changeCheckStatus(id) {
+    if (!op('check_change')) return toast('اجازه این عملیات را ندارید');
+    if (!canAcctWrite()) return toast('اجازه ویرایش ندارید');
+    const ch = checkOf(id);
+    if (!ch) return;
+    form('تغییر وضعیت چک', [
+      { k: 'status', l: 'وضعیت جدید', t: 'select', o: Object.entries(CHECK_STATUS), r: 1, w: 1 },
+      { t: 'note', l: 'وصول‌شده در دفتر تراکنش‌ها ثبت می‌شود. وضعیت‌های دیگر چک را از مانده وصولی خارج می‌کنند.' },
+    ], {
+      ...formBox,
+      status: ch.status || 'pending',
+      _okLabel: 'ثبت وضعیت',
+      _sub: joinParts(partyOf(ch.party)?.name || '', money(ch.amt) + ' تومان', checkStatusLabel(ch.status)),
+    }, (v) => {
+      const next = CHECK_STATUS[v.status] ? v.status : '';
+      if (!next) { toast('وضعیت معتبر نیست'); return false; }
+      if (next === (ch.status || 'pending')) { toast('وضعیت چک تغییری نکرده است'); return false; }
+      if (next === 'cleared') {
+        const trackRef = String(ch.sayad || ch.serial || '').trim();
+        if (typeof assertPayRef === 'function' && !assertPayRef(trackRef, ch.ledgerId ? { kind: 'ledger', id: ch.ledgerId } : null)) return false;
+      }
+      const hint = checkStatusHint(ch, next);
+      askConfirm({
+        title: 'تأیید تغییر وضعیت',
+        body: `<p>وضعیت چک از <b>${esc(checkStatusLabel(ch.status))}</b> به <b>${esc(checkStatusLabel(next))}</b> تغییر کند؟</p>${hint ? `<p>${esc(hint)}</p>` : ''}`,
+        okLabel: 'ثبت وضعیت',
+      }, async () => commitCheckStatus(ch, next, 'وضعیت چک ذخیره شد'));
+      return false;
+    });
+  }
+
   function delCheck(id) {if(!op('check_change'))return toast('اجازه این عملیات را ندارید');
     if(paymentCheckUses().some(r=>r.check===id))return toast('ابتدا اتصال چک را در پرداخت مربوط به آن ویرایش کنید.');
     if (!canAcctWrite()) return toast('اجازه حذف ندارید');
@@ -1345,6 +1440,8 @@
   window.addCheckForParty = addCheckForParty;
   window.editCheck = editCheck;
   window.delCheck = delCheck;
+  window.clearCheck = clearCheck;
+  window.changeCheckStatus = changeCheckStatus;
   window.setAcctTab = setAcctTab;
   window.setAcctQ = setAcctQ;
   window.setPartyGroup = setPartyGroup;

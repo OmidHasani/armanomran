@@ -662,7 +662,7 @@ function render(){refreshSettlement();syncImpersonationBanner();document.querySe
  const operationButtons={
    editBank:'account_change',addParty:'party_change',editParty:'party_change',delParty:'party_change',syncAllCustomersAsParties:'party_change',
    quickPay:'ledger_change',addLedger:'ledger_change',editManualLedger:'ledger_change',delLedger:'ledger_change',
-   quickCheck:'check_change',editCheck:'check_change',delCheck:'check_change',
+   quickCheck:'check_change',editCheck:'check_change',delCheck:'check_change',clearCheck:'check_change',changeCheckStatus:'check_change',
    delLead:'lead_remove',editL:'lead_profile',openLeadFollow:'lead_follow',markVisitDone:'lead_stage',addCu:'customer_create',delCu:'customer_remove',addN:'customer_notes',editCustomerNote:'customer_notes',addP:'project_create',delP:'project_remove',addL:'lead_create',delL:'lead_remove',delR:'reserve_remove',addU:'unit_change',delU:'unit_change',toCust:'lead_convert',editContractNumber:'contract_number',editLeaseDoc:'contract_terms',editInvestDoc:'contract_terms',editReserveDoc:'reserve_terms'};
  for(const el of $('#main').querySelectorAll('button[onclick],input[onchange]')){
    const code=el.getAttribute('onclick')||el.getAttribute('onchange')||'';

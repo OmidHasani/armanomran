@@ -45,6 +45,8 @@ html[data-theme="dark"] #main .acct-ui{
 #main .acct-ui .btn:hover{opacity:.92;background:var(--brand);border-color:transparent;color:#fff}
 #main .acct-ui .btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
 #main .acct-ui .btn.ghost:hover{opacity:1;background:var(--hover);border-color:var(--line);color:var(--ink)}
+#main .acct-ui .btn.ghost.danger{color:var(--bad);border-color:var(--badbg)}
+#main .acct-ui .btn.ghost.danger:hover{background:var(--badbg);color:var(--bad)}
 #main .acct-ui .btn.soft{background:var(--soft);color:var(--brand);border:0}
 #main .acct-ui .btn.soft:hover{opacity:1;background:var(--soft);border-color:transparent;color:var(--brand)}
 #main .acct-ui .btn.dg{background:var(--bad);color:#fff}
@@ -188,6 +190,13 @@ html[data-theme="dark"] #main .acct-ui{
 #main .acct-ui .amt{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 #main .acct-ui .amt.in{color:var(--ok)}
 #main .acct-ui .rt{display:grid;justify-items:end;gap:4px}
+#main .acct-ui .li.chk{
+  display:grid;grid-template-columns:46px minmax(0,1fr) auto;align-items:center;gap:10px 14px
+}
+#main .acct-ui .chk-acts{
+  grid-column:1 / -1;display:flex;flex-wrap:wrap;justify-content:flex-start;gap:6px;
+  padding-inline-start:60px
+}
 #main .acct-ui .db{
   width:46px;height:46px;border-radius:10px;display:grid;place-content:center;text-align:center;
   line-height:1.2;flex:none;background:var(--hover);color:var(--mut)
@@ -328,4 +337,5 @@ html[data-theme="dark"] #main .acct-ui{
   #main .acct-ui .ha{width:100%;margin-inline-start:0}
   #main .acct-ui .btn.add{margin-inline-start:auto}
   #main .acct-ui .acts{width:100%}
+  #main .acct-ui .chk-acts{padding-inline-start:0}
 }
