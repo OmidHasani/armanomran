@@ -468,7 +468,7 @@
     const r=docObj(),k=kindOf(), status=host.querySelector('[role=status]'),form=host.querySelector('form'), preview=host.querySelector('.source-preview');
     preview.dataset.kind=k;
     const btn=a=>host.querySelector('[data-action="'+a+'"]');
-    btn('back').onclick=()=>go(k==='res'?'rd':'cd',r.id);
+    btn('back').onclick=()=>{if(typeof goBack==='function')goBack();else go(k==='res'?'rd':'cd',r.id)};
     function download(blob,raw){
       const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=titles[k]+'-'+(raw?'خام':r.no)+'.docx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     }

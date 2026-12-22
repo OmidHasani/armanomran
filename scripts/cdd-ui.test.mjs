@@ -109,7 +109,7 @@ const canAct=()=>true,canRemoveSchedule=()=>true,canRefer=()=>false,op=()=>true,
 const HS=['—'];
 let INST_EDIT=null,INST_FOCUS_ID='i1',SIDE_COST_FOCUS=false,MOVEMENT_FOCUS=false;
 const noop=()=>{};
-const go=noop,remember=noop,save=noop,openDoc=noop,editLeaseDoc=noop,editInvestDoc=noop,referContract=noop,editC=noop,editContractNumber=noop,setDay=noop,regen=noop,transferContract=noop,delC=noop,payEditor=noop,addI=noop,editYear=noop,deletePeriod=noop,deletePeriodPrompt=noop,deleteYear=noop,addDeposit=noop,addCashRemainder=noop,addYearPlan=noop,addPeriod=noop,setAutoMode=noop,deleteUnpaidSchedule=noop,addMovement=noop,addSideCost=noop,startInstEdit=noop,referInst=noop,delI=noop,openRc=noop,setFac=noop,setHand=noop,setF=noop,fmtIn=noop,num=v=>Number(N(v).replace(/,/g,''))||0,cont=()=>'<p>بازگشت</p>',filesPanel=()=>'<p class="fd">پیوستی نیست.</p>',installmentEditForm=()=>'',gi=id=>{const c=S.contracts[0];const i=(c.inst||[]).find(x=>x.id===id);return i?[c,i]:null};
+const go=noop,goBack=noop,pushNav=noop,commitNav=noop,remember=noop,save=noop,openDoc=noop,editLeaseDoc=noop,editInvestDoc=noop,referContract=noop,editC=noop,editContractNumber=noop,setDay=noop,regen=noop,transferContract=noop,delC=noop,payEditor=noop,receiptEditor=noop,batchPayEditor=noop,addI=noop,editYear=noop,deletePeriod=noop,deletePeriodPrompt=noop,deleteYear=noop,addDeposit=noop,addCashRemainder=noop,addYearPlan=noop,addPeriod=noop,setAutoMode=noop,deleteUnpaidSchedule=noop,addMovement=noop,addSideCost=noop,startInstEdit=noop,referInst=noop,delI=noop,openRc=noop,setFac=noop,setHand=noop,setF=noop,fmtIn=noop,num=v=>Number(N(v).replace(/,/g,''))||0,cont=()=>'<p>بازگشت</p>',filesPanel=()=>'<p class="fd">پیوستی نیست.</p>',installmentEditForm=()=>'',gi=id=>{const c=S.contracts[0];const i=(c.inst||[]).find(x=>x.id===id);return i?[c,i]:null};
 let S={customers:[SAMPLE.person],projects:[SAMPLE.project],contracts:[JSON.parse(JSON.stringify(SAMPLE.contract))],accounts:[]};
 let V={id:SAMPLE.contract.id,tab:'sch',sub:'',openYears:['1'],openSettled:[],openMore:[],openRow:null,openMv:null,instOpen:true,genOpen:false,_cddInit:null};
 ${cddJs}
@@ -140,6 +140,8 @@ test('cdd.css keeps quiet same-day bracket styles and pay-button room', () => {
   assert.match(cddCss, /#main \.cdd-ui \.ir-ac\{[\s\S]*?min-width:\s*36px/);
   assert.match(cddCss, /#main \.cdd-ui \.ir-ac \.btn\.sm\{[\s\S]*?padding:\s*0 14px/);
   assert.match(cddCss, /\.ir\.picking\s*\{/);
+  assert.match(cddCss, /\.btn\.hov\s*\{/);
+  assert.match(cddCss, /\.ir:hover \.btn\.hov/);
   assert.match(cddCss, /\.pay-pick-bar\s*\{/);
   assert.match(cddCss, /\.ir-lead\s*\{/);
   assert.doesNotMatch(cddCss, /\.g-pill\s*\{/);
@@ -151,6 +153,7 @@ test('cdd.css keeps quiet same-day bracket styles and pay-button room', () => {
 test('same-day installments render as normal rows with RTL bracket mark', () => {
   const html = renderHtml();
   assert.match(html, /class="cdd-ui"/);
+  assert.match(html, /onclick="goBack\(\)"/);
   assert.match(html, /data-due="1404\/06\/01"/);
   assert.match(html, /class="dayg-mark"/);
   assert.match(html, /class="dayg-brace"/);
@@ -161,6 +164,8 @@ test('same-day installments render as normal rows with RTL bracket mark', () => 
   assert.match(html, /data-inst-id="i1"/);
   assert.equal((html.match(/class="ir[^"]*in-day/g) || []).length, 2, 'both same-day rows should use normal ir.in-day');
   assert.match(html, /ثبت واریز/);
+  assert.match(html, /cddOpenPayEdit\('c-1','dep1'\)/);
+  assert.match(html, /ویرایش/);
   assert.match(html, /واریز یکجا هم‌روز/);
   assert.match(html, /انتخاب چند قسط هم‌زمان/);
   assert.match(html, /aria-label="عملیات جدول"/);

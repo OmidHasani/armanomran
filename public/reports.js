@@ -158,9 +158,11 @@ function briefV() {
 function openBriefNew() {
   BRIEF = null;
   briefDraft = null;
+  if (typeof pushNav === 'function') pushNav();
   V = { n: 'bd', id: 'new' };
   remember();
   render();
+  if (typeof commitNav === 'function') commitNav();
   scrollTo(0, 0);
 }
 
@@ -168,9 +170,11 @@ function openBrief(id) {
   if (!briefIdOk(id)) return;
   BRIEF = null;
   briefDraft = null;
+  if (typeof pushNav === 'function') pushNav();
   V = { n: 'bd', id };
   remember();
   render();
+  if (typeof commitNav === 'function') commitNav();
   scrollTo(0, 0);
 }
 
@@ -355,7 +359,7 @@ function briefReader(row) {
       <div class="brief-hint">${row.mine ? 'این گزارش برای شما قابل ویرایش است. هر ذخیره در امنیت و اطلاعات ثبت می‌شود.' : 'این گزارش برای شما منتشر شده است. فقط نویسنده‌اش می‌تواند آن را ویرایش کند.'}</div>
       <div class="brief-body">${esc(row.body || '')}</div>
       <footer class="brief-form-ft">
-        <button type="button" class="btn" onclick="go('brief')">بازگشت به فهرست</button>
+        <button type="button" class="btn" onclick="goBack()">بازگشت</button>
         ${row.mine ? '<button type="button" class="btn pri" onclick="editBrief()">ویرایش</button>' : ''}
       </footer>
     </article>
@@ -397,7 +401,7 @@ function briefEditor(row) {
       </div>
       <footer class="brief-form-ft">
         <button class="btn pri" type="submit">${fresh ? 'ثبت و انتشار' : 'ذخیره تغییرات'}</button>
-        <button type="button" class="btn" onclick="${fresh ? "go('brief')" : 'cancelBrief()'}">انصراف</button>
+        <button type="button" class="btn" onclick="${fresh ? 'goBack()' : 'cancelBrief()'}">انصراف</button>
       </footer>
     </form>
     ${row && typeof filesPanel === 'function' ? filesPanel('report', row.id, { mine: true }) : ''}

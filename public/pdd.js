@@ -679,7 +679,7 @@ function pd(){
 
   return `<div class="pdd-ui" dir="rtl">
 <nav class="crumb noprint" aria-label="مسیر">
-  <button type="button" onclick="go('proj')">${pddIcon('chevR',16,1.8)}پروژه‌ها</button>
+  <button type="button" onclick="goBack()">${pddIcon('chevR',16,1.8)}بازگشت</button>
   <i>/</i><span>پروژه ${esc(p.name)}</span>
 </nav>
 <article>

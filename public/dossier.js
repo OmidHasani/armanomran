@@ -10,6 +10,27 @@ function receiptReference(c,p){
   return S.reservations.find(r=>r.id===c.reservationId)?.pays.find(x=>x.id===p.reservePayId)?.ref||'';
 }
 function recorded(i){return Array.isArray(i.parts)?sum(i.parts,p=>p.amt):i.paid?i.amt:0}
+function stampPayAudit(next,original,keys){
+  const fields=keys||['amt','date','ref','fee','note','accountId','owner','name','paymentCheck','type','kind','batchTotal'];
+  if(!original){
+    next.by=next.by||actor();
+    next.time=next.time||nowHM();
+    return next;
+  }
+  next.by=original.by||'';
+  next.time=original.time||'';
+  const changed=fields.some(k=>String(original[k]??'')!==String(next[k]??''));
+  if(changed){
+    next.editedBy=actor();
+    next.editedAt=todayJ();
+    next.editedTime=nowHM();
+  }else{
+    if(original.editedBy)next.editedBy=original.editedBy;
+    if(original.editedAt)next.editedAt=original.editedAt;
+    if(original.editedTime)next.editedTime=original.editedTime;
+  }
+  return next;
+}
 function collected(i){return paymentSettlement.received(i)}
 function balance(i){return Math.max(0,i.amt-collected(i))}
 function ownerOn(c,date){
@@ -79,15 +100,16 @@ function payEditor(id){
         const owner=row.querySelector('[name=receiptOwner]')?.value||(original?.date===date?original.owner:ownerOn(c,date));
         const paymentCheck=row.readPaymentCheck();
         if(paymentCheck&&parts.some(p=>p.paymentCheck===paymentCheck))throw Error('این چک برای دو واریز انتخاب شده است.');
-        parts.push({
+        parts.push(stampPayAudit({
           ...(paymentCheck?{paymentCheck}:{}),
           id:row.dataset.id,amt,date,ref,fee,
           ...(get('accountId')?{accountId:get('accountId')}:{}),
           note:get('note'),owner,
           name:original?.owner===owner?original.name:cust(owner).name,
-          by:original?.by||actor(),
-          time:original?.time||nowHM(),
-        });
+          ...(original?.batch?{batch:original.batch}:{}),
+          ...(original?.batchTotal?{batchTotal:original.batchTotal}:{}),
+          ...(original?.reservePayId?{reservePayId:original.reservePayId}:{}),
+        },original));
         if(!deposit&&original?.amt!==amt&&(amt>i.amt||amt<i.amt/2))warnings.push(T(amt)+(amt>i.amt?' بیشتر از مبلغ قسط':' کمتر از نصف مبلغ قسط'));
       }
       const total=sum(parts,p=>p.amt);
@@ -132,6 +154,101 @@ function payEditor(id){
       focusInstRow(id);
       if(await persistOk('واریز در پایگاه داده ذخیره شد')&&submit.isConnected)closeM();
     }catch(e){const error=m.querySelector('.payment-error');if(error)error.textContent=e.message;else toast(e.message)}finally{submit.disabled=false}
+  };
+}
+function receiptEditor(instId,partId){
+  if(!canAct('pay_edit'))return toast('اجازه ویرایش واریز را ندارید');
+  const pair=gi(instId);if(!pair)return;
+  const [c,i]=pair,old=receipts(c,i),p=old.find(x=>x.id===partId);
+  if(!p)return toast('واریز پیدا نشد');
+  if(p.batch)return batchPayEditor(c.id,{batch:p.batch});
+  if(p.reservePayId)return toast('این واریز از رزرو آمده؛ از پرونده رزرو ویرایش کنید');
+  const deposit=isDepositInst(i),m=$('#modal');
+  m.innerHTML=`<div class="box box-wide pay-editor dlg-form" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+    <header class="dlg-head"><div class="dlg-tile" aria-hidden="true">${dlgSvg(DLG_IC.doc)}</div><div><h3 id="dlgTitle">ویرایش واریز ${esc(i.title)}</h3><p class="dlg-sub">${deposit?'پیش‌پرداخت توافقی':'قسط'} — اصلاح همین واریز</p></div><button type="button" class="dlg-cl" aria-label="بستن" onclick="closeM()">${dlgSvg(DLG_IC.x,18)}</button></header>
+    <div class="grid dlg-grid">
+      ${(c.owners||[]).length>1?`<label class="w">پرداخت‌کننده<select name="receiptOwner">${[...new Set([p.owner||c.cust,...c.owners.map(o=>o.customer)])].map(id=>'<option value="'+esc(id)+'" '+(id===(p.owner||c.cust)?'selected':'')+'>'+esc(custLabel(cust(id)))+'</option>').join('')}</select></label>`:''}
+      <div class="w" data-check-picker></div>
+      <label>مبلغ اصل<div class="aff"><input name="amount" class="fa-num" inputmode="numeric" lang="fa" value="${money(p.amt)}" oninput="fmtIn(this);ensureMoneyWords(this)"><span>تومان</span></div></label>
+      <label>تاریخ واریز<div class="aff d"><input name="date" class="fa-num" value="${F(p.date)}" readonly onclick="dpick(this)">${dlgSvg(DLG_IC.cal,18)}</div></label>
+      <label>شماره پیگیری<input name="ref" class="fa-num" maxlength="80" lang="fa" inputmode="numeric" autocomplete="off" value="${esc(F(receiptReference(c,p)))}"></label>
+      <label>حساب دریافت وجه<select name="accountId">${bankOptions(p.accountId||'')}</select></label>
+      <label>جریمه وصول‌شده<div class="aff"><input name="fee" class="fa-num" inputmode="numeric" lang="fa" value="${money(p.fee||0)}" oninput="fmtIn(this);ensureMoneyWords(this)"><span>تومان</span></div></label>
+      <label class="w">توضیح واریز یا تعدیل جریمه<input name="note" maxlength="1000" value="${esc(p.note||'')}"></label>
+      <p class="fd w">${p.by?`ثبت‌شده توسط ${esc(p.by)}`:''}${p.editedBy?`${p.by?' · ':''}آخرین ویرایش ${esc(p.editedBy)}${p.editedAt?' · '+esc(F(p.editedAt)):''}${p.editedTime?' ساعت '+esc(F(p.editedTime)):''}`:''}</p>
+      <p role="alert" class="payment-error w"></p>
+    </div>
+    <div class="act dlg-act"><button type="button" id="saveReceipt" class="pri">ذخیره ویرایش</button><button type="button" class="x" id="dropReceipt">حذف این واریز</button><button type="button" onclick="closeM()">انصراف</button></div></div>`;
+  openM();
+  const box=m.querySelector('.pay-editor');
+  box.readPaymentCheck=bindPaymentCheck(box,()=>box.querySelector('[name=receiptOwner]')?.value||ownerOn(c,normJ(box.querySelector('[name=date]').value)),{amount:'amount',current:p.paymentCheck});
+  bindFaDigits(box.querySelector('[name=ref]'));
+  ensureMoneyWords(box.querySelector('[name=amount]'));
+  ensureMoneyWords(box.querySelector('[name=fee]'));
+  const finish=async(parts,msg)=>{
+    const total=sum(parts,x=>x.amt);
+    if(deposit&&total>i.amt)throw Error('مجموع واریزها از پیش‌پرداخت توافقی بیشتر است؛ مبلغ قابل ثبت را بررسی کنید.');
+    if(total>i.amt)applyOverpay(c,i,total);
+    i.parts=parts;
+    if(typeof refreshInstPay==='function')refreshInstPay(c,i);
+    else{
+      i.parts=parts.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+      i.paid=total>0&&total>=i.amt;
+      const last=i.parts.at(-1);i.ref=last?.ref||'';i.pdate=last?.date||'';i.lateFee=sum(i.parts,x=>x.fee||0);
+    }
+    if(c.ed){delete c.ed['rc_'+i.id];delete c.ed.sched}
+    INST_FOCUS_ID=i.id;V.tab='sch';V.openRow=i.id;V.instOpen=true;
+    render();
+    if(typeof focusInstRow==='function')focusInstRow(i.id);
+    return persistOk(msg);
+  };
+  m.querySelector('#dropReceipt').onclick=async()=>{
+    const ok=await confirmUI({title:'حذف واریز',warn:true,body:'<p>این واریز از قسط حذف می‌شود و سابقه حذف در تاریخچه ثبت می‌گردد.</p>',okLabel:'حذف واریز',cancelLabel:'انصراف'});
+    if(!ok)return;
+    try{
+      const saved=await finish(old.filter(x=>x.id!==p.id).map(x=>({...x})),'واریز حذف شد');
+      if(saved&&m.isConnected)closeM();
+    }catch(e){toast(e.message)}
+  };
+  m.querySelector('#saveReceipt').onclick=async()=>{
+    const submit=m.querySelector('#saveReceipt');if(submit.disabled)return;submit.disabled=true;
+    const err=m.querySelector('.payment-error');if(err)err.textContent='';
+    try{
+      const get=k=>box.querySelector('[name='+k+']').value.trim();
+      const amt=num(get('amount')),date=normJ(get('date')),fee=num(get('fee'));
+      let ref=get('ref');
+      if(ref===F(p.ref||''))ref=p.ref||'';
+      if(!Number.isSafeInteger(amt)||amt<=0||amt>1e15||!date||!Number.isSafeInteger(fee)||fee<0||fee>1e15)throw Error('مبلغ مثبت و تاریخ معتبر وارد کنید.');
+      if(!ref&&p.ref)throw Error('شماره پیگیری واریز را وارد کنید.');
+      const hit=findPayRefHit(ref,{kind:'inst',id:i.id});
+      if(hit)throw Error('شماره پیگیری '+F(ref)+' در '+hit.kind+' '+hit.no+' برای '+hit.who+' ثبت شده است.');
+      if(old.some(x=>x.id!==p.id&&refKey(x.ref)&&refKey(x.ref)===refKey(ref)))throw Error('شماره پیگیری در دو واریز همین قسط تکرار شده است.');
+      const owner=box.querySelector('[name=receiptOwner]')?.value||(p.date===date?p.owner:ownerOn(c,date));
+      const paymentCheck=box.readPaymentCheck();
+      if(paymentCheck&&old.some(x=>x.id!==p.id&&x.paymentCheck===paymentCheck))throw Error('این چک برای دو واریز انتخاب شده است.');
+      const next=stampPayAudit({
+        ...(paymentCheck?{paymentCheck}:{}),
+        id:p.id,amt,date,ref,fee,
+        ...(get('accountId')?{accountId:get('accountId')}:{}),
+        note:get('note'),owner,
+        name:p.owner===owner?p.name:cust(owner).name,
+      },p);
+      const parts=old.map(x=>x.id===p.id?next:{...x});
+      const total=sum(parts,x=>x.amt),warnings=[];
+      if(!deposit&&p.amt!==amt&&(amt>i.amt||amt<i.amt/2))warnings.push(T(amt)+(amt>i.amt?' بیشتر از مبلغ قسط':' کمتر از نصف مبلغ قسط'));
+      if(total>i.amt){
+        warnings.push('جمع واریزها '+T(total)+'، بیشتر از مبلغ قسط '+T(i.amt));
+        const mode=autoModeOf(c);
+        if(mode!=='off')warnings.push(mode==='year'?'مازاد از اقساط بازِ همین سال کم و تقسیم می‌شود':'مازاد به نسبت مبلغ اقساط باز قابل‌تعدیل از آن‌ها کم می‌شود');
+        else warnings.push('محاسبه مانده خاموش است؛ فقط مبلغ همین قسط به '+T(total)+' به‌روز می‌شود');
+      }
+      if(warnings.length){
+        const ok=await confirmUI({title:'بررسی مبلغ واریز',warn:true,body:`<p>قبل از ثبت، این موارد را یک‌بار دیگر ببینید. در صورت صحت، تأیید کنید.</p><p class="sheet-meta">مبلغ قسط <b>${T(i.amt)}</b> — جمع واریزها <b>${T(total)}</b></p>`,items:warnings,okLabel:'تأیید و ثبت',cancelLabel:'بازگشت به ویرایش'});
+        if(!ok)return;
+      }
+      if(await finish(parts,'ویرایش واریز ذخیره شد')&&submit.isConnected)closeM();
+    }catch(e){if(err)err.textContent=e.message;else toast(e.message)}
+    finally{submit.disabled=false}
   };
 }
 function installmentRow(c,i){

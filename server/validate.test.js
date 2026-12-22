@@ -683,6 +683,33 @@ test('an anniversary year can keep 13 due dates when the schedule is not a 12-ro
   assert.equal(validateState(raw).contracts[0].inst.length, 13);
 });
 
+test('keeps recorder and editor stamps on receipts, movements and side costs', () => {
+  const raw = contractWithReceipts();
+  raw.contracts[0].inst[0].parts[0].by = 'ثبت‌کننده';
+  raw.contracts[0].inst[0].parts[0].time = '10:15';
+  raw.contracts[0].inst[0].parts[0].editedBy = 'ویرایشگر';
+  raw.contracts[0].inst[0].parts[0].editedAt = '1405/01/21';
+  raw.contracts[0].inst[0].parts[0].editedTime = '11:40';
+  raw.contracts[0].movements = [{
+    id: 'move0001', type: 'in', date: '1405/01/20', amt: 1000, ref: 'MV-1',
+    accountId: 'bank0001', note: 'واریز عمومی', by: 'ثبت‌کننده', time: '09:00',
+    editedBy: 'ویرایشگر', editedAt: '1405/01/21', editedTime: '11:41',
+  }];
+  raw.contracts[0].sideCosts = [{
+    id: 'side0001', kind: 'fee', date: '1405/01/20', amt: 500, ref: 'SC-1',
+    accountId: 'bank0001', note: 'عوارض', by: 'ثبت‌کننده', time: '09:05',
+    editedBy: 'ویرایشگر', editedAt: '1405/01/21', editedTime: '11:42',
+  }];
+  raw.cfg = { accounts: [{ id: 'bank0001', bank: 'ملی', holder: 'شرکت', number: '1', iban: '', card: '' }] };
+  const saved = validateState(raw).contracts[0];
+  assert.equal(saved.inst[0].parts[0].by, 'ثبت‌کننده');
+  assert.equal(saved.inst[0].parts[0].editedBy, 'ویرایشگر');
+  assert.equal(saved.inst[0].parts[0].editedAt, '1405/01/21');
+  assert.equal(saved.movements[0].by, 'ثبت‌کننده');
+  assert.equal(saved.movements[0].editedBy, 'ویرایشگر');
+  assert.equal(saved.sideCosts[0].editedTime, '11:42');
+});
+
 test('customer birth date is optional, clears, and normalizes a valid Jalali date', ()=>{
   const data=base(), customer=data.customers[0];
   assert.equal(validateState(data).customers[0].birth,undefined);

@@ -618,7 +618,144 @@ const lateDocLine=i=>{
 };
 const empty=t=>`<div class=empty>${t}</div>`,tbl=(h,r)=>`<div class=wrap><table><thead><tr>${h.map(x=>`<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${r}</tbody></table></div>`;
 function remember(){try{sessionStorage.setItem('armanView',JSON.stringify(V))}catch(e){}}
-function go(n,id){setMenu(false);if(id&&['cd','rd','cv','ad','ld','wd'].includes(n))api('/api/view-event',{method:'POST',body:JSON.stringify({view:n,id})}).catch(()=>{});V={n,id};Q='';if(n!=='pd'){UNIT_EDIT=null;UNIT_DUP_HINT=null;UNIT_FILTER='all';if(typeof PDD_WIZ!=='undefined')PDD_WIZ=null}else{V.view='map';V.blk='all';V.unitSel=null;V.unitQ='';V.pddFlash=[];V.pddWiz=false;V.pddDraftBlocks=[];V.pddReturnBlock=null;window.returnDeal=null}if(n!=='cd'){INST_EDIT=null;INST_FOCUS_ID=null;MOVEMENT_FOCUS=false;SIDE_COST_FOCUS=false}else{V.tab='sch';V.sub='';V.openRow=null;V.openMv=null;V.openYears=[];V.openSettled=[];V.openMore=[];V.instOpen=false;V.genOpen=false;V._cddInit=null}remember();if(n==='dash'){loadReferralSources();if(dashKind()==='legal'||can('legal'))loadLegal()}if(n==='admin'){loadUsers();loadOrgUnits()}if(n==='legal'||n==='ld')loadLegal();if(n==='inbox'||n==='wd'||n==='dash'&&canInbox())loadInbox();render();scrollTo(0,0)}
+const NAV_STACK=[];
+let NAV_HOLD=false,NAV_BOUND=false;
+function cloneNav(){try{return{v:JSON.parse(JSON.stringify(V||{n:'dash'})),q:Q||''}}catch(e){return{v:{n:(V&&V.n)||'dash',id:V&&V.id},q:Q||''}}}
+function rememberNav(){try{sessionStorage.setItem('armanNav',JSON.stringify(NAV_STACK))}catch(e){}}
+function loadNavStack(){NAV_STACK.length=0;try{const raw=sessionStorage.getItem('armanNav');const arr=raw?JSON.parse(raw):[];if(Array.isArray(arr))arr.forEach(x=>{if(x&&x.v&&x.v.n)NAV_STACK.push(x)})}catch(e){}}
+function sameNav(a,b){try{return JSON.stringify(a)===JSON.stringify(b)}catch(e){return false}}
+function histPayload(){const snap=cloneNav();return{crm:1,n:NAV_STACK.length,v:snap.v,q:snap.q}}
+function syncNav(){try{history.replaceState(histPayload(),'',location.href)}catch(e){}}
+function commitNav(){if(NAV_HOLD)return;try{history.pushState(histPayload(),'',location.href)}catch(e){}}
+function pushNav(){
+  if(NAV_HOLD)return;
+  const snap=cloneNav();
+  if(NAV_STACK.length&&sameNav(NAV_STACK[NAV_STACK.length-1],snap))return;
+  NAV_STACK.push(snap);
+  if(NAV_STACK.length>60)NAV_STACK.shift();
+  rememberNav();
+}
+function afterViewChange(){
+  const n=V.n;
+  if(n==='dash'){loadReferralSources();if(dashKind()==='legal'||can('legal'))loadLegal()}
+  if(n==='admin'){loadUsers();loadOrgUnits()}
+  if(n==='legal'||n==='ld')loadLegal();
+  if(n==='inbox'||n==='wd'||n==='dash'&&canInbox())loadInbox();
+}
+function applyNav(snap){
+  const hold=NAV_HOLD;
+  NAV_HOLD=true;
+  V=JSON.parse(JSON.stringify(snap.v||{n:'dash'}));
+  Q=snap.q||'';
+  remember();
+  afterViewChange();
+  render();
+  scrollTo(0,0);
+  NAV_HOLD=hold;
+}
+function applyHist(st){
+  if(!st||!st.v||!recordAlive(st.v))return false;
+  applyNav({v:st.v,q:st.q||''});
+  return true;
+}
+function recordAlive(v){
+  if(!v||!v.n)return false;
+  if(v.n==='cd')return S.contracts.some(c=>c.id===v.id);
+  if(v.n==='rd')return S.reservations.some(r=>r.id===v.id);
+  if(v.n==='cv')return S.customers.some(c=>c.id===v.id);
+  if(v.n==='pd')return S.projects.some(p=>p.id===v.id);
+  if(v.n==='lv')return S.leads.some(l=>l.id===v.id);
+  if(v.n==='ad')return (S.parties||[]).some(p=>p.id===v.id);
+  if(v.n==='doc'){
+    if(v.k==='res')return S.reservations.some(r=>r.id===v.id);
+    if(v.k==='acct'||v.k==='checks')return true;
+    return S.contracts.some(c=>c.id===v.id);
+  }
+  return true;
+}
+function parentView(){
+  if(V.n==='doc'){
+    if(V.k==='res')return{n:'rd',id:V.id};
+    if(V.k==='acct'||V.k==='checks')return(V.id&&V.id!=='all')?{n:'ad',id:V.id}:{n:'acct'};
+    return{n:'cd',id:V.id};
+  }
+  const inbox=typeof canInbox==='function'&&canInbox();
+  const map={cd:'cont',rd:'res',cv:'cust',pd:'proj',ld:inbox?'inbox':'dash',lv:'lead',ad:'acct',wd:'inbox',bd:'brief',legal:inbox?'inbox':'dash'};
+  return{n:map[V.n]||((typeof firstNav==='function'&&firstNav()[0]&&firstNav()[0][0])||'dash')};
+}
+function restoreNav(){
+  while(NAV_STACK.length){
+    const prev=NAV_STACK.pop();
+    rememberNav();
+    if(recordAlive(prev.v)){applyNav(prev);return true}
+  }
+  return false;
+}
+function restoreTo(n){
+  let snap=null;
+  while(NAV_STACK.length>n){
+    const prev=NAV_STACK.pop();
+    if(recordAlive(prev.v))snap=prev;
+  }
+  rememberNav();
+  if(snap){applyNav(snap);return true}
+  return false;
+}
+function goBack(){
+  if(document.querySelector('.sheet.on'))return;
+  if($('#modal.on')){closeM();return}
+  if(V.n==='cd'&&V.sub){
+    const prev=NAV_STACK[NAV_STACK.length-1];
+    if(!(prev&&prev.v&&prev.v.n==='cd'&&prev.v.id===V.id&&!prev.v.sub)){
+      V.sub='';remember();render();syncNav();return;
+    }
+  }
+  if(NAV_STACK.length){
+    const useHist=history.state&&history.state.crm&&history.state.n>0;
+    if(useHist)NAV_HOLD=true;
+    if(restoreNav()){
+      if(useHist)history.back();
+      else{NAV_HOLD=false;syncNav()}
+      return;
+    }
+    NAV_HOLD=false;
+  }
+  const fb=parentView();
+  NAV_HOLD=true;
+  go(fb.n,fb.id);
+  NAV_HOLD=false;
+  syncNav();
+}
+function onNavPop(e){
+  if(NAV_HOLD){NAV_HOLD=false;return}
+  if(document.querySelector('.sheet.on')){commitNav();return}
+  if($('#modal.on')){closeM();commitNav();return}
+  const st=e&&e.state;
+  if(st&&st.crm&&typeof st.n==='number'){
+    if(st.n<NAV_STACK.length){if(restoreTo(st.n))return}
+    if(st.n>NAV_STACK.length&&st.v&&recordAlive(st.v)){
+      NAV_STACK.push(cloneNav());
+      rememberNav();
+      applyNav({v:st.v,q:st.q||''});
+      return;
+    }
+  }
+  if(V.n==='cd'&&V.sub){
+    const prev=NAV_STACK[NAV_STACK.length-1];
+    if(prev&&prev.v&&prev.v.n==='cd'&&prev.v.id===V.id&&!prev.v.sub){restoreNav();return}
+    V.sub='';remember();render();syncNav();
+    return;
+  }
+  restoreNav();
+}
+function bindNavHistory(){
+  if(NAV_BOUND)return;
+  NAV_BOUND=true;
+  loadNavStack();
+  syncNav();
+  window.addEventListener('popstate',onNavPop);
+}
+function go(n,id){setMenu(false);pushNav();if(id&&['cd','rd','cv','ad','ld','wd'].includes(n))api('/api/view-event',{method:'POST',body:JSON.stringify({view:n,id})}).catch(()=>{});V={n,id};Q='';if(n!=='pd'){UNIT_EDIT=null;UNIT_DUP_HINT=null;UNIT_FILTER='all';if(typeof PDD_WIZ!=='undefined')PDD_WIZ=null}else{V.view='map';V.blk='all';V.unitSel=null;V.unitQ='';V.pddFlash=[];V.pddWiz=false;V.pddDraftBlocks=[];V.pddReturnBlock=null;window.returnDeal=null}if(n!=='cd'){INST_EDIT=null;INST_FOCUS_ID=null;MOVEMENT_FOCUS=false;SIDE_COST_FOCUS=false}else{V.tab='sch';V.sub='';V.openRow=null;V.openMv=null;V.openYears=[];V.openSettled=[];V.openMore=[];V.instOpen=false;V.genOpen=false;V._cddInit=null}remember();afterViewChange();render();scrollTo(0,0);commitNav()}
 const canSaveData=()=>can('admin')||can('acct')||can('write')||['cont_add','cont_edit','pay_add','pay_edit','cust_write','proj_write','res_write','lead_write'].some(canAct);
 const isUnitHead=()=>!!ME.isUnitHead||(ME.headOfUnitIds||[]).length>0||ORG_UNITS.some(u=>u.headId&&u.headId===ME.id);
 const canInbox=()=>op('inbox')&&(can('inbox')||can('legal')||can('admin')||(ME.unitIds||[]).length>0||isUnitHead());
@@ -626,7 +763,7 @@ const canInboxAll=()=>can('admin')||can('inbox_all');
 const canRoute=()=>op('inbox')&&(can('write')||can('admin')||can('legal')||can('inbox')||isUnitHead());
 const canRefer=()=>op('case_create')&&canRoute();
 function edKey(){return V.k==='rc'&&V.i?('rc_'+V.i):V.k}
-function openRc(cid,iid){V={n:'doc',id:cid,k:'rc',i:iid};remember();render();scrollTo(0,0)}
+function openRc(cid,iid){pushNav();V={n:'doc',id:cid,k:'rc',i:iid};remember();render();scrollTo(0,0);commitNav()}
 function firstNav(){const labels={sales:'میز کار فروش',manage:'میز کار',legal:'میز کار حقوقی',contracts:'میز کار قراردادها'};const all=[['dash',labels[dashKind()]||'میز کار'],['lead','سرنخ‌ها و قیف فروش'],['proj','پروژه‌ها و واحدها'],['cust','مشتریان'],['cont','قراردادها'],['res','رزرونامه‌ها'],['acct','حسابداری'],['inbox','صندوق ارجاعات'],['brief','گزارش‌نویسی'],['rep','گزارش‌ها و پشتیبان']];const see=k=>k==='dash'?op('dash')&&(can('dash')||can('legal')||canInbox()):k==='inbox'?canInbox():k==='cont'?can('cont')||canAct('cont_add')||canAct('cont_edit'):k==='cust'?can('cust')||canAct('cust_write'):k==='proj'?can('proj')||canAct('proj_write'):k==='res'?can('res')||canAct('res_write'):k==='lead'?can('lead')||canAct('lead_write'):can(k);return all.filter(([k])=>see(k))}
 function syncImpersonationBanner(){
   let bar=document.getElementById('impersonateBar');
@@ -1119,7 +1256,7 @@ function applyOverpay(c,i,paidTotal){
   const reductions=distributeToman(cut,o);o.forEach((row,index)=>{row.amt-=reductions[index]});
   return{changed:true,excess,mode,cut,targets:o.length};
 }
-const openDoc=(id,k)=>{V={n:'doc',id,k};remember();render();scrollTo(0,0)};
+const openDoc=(id,k)=>{pushNav();V={n:'doc',id,k};remember();render();scrollTo(0,0);commitNav()};
 const docObj=()=>V.k=='res'?S.reservations.find(x=>x.id==V.id):S.contracts.find(x=>x.id==V.id);
 function saveDoc(){const o=docObj();if(!o||!$('.paper'))return toast('سند پیدا نشد');o.ed=o.ed||{};o.ed[edKey()]=$('.paper').innerHTML;save();toast('متن ویرایش‌شده ذخیره شد')}
 function resetDoc(){const o=docObj();if(!o)return;if(o.ed)delete o.ed[edKey()];save();render();toast('به متن الگو برگشت')}
@@ -2894,7 +3031,7 @@ function rd(){
 
   return `<div class="resd-ui" dir="rtl">
 <nav class="crumb noprint" aria-label="مسیر">
-  <button type="button" onclick="go('res')">${resdIcon('chevR',16,1.8)}رزرونامه‌ها</button>
+  <button type="button" onclick="goBack()">${resdIcon('chevR',16,1.8)}بازگشت</button>
   <i>/</i><span class="num">${esc(F(r.no))}</span>
 </nav>
 <article>
@@ -3137,7 +3274,7 @@ function leadDossierHistHtml(l){
 function leadDetail(){
   if(!canReadLeads())return empty('به سرنخ‌ها دسترسی ندارید');
   const l=S.leads.find(x=>x.id===V.id);
-  if(!l)return `<div class="ld-page"><button class="btn ghost" onclick="go('lead')">بازگشت به قیف فروش</button>${empty('سرنخ پیدا نشد.')}</div>`;
+  if(!l)return `<div class="ld-page"><button class="btn ghost" onclick="goBack()">بازگشت</button>${empty('سرنخ پیدا نشد.')}</div>`;
   const id=l.id,project=proj(l.proj),write=canAct('lead_write'),stage=Number(l.stage),next=stage<8?stage+1:null;
   const name=l.name||'سرنخ بدون نام';
   const fu=leadFollowLabel(l);
@@ -3150,7 +3287,7 @@ function leadDetail(){
   }).join('')}</div></div>`).join('');
   const menu=edit||linked||del?`<div class="ld-thw"><button type="button" class="ld-ib" onclick="this.nextElementSibling.hidden=!this.nextElementSibling.hidden" aria-label="گزینه‌های پرونده">⋯</button><div class="ld-pop" hidden>${edit}${linked}${del}</div></div>`:'';
   return `<article class="ld-page" dir="rtl">
-    <div class="ld-top"><nav class="ld-crumb" aria-label="مسیر صفحه"><button type="button" onclick="go('lead')">قیف فروش</button><span aria-hidden="true">‹</span><span>پرونده سرنخ</span></nav></div>
+    <div class="ld-top"><nav class="ld-crumb" aria-label="مسیر صفحه"><button type="button" onclick="goBack()">بازگشت</button><span aria-hidden="true">‹</span><span>پرونده سرنخ</span></nav></div>
     <header class="ld-hero">
       <div><h1>${esc(name)}</h1><div class="ld-hm">${l.phone?`<a class="ld-tel" dir="ltr" href="tel:${esc(N(l.phone))}">${esc(F(l.phone))}</a>`:''}<span class="ld-chip">${esc(LS[stage]||'—')}</span>${l.cust?`<span class="ld-chip">مشتری</span>`:''}</div></div>
       <span class="ld-sp"></span>
@@ -3424,7 +3561,7 @@ function cuV(){
     canAct('cust_write')?`<button type="button" class="x" onclick="delCu('${c.id}')">حذف کامل پرونده</button>`:''
   ].filter(Boolean).join('');
   return `<div class="cust-ui">
-    <button type="button" class="back" onclick="go('cust')">${cuIcon('back',16)}مشتریان</button>
+    <button type="button" class="back" onclick="goBack()">${cuIcon('back',16)}بازگشت</button>
     <div class="card hero no-av"><div><h1>${custLabelHtml(c)}${custKycGap(c)?'<span class="tag w">مدارک ناقص</span>':''}</h1><p>کد ملی ${F(c.nid||'—')} · ${F(c.phone||'—')}</p></div>
       <div class="acts">${canAct('cust_write')?`<button type="button" class="btn" onclick="editCu('${c.id}')">${cuIcon('edit',16)}ویرایش مشخصات</button>`:''}${ops?`<details class="mn action-menu"><summary class="ops" aria-label="عملیات">${cuIcon('more',18)}عملیات</summary><div>${ops}</div></details>`:''}</div></div>
     <div class="card kpi"><div><b>${F(cs.length)}</b><span>قرارداد</span></div><div><b>${money(paid)}</b><span>پرداخت‌شده (تومان)</span></div><div><b>${money(remain)}</b><span>مانده (تومان)</span></div><div><b>${F(rv.length)}</b><span>رزرو</span></div></div>
@@ -3465,9 +3602,8 @@ function repV(){
 }
 // اسناد چاپی
 const sg=(a)=>`<div class=sign>${a.map(x=>`<div>${x}</div>`).join('')}</div>`;
-function doc(){if(window.SourceForms?.mapped())return SourceForms.view();const back=V.k=='res'?'res':(V.k=='acct'||V.k=='checks')?'acct':'cont';
- const backGo=V.k=='acct'?(V.id&&V.id!=='all'?`go('ad','${V.id}')`:`go('acct')`):V.k=='checks'?`setAcctTab('checks');go('acct')`:`go('${back}')`;
- const bar=`<div class="top noprint"><button onclick="${backGo}">بازگشت</button><button class=pri onclick="printDoc()">چاپ</button>${V.k=='acct'||V.k=='checks'?'':`<button onclick="dlDoc()">دانلود Word</button><button onclick="saveDoc()">ذخیره ویرایش‌ها</button><button onclick="resetDoc()">بازنشانی به الگو</button><span style="color:var(--mut);font-size:12px">متن سند را مستقیم روی صفحه می‌توانید ویرایش کنید.</span>`}</div>`;
+function doc(){if(window.SourceForms?.mapped())return SourceForms.view();
+ const bar=`<div class="top noprint"><button onclick="goBack()">بازگشت</button><button class=pri onclick="printDoc()">چاپ</button>${V.k=='acct'||V.k=='checks'?'':`<button onclick="dlDoc()">دانلود Word</button><button onclick="saveDoc()">ذخیره ویرایش‌ها</button><button onclick="resetDoc()">بازنشانی به الگو</button><span style="color:var(--mut);font-size:12px">متن سند را مستقیم روی صفحه می‌توانید ویرایش کنید.</span>`}</div>`;
  if((V.k=='acct'||V.k=='checks')&&typeof acctDocView==='function')return acctDocView(bar);
  if(V.k=='res'){
   const r=S.reservations.find(x=>x.id==V.id);if(!r)return bar+empty('رزرونامه پیدا نشد');
@@ -3700,7 +3836,7 @@ async function openReferDialog(pre){
         await uploadWorkAttachments(c.id,files,attachNote);
       }
       toast('ارجاع ثبت شد');closeM();
-      if(canInbox()){V={n:'wd',id:c.id};remember();loadInbox()}else render();
+      if(canInbox()){pushNav();V={n:'wd',id:c.id};remember();loadInbox();commitNav()}else render();
     }catch(e){if(e.message!=='auth')toast(e.message)}
     finally{if($('#ok')){$('#ok').disabled=false;$('#ok').textContent='ثبت و ارسال ارجاع'}}
   };
@@ -3772,7 +3908,7 @@ function refdStateView({loading,title,note,backView,backLabel}){
   return `<div class="refd-ui"><div class="refd-state">
     <h2>${esc(title||'پیدا نشد')}</h2>
     <p>${esc(note||'')}</p>
-    <button type="button" class="btn" onclick="go('${backView}')">${esc(backLabel||'بازگشت')}</button>
+    <button type="button" class="btn" onclick="goBack()">${esc(backLabel||'بازگشت')}</button>
   </div></div>`;
 }
 function stLabel(s){return (LEGAL_OPTS.caseStatus.find(x=>x.k===s)||{l:s==='new'?'ارجاع‌شده':s==='working'||s==='waiting'?'در حال پیگیری':s==='done'?'مختومه':s}).l}
@@ -3994,7 +4130,7 @@ function caseDetailBody(c,backView,apiBase){
   ].filter(Boolean).join('');
   return `<div class="refd-ui" dir="rtl">
 <nav class="crumb" aria-label="مسیر">
-  <button type="button" onclick="go('${backView}')">${refdIcon('chevR',16,1.8)}${backLabel}</button>
+  <button type="button" onclick="goBack()">${refdIcon('chevR',16,1.8)}بازگشت</button>
   <i>/</i><span class="num">${esc(c.id)}</span>
 </nav>
 <article class="s-${esc(curStatus)}" id="case" data-case-id="${esc(c.id)}">
@@ -4350,7 +4486,9 @@ async function bootData(){
     try{const raw=sessionStorage.getItem('armanView');if(raw){const v=JSON.parse(raw);if(v&&v.n)V=v}}catch(e){}
     if(V.n==='users')V={n:'admin'};
     if((V.n==='admin'&&!can('admin'))||(V.n==='legal'&&!can('legal'))||(V.n==='ld'&&!can('legal'))||((V.n==='inbox'||V.n==='wd')&&!canInbox())||((V.n==='acct'||V.n==='ad')&&!can('acct')&&!can('admin')))V={n:firstNav()[0]?.[0]||'dash'};
+    bindNavHistory();
     render();
+    syncNav();
     if(V.n==='admin'){loadUsers();loadOrgUnits()}
     else if(canRefer()||canInbox()||can('admin'))loadOrgUnits();
     if(canRefer()||canInbox()||can('admin')||ME.role==='admin')loadDirectory();

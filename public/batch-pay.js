@@ -363,17 +363,20 @@ function batchPayEditor(cid,opts={}){
           refreshInstPay(c,i);
         }
       }
-      const stamp={date,ref,owner,name:cust(owner).name,accountId,note,by:sample?.by||actor(),time:sample?.time||nowHM(),batch:nextBatch,batchTotal:amount};
+      const stamp={date,ref,owner,name:cust(owner).name,accountId,note,batch:nextBatch,batchTotal:amount};
       for(const row of shares){
         const i=row.inst;
         const prev=(current.find(x=>x.inst.id===i.id)||{}).part;
-        i.parts=[...(i.parts||[]),{
+        const next={
           ...(paymentCheck?{paymentCheck}:{}),
           id:prev?.id||uid(),
           amt:row.amt,fee:row.fee,
           ...stamp,
           name:prev?.owner===owner?prev.name:stamp.name,
-        }];
+        };
+        if(typeof stampPayAudit==='function')stampPayAudit(next,editing?prev:null);
+        else{next.by=prev?.by||actor();next.time=prev?.time||nowHM()}
+        i.parts=[...(i.parts||[]),next];
         const recorded=recordedPrincipal(i.parts);
         if(recorded>i.amt&&!isDepositInst(i))applyOverpay(c,i,recorded);
         refreshInstPay(c,i);

@@ -1200,7 +1200,7 @@
     const partyNote = String(p.note || '').trim();
     const showPartyNote = partyNote && partyNote !== 'همگام با پرونده مشتری';
     return wrap(`
-      <button type="button" class="back" onclick="go('acct')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>حسابداری</button>
+      <button type="button" class="back" onclick="goBack()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>بازگشت</button>
       <div class="dtop">
         <div class="dwho">
           <h1>${esc(p.name)}</h1>

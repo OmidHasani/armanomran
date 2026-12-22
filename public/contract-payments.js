@@ -62,8 +62,9 @@ function addSideCost(id,entryId){
     const entry={
       paymentCheck:v.paymentCheck,id:entryUid,kind:v.kind,date:v.date,amt:v.amt,
       accountId:v.paymentCheck?'':v.accountId,ref:v.ref,note,
-      by:prior?.by||actor(),time:prior?.time||nowHM(),
     };
+    if(typeof stampPayAudit==='function')stampPayAudit(entry,prior);
+    else{entry.by=prior?.by||actor();entry.time=prior?.time||nowHM()}
     const existing=(c.sideCosts||=[]).find(m=>m.id===entryUid);
     if(existing)Object.assign(existing,entry);else c.sideCosts.push(entry);
     V.tab='schedule';SIDE_COST_FOCUS=true;
@@ -129,8 +130,9 @@ function addMovement(id,entryId){
     const entry={
       paymentCheck:v.paymentCheck,id:movementId,type:v.type,date:v.date,amt:v.amt,
       accountId:v.paymentCheck?'':v.accountId,ref:v.ref,note:v.note,
-      by:prior?.by||actor(),time:prior?.time||nowHM(),
     };
+    if(typeof stampPayAudit==='function')stampPayAudit(entry,prior);
+    else{entry.by=prior?.by||actor();entry.time=prior?.time||nowHM()}
     const existing=(c.movements||=[]).find(m=>m.id===movementId);
     if(existing)Object.assign(existing,entry);else c.movements.push(entry);
     V.tab='schedule';MOVEMENT_FOCUS=true;

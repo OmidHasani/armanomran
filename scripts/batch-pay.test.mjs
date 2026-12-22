@@ -84,9 +84,13 @@ test('payment, cancel, edit and check-collect entry points stay wired', () => {
     assert.match(batchJs, new RegExp('function ' + name + '\\b'));
   }
   assert.match(dossierJs, /function payEditor\b/);
+  assert.match(dossierJs, /function receiptEditor\b/);
+  assert.match(dossierJs, /function stampPayAudit\b/);
   assert.match(acctJs, /function clearCheck\b/);
   assert.match(acctJs, /function changeCheckStatus\b/);
   assert.match(cddJs, /startPayPick\(/);
+  assert.match(cddJs, /cddOpenPayEdit/);
+  assert.match(cddJs, /receiptEditor/);
   assert.match(cddJs, /واریز یکجا هم‌روز/);
   assert.match(indexHtml, /batch-pay\.js\?v=/);
   assert.match(indexHtml, /function payEditor\b|dossier\.js/);

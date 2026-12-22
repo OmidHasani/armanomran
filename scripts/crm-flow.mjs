@@ -266,6 +266,8 @@ function checkFrontendSources(batchText, appText, acctText, dossierText, cddText
   assert(!/sum\(weights\)/.test(batchText), 'legacy sum(weights) still present');
   assert(appText.includes('const sum=(a,f)=>'), 'production sum helper missing');
   assert(dossierText.includes('function payEditor'), 'payEditor missing');
+  assert(dossierText.includes('function receiptEditor'), 'receiptEditor missing');
+  assert(cddText.includes('cddOpenPayEdit'), 'hover payment edit missing');
   assert(acctText.includes('function clearCheck'), 'clearCheck missing');
   assert(acctText.includes('function changeCheckStatus'), 'changeCheckStatus missing');
   assert(cddText.includes('startPayPick'), 'multi-installment pick missing');
@@ -463,6 +465,7 @@ async function runSuite() {
     inst.parts = [{
       id: uid('p1'), amt: i1Amt, date: d, ref: 'PAY-' + tag,
       owner: ids.cust, name: 'مشتری', fee: 0, note: 'تک قسط', accountId: ids.bank,
+      by: ADMIN_NAME, time: '10:15',
     }];
     inst.paid = true; inst.pdate = d; inst.ref = 'PAY-' + tag;
     const saved = await savePatch(version, snapshot, next);
@@ -476,11 +479,21 @@ async function runSuite() {
     const next = structuredClone(data);
     const inst = next.contracts.find((c) => c.id === ids.cont).inst.find((i) => i.id === ids.i1);
     inst.parts[0].note = 'ویرایش واریز';
+    inst.parts[0].editedBy = ADMIN_NAME;
+    inst.parts[0].editedAt = d;
+    inst.parts[0].editedTime = '11:40';
     const saved = await savePatch(version, snapshot, next);
     version = saved.version;
     ({ version, data } = await getState());
     snapshot = structuredClone(data);
-    assert(data.contracts.find((c) => c.id === ids.cont).inst.find((i) => i.id === ids.i1).parts[0].note === 'ویرایش واریز', 'payment edit lost');
+    const edited = data.contracts.find((c) => c.id === ids.cont).inst.find((i) => i.id === ids.i1).parts[0];
+    assert(edited.note === 'ویرایش واریز', 'payment edit lost');
+    assert(edited.by === ADMIN_NAME, 'payment recorder stamp lost');
+    assert(edited.editedBy === ADMIN_NAME, 'payment editor stamp lost');
+    const { data: hist } = await api('GET', '/api/contract-history/' + ids.cont);
+    const lines = (hist || []).flatMap((row) => row.changes || []);
+    assert(lines.some((line) => /ویرایش واریز/.test(line) && /توضیح/.test(line)), 'payment edit history missing field diff', JSON.stringify(lines.slice(0, 8)));
+    assert((hist || []).some((row) => row.actor), 'payment edit history missing actor');
   });
 
   await step('batch payment across two installments', async () => {

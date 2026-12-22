@@ -168,10 +168,17 @@ const optionalPct = z.preprocess((value) => {
 }, z.number().finite().min(0).max(100).optional());
 
 const paymentCheck = id.optional();
+const payActor = {
+  by: text(200).optional(),
+  time: text(20).optional(),
+  editedBy: text(200).optional(),
+  editedAt: jdateOrEmpty.optional(),
+  editedTime: text(20).optional(),
+};
 const instSchema = z.object({
   year: z.coerce.string().regex(/^[1-9]\d{0,2}$/).optional(),
   series: z.string().trim().max(40).optional(),
-  parts: z.array(z.object({id, paymentCheck, reservePayId:text(80).optional(), accountId:text(32).optional(), amt:z.number().int().positive().max(1e15), date:jdate, ref:text(80), owner:id, name:text(200), fee:asNumber().default(0), note:text(1000), batch:id.optional(), batchTotal:z.number().int().positive().max(1e15).optional()})).max(200).optional(),
+  parts: z.array(z.object({id, paymentCheck, reservePayId:text(80).optional(), accountId:text(32).optional(), amt:z.number().int().positive().max(1e15), date:jdate, ref:text(80), owner:id, name:text(200), fee:asNumber().default(0), note:text(1000), batch:id.optional(), batchTotal:z.number().int().positive().max(1e15).optional(), ...payActor})).max(200).optional(),
   id,
   title: z.string().trim().max(200).default(''),
   amt: asNumber(),
@@ -229,7 +236,8 @@ const contractDocFields = z.object({
 const movementSchema = z.object({
   paymentCheck,
   id, type:z.enum(['in','out']), date:jdate, amt:z.number().int().positive().max(1e15),
-  ref:z.string().trim().min(1).max(80), accountId:text(32), note:z.string().trim().min(1).max(500)
+  ref:z.string().trim().min(1).max(80), accountId:text(32), note:z.string().trim().min(1).max(500),
+  ...payActor,
 });
 const sideCostSchema = z.object({
   paymentCheck,
@@ -240,8 +248,7 @@ const sideCostSchema = z.object({
   ref: z.string().trim().min(1).max(80),
   accountId: text(32),
   note: z.string().trim().min(1).max(500),
-  by: text(200).optional(),
-  time: text(20).optional(),
+  ...payActor,
 });
 const contractSchema = z.object({
   movements:z.array(movementSchema).max(10000).optional(),

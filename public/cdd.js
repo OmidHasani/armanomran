@@ -26,8 +26,8 @@ function cddNormTab(t){
   return'sch';
 }
 function setCddTab(t){V.tab=cddNormTab(t);V.sub='';remember();render()}
-function setCddSub(k){V.sub=k||'';if(k==='info'||k==='files'||k==='hand')V.tab='sch';remember();render();scrollTo(0,0)}
-function cddCloseSub(){V.sub='';remember();render()}
+function setCddSub(k){const next=k||'';if(next&&V.sub!==next&&typeof pushNav==='function')pushNav();V.sub=next;if(next==='info'||next==='files'||next==='hand')V.tab='sch';remember();render();if(next&&typeof commitNav==='function')commitNav();scrollTo(0,0)}
+function cddCloseSub(){if(typeof goBack==='function'){goBack();return}V.sub='';remember();render()}
 function cddToggle(key,id){
   const arr=Array.isArray(V[key])?V[key]:[];
   V[key]=arr.includes(id)?arr.filter(x=>x!==id):[...arr,id];
@@ -130,23 +130,51 @@ function cddAccountLines(accountId){
   return {title,sub};
 }
 function cddPayFacts(c,p){return cddWhen(p.date,p.time)}
-function cddFactCard(c,{amt,date,time,ref,by,accountId,checkHtml='',extra=''}={}){
+function cddFactCard(c,{amt,date,time,ref,by,accountId,checkHtml='',extra='',editedBy='',editedAt='',editedTime='',editHtml=''}={}){
   const accId=accountId||c.accountId||proj(c.proj)?.accountId||'';
   const acc=cddAccountLines(accId);
   const who=by||'نامشخص';
   const track=ref?F(ref):'ثبت نشده';
   const bank=acc.title||'ثبت نشده';
   const bankSub=acc.sub||'';
+  const editor=editedBy?cddActorName(editedBy):'';
   return `<div class="rc cdd-rc">
     <div class="cdd-rc-main">
       <div class="cdd-rc-line"><span>ثبت‌شده توسط</span><b>${esc(who)}</b></div>
+      ${editor?`<div class="cdd-rc-line"><span>ویرایش‌شده توسط</span><b>${esc(editor)}</b>${editedAt||editedTime?`<small class="num">${esc(cddWhen(editedAt,editedTime))}</small>`:''}</div>`:''}
       <div class="cdd-rc-line"><span>شماره پیگیری</span><b class="num">${esc(track)}</b></div>
       ${extra?`<div class="cdd-rc-line"><span>پوشش واریز</span><b>${esc(extra)}</b></div>`:''}
       <div class="cdd-rc-line"><span>حساب واریز</span><b>${esc(bank)}</b>${bankSub?`<small class="num">${esc(bankSub)}</small>`:''}</div>
       <small class="cdd-when num">${esc(cddWhen(date,time))}${checkHtml||''}</small>
     </div>
-    <b class="num cdd-rc-amt">${money(amt||0)}</b>
+    <div class="cdd-rc-side">
+      <b class="num cdd-rc-amt">${money(amt||0)}</b>
+      ${editHtml||''}
+    </div>
   </div>`;
+}
+function cddReceiptEditBtn(c,i,p){
+  if(!canAct('pay_edit')||!p)return '';
+  if(p.reservePayId)return '';
+  if(p.batch)return `<button type="button" class="btn sm hov" onclick="event.stopPropagation();batchPayEditor('${c.id}',{batch:'${p.batch}'})">${cddIcon('edit',14,1.8)}ویرایش</button>`;
+  return `<button type="button" class="btn sm hov" onclick="event.stopPropagation();receiptEditor('${i.id}','${p.id}')">${cddIcon('edit',14,1.8)}ویرایش</button>`;
+}
+function cddOpenPayEdit(cid,instId){
+  const c=S.contracts.find(x=>x.id===cid);if(!c)return;
+  const i=(c.inst||[]).find(x=>x.id===instId);if(!i)return;
+  if(!canAct('pay_edit'))return toast('اجازه ویرایش واریز را ندارید');
+  const list=receipts(c,i);
+  if(!list.length){if(canAct('pay_add')||canAct('pay_edit'))payEditor(i.id);return}
+  if(list.length===1){
+    const p=list[0];
+    if(p.batch)return batchPayEditor(c.id,{batch:p.batch});
+    if(p.reservePayId)return payEditor(i.id);
+    return receiptEditor(i.id,p.id);
+  }
+  const batches=[...new Set(list.map(p=>p.batch).filter(Boolean))];
+  const own=list.filter(p=>!p.batch&&!p.reservePayId);
+  if(batches.length===1&&!own.length)return batchPayEditor(c.id,{batch:batches[0]});
+  payEditor(i.id);
 }
 function cddInstRow(c,i,top,opts={}){
   if(INST_EDIT===i.id)return installmentEditForm(c,i);
@@ -173,7 +201,9 @@ function cddInstRow(c,i,top,opts={}){
           by:cddActorName(p.by,p.recordedBy),
           accountId:p.accountId,
           checkHtml:checkHints([p]),
-          extra:p.batch&&typeof batchPayLabel==='function'?batchPayLabel(c,p):''
+          extra:p.batch&&typeof batchPayLabel==='function'?batchPayLabel(c,p):'',
+          editedBy:p.editedBy,editedAt:p.editedAt,editedTime:p.editedTime,
+          editHtml:cddReceiptEditBtn(c,i,p)
         })).join('')}</div>`
       :'<p class="fd">هنوز واریزی برای این مورد ثبت نشده است.</p>';
     const canPay=canAct('pay_edit')||(canAct('pay_add')&&rem>0);
@@ -189,16 +219,18 @@ function cddInstRow(c,i,top,opts={}){
   const picked=picking&&payPickIds().includes(i.id);
   const canPick=picking&&(typeof principalLeft==='function'?principalLeft(i):balance(i))>0;
   const showPay=!picking&&rem&&!on&&canAct('pay_add');
+  const showEdit=!picking&&!on&&!rem&&(paid>0||recorded(i)>0)&&canAct('pay_edit');
   const batchHint=typeof installmentBatchSummary==='function'?installmentBatchSummary(c,i):'';
   if(picking)det='';
   const lead=picking
     ?`<span class="ir-lead"><span class="pick ${canPick?'':'off'}" aria-hidden="true">${picked?cddIcon('check',14,2.4):''}</span>${noEl}</span>`
     :noEl;
+  const rowAct=picking?'':showPay?`<button type="button" class="btn sm ${act?'':'hov'}" onclick="event.stopPropagation();payEditor('${i.id}')">ثبت واریز</button>`:showEdit?`<button type="button" class="btn sm hov" onclick="event.stopPropagation();cddOpenPayEdit('${c.id}','${i.id}')">${cddIcon('edit',14,1.8)}ویرایش</button>`:`<span class="ch">${cddIcon(on?'chevD':'chevL',16,1.8)}</span>`;
   return `<div class="ir ${s==='settled'?'done':''} ${top?'top':''} ${opts.sameDay?'in-day':''} ${on?'sel-open':''} ${picked?'picked':''} ${picking?'picking':''} ${picking&&!canPick?'unpickable':''}" data-inst-id="${i.id}" role="${picking?'checkbox':'button'}" tabindex="0" aria-expanded="${picking?undefined:on}" ${picking?`aria-checked="${picked}" aria-disabled="${!canPick}" aria-label="${esc(cddInstName(i))}${picked?'، انتخاب شده':'، انتخاب نشده'}"`:''} onclick="cddToggleRow('${i.id}',event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();cddToggleRow('${i.id}',event)}">
     ${lead}
     <div class="ir-tx"><b>${esc(cddInstName(i))}</b><small class="num">${dueLine}${batchHint?` · ${esc(batchHint)}`:''}</small></div>
     <div class="ir-am num"><b>${cddAmt(i.amt)}</b>${paid&&rem?`<small>پرداخت‌شده ${money(paid)}</small>`:paid&&!rem?`<span class="bd settled">تسویه کامل</span>`:''}</div>
-    <div class="ir-ac">${picking?'':showPay?`<button type="button" class="btn sm ${act?'':'hov'}" onclick="event.stopPropagation();payEditor('${i.id}')">ثبت واریز</button>`:`<span class="ch">${cddIcon(on?'chevD':'chevL',16,1.8)}</span>`}</div>
+    <div class="ir-ac">${rowAct}</div>
   </div>${det}`;
 }
 function cddMvRow(c,m,kind){
@@ -209,14 +241,17 @@ function cddMvRow(c,m,kind){
   const ic=side?'receipt':(out?'up':'down');
   const tone=side?'cost':(out?'out':'');
   const canEdit=canAct('pay_edit');
+  const editCall=side?`addSideCost('${c.id}','${id}')`:`addMovement('${c.id}','${id}')`;
   const det=on?`<div class="ir-d on"><div class="rcs">${cddFactCard(c,{
       amt:m.amt,date:m.date,time:m.time,ref:m.ref,
-      by:cddActorName(m.by),accountId:m.accountId
+      by:cddActorName(m.by),accountId:m.accountId,
+      editedBy:m.editedBy,editedAt:m.editedAt,editedTime:m.editedTime,
+      editHtml:canEdit?`<button type="button" class="btn sm hov" onclick="event.stopPropagation();${editCall}">${cddIcon('edit',14,1.8)}ویرایش</button>`:''
     })}</div>
-    <div class="acts">${canEdit?`<button type="button" class="btn sm" onclick="event.stopPropagation();${side?`addSideCost('${c.id}','${id}')`:`addMovement('${c.id}','${id}')`}">${cddIcon('edit',14,1.8)}ویرایش</button>`:''}<span class="sp"></span></div></div>`:'';
-  return `<button type="button" class="mv ${on?'sel-open':''}" aria-expanded="${on}" onclick="cddToggleMv('${id}')"><span class="mv-ic ${tone}">${cddIcon(ic,17,1.8)}</span>
+    <div class="acts">${canEdit?`<button type="button" class="btn sm" onclick="event.stopPropagation();${editCall}">${cddIcon('edit',14,1.8)}ویرایش</button>`:''}<span class="sp"></span></div></div>`:'';
+  return `<div class="mv-row ${on?'sel-open':''}"><button type="button" class="mv ${on?'sel-open':''}" aria-expanded="${on}" onclick="cddToggleMv('${id}')"><span class="mv-ic ${tone}">${cddIcon(ic,17,1.8)}</span>
     <div class="mv-tx"><b>${esc(title)}</b><small class="cdd-when num">${esc(cddWhen(m.date,m.time))}</small></div>
-    <div class="mv-am num"><b>${cddAmt(m.amt)}</b></div><span class="mv-ch">${cddIcon(on?'chevD':'chevL',16,1.8)}</span></button>${det}`;
+    <div class="mv-am num"><b>${cddAmt(m.amt)}</b></div><span class="mv-ch">${cddIcon(on?'chevD':'chevL',16,1.8)}</span></button>${canEdit&&!on?`<button type="button" class="btn sm hov mv-edit" onclick="event.stopPropagation();${editCall}">${cddIcon('edit',14,1.8)}ویرایش</button>`:''}${det}</div>`;
 }
 function cddDayGroups(rows){
   const sorted=[...rows].sort((a,b)=>
@@ -524,7 +559,7 @@ function cd(){
 
   return `<div class="cdd-ui" dir="rtl">
 <nav class="crumb noprint" aria-label="مسیر">
-  <button type="button" onclick="go('cont')">${cddIcon('chevR',16,1.8)}قراردادها</button>
+  <button type="button" onclick="goBack()">${cddIcon('chevR',16,1.8)}بازگشت</button>
   <i>/</i><span class="num">${esc(c.no)}</span>
 </nav>
 <article>

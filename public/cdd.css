@@ -223,6 +223,32 @@ html.theme-dark #main .cdd-ui,html[data-theme="dark"] #main .cdd-ui{color-scheme
 #main .cdd-ui .cdd-rc-line small{display:block;width:100%;color:var(--ink2);font-size:12px;margin-top:1px}
 #main .cdd-ui .cdd-rc-amt{font-size:14px;font-weight:700;white-space:nowrap;padding-top:2px}
 #main .cdd-ui .cdd-rc .cdd-when{margin-top:2px;font-size:12px}
+#main .cdd-ui .cdd-rc-side{display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex:none}
+#main .cdd-ui .mv-row{position:relative;display:block}
+#main .cdd-ui .mv-row > .mv{width:100%}
+#main .cdd-ui .mv-edit{
+  position:absolute;inset-inline-end:24px;top:50%;transform:translateY(-50%);
+  z-index:1;
+}
+#main .cdd-ui .btn.hov{
+  opacity:0;pointer-events:none;transition:opacity .15s,background .15s,border-color .15s;
+}
+#main .cdd-ui .ir:hover .btn.hov,
+#main .cdd-ui .ir:focus-within .btn.hov,
+#main .cdd-ui .ir.sel-open .btn.hov,
+#main .cdd-ui .cdd-rc:hover .btn.hov,
+#main .cdd-ui .cdd-rc:focus-within .btn.hov,
+#main .cdd-ui .mv-row:hover .btn.hov,
+#main .cdd-ui .mv-row:focus-within .btn.hov,
+#main .cdd-ui .mv-row.sel-open .btn.hov{
+  opacity:1;pointer-events:auto;
+}
+#main .cdd-ui .mv-row:hover .mv-ch,
+#main .cdd-ui .mv-row:focus-within .mv-ch{opacity:0}
+@media (hover:none),(max-width:760px){
+  #main .cdd-ui .btn.hov{opacity:1;pointer-events:auto}
+  #main .cdd-ui .mv-edit{position:static;transform:none;margin:0 18px 10px auto;display:flex}
+}
 
 /* Year / section amounts: hug the left edge next to the menu (was stuck mid-row) */
 #main .cdd-ui .yr-h{

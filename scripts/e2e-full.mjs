@@ -843,6 +843,7 @@ async function runSuite() {
     inst.parts = [{
       id: ids.part, amt: instEach, date: d, ref: 'PAY-' + tag,
       owner: ids.cust, name: 'مشتری ' + tag, fee: 0, note: 'واریز تست', accountId: ids.bank,
+      by: 'مدیر تست', time: '10:15',
     }];
     inst.paid = true;
     inst.pdate = d;
@@ -853,6 +854,26 @@ async function runSuite() {
     snapshot = structuredClone(data);
     const got = data.contracts.find((x) => x.id === ids.cont).inst.find((i) => i.id === ids.i1);
     assert(got.paid && got.parts?.length === 1, 'payment not saved');
+    assert(got.parts[0].by === 'مدیر تست', 'payment recorder stamp lost');
+  });
+
+  await step('edit installment payment and keep history', async () => {
+    const next = structuredClone(data);
+    const inst = next.contracts.find((x) => x.id === ids.cont).inst.find((i) => i.id === ids.i1);
+    inst.parts[0].note = 'ویرایش واریز تست';
+    inst.parts[0].editedBy = 'مدیر تست';
+    inst.parts[0].editedAt = d;
+    inst.parts[0].editedTime = '11:40';
+    const saved = await savePatch(version, snapshot, next);
+    version = saved.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    const got = data.contracts.find((x) => x.id === ids.cont).inst.find((i) => i.id === ids.i1).parts[0];
+    assert(got.note === 'ویرایش واریز تست', 'payment edit lost');
+    assert(got.editedBy === 'مدیر تست', 'payment editor stamp lost');
+    const { data: hist } = await api('GET', `/api/contract-history/${ids.cont}`);
+    const lines = (hist || []).flatMap((row) => row.changes || []);
+    assert(lines.some((line) => /ویرایش واریز/.test(line) && /توضیح/.test(line)), 'payment edit history missing field diff');
   });
 
   await step('partial payment on second installment', async () => {
