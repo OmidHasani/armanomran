@@ -284,6 +284,8 @@ html.theme-dark #main .cdd-ui,html[data-theme="dark"] #main .cdd-ui{color-scheme
 #main .cdd-ui .dayg .ir.in-day{border-color:var(--line2)}
 #main .cdd-ui .dayg .ir.sel-open,
 #main .cdd-ui .dayg .ir:hover{background:var(--hover)}
+#main .cdd-ui .dayg .ir.picked,
+#main .cdd-ui .dayg .ir.picked:hover{background:var(--acc-soft)}
 #main .cdd-ui .dayg .ir-d{padding-inline-start:16px;padding-inline-end:14px;padding-bottom:14px}
 #main .cdd-ui .ser-chip{
   display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:999px;
@@ -295,6 +297,36 @@ html.theme-dark #main .cdd-ui,html[data-theme="dark"] #main .cdd-ui{color-scheme
   #main .cdd-ui .dayg-brace{inset-inline-start:8px;width:10px}
   #main .cdd-ui .dayg .ir{padding-inline:16px;padding-inline-start:14px}
 }
+#main .cdd-ui .dayg-pay{
+  display:flex;justify-content:flex-start;
+  padding:10px 16px 12px;border-top:1px solid var(--line2);
+}
+#main .cdd-ui .card.pick-on{box-shadow:0 0 0 1px color-mix(in srgb,var(--acc) 28%,var(--line))}
+#main .cdd-ui .pay-pick-bar{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  position:sticky;top:8px;z-index:5;
+  margin:0 16px 14px;padding:14px 16px;
+  border:1px solid color-mix(in srgb,var(--acc) 28%,var(--line));
+  border-radius:16px;background:color-mix(in srgb,var(--acc-soft) 72%,var(--card));
+}
+#main .cdd-ui .pay-pick-copy{min-width:min(100%,240px);flex:1}
+#main .cdd-ui .pay-pick-kicker{color:var(--acc);font-size:12px;font-weight:700;line-height:1.7}
+#main .cdd-ui .pay-pick-bar b{display:block;font-size:15px;font-weight:700;line-height:1.6}
+#main .cdd-ui .pay-pick-bar small{display:block;color:var(--ink2);font-size:12.5px;line-height:1.8}
+#main .cdd-ui .pay-pick-total{color:var(--ink);font-weight:600;margin-top:2px}
+#main .cdd-ui .pay-pick-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#main .cdd-ui .ir.picking{cursor:pointer;user-select:none}
+#main .cdd-ui .ir.unpickable{cursor:not-allowed;opacity:.62}
+#main .cdd-ui .ir.picked{background:var(--acc-soft)}
+#main .cdd-ui .ir.picked:hover{background:color-mix(in srgb,var(--acc-soft) 82%,var(--hover))}
+#main .cdd-ui .ir-lead{display:flex;align-items:center;gap:8px;min-width:0}
+#main .cdd-ui .ir .pick{
+  width:22px;height:22px;border-radius:7px;border:1.5px solid color-mix(in srgb,var(--mut) 55%,var(--line));
+  display:grid;place-items:center;background:var(--card);color:transparent;flex:none;
+}
+#main .cdd-ui .ir.picked .pick{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+#main .cdd-ui .ir .pick.off{opacity:.35;background:var(--hover)}
+#main .cdd-ui .dayg-pay .btn.sm{min-height:32px}
 /* Keep deposit/cash/installment amount columns aligned */
 #main .cdd-ui .ir,
 #main .cdd-ui .ins-t,
@@ -393,5 +425,24 @@ html.theme-dark #main .cdd-ui,html[data-theme="dark"] #main .cdd-ui{color-scheme
     grid-template-columns:34px minmax(0,1fr) max-content;
   }
   #main .cdd-ui .ir > .ir-ac{display:none}
+}
+
+#main .cdd-ui .ir.picking{
+  grid-template-columns:64px minmax(0,1fr) max-content;
+}
+#main .cdd-ui .ir.picking > .ir-ac{display:none}
+@media(max-width:760px){
+  #main .cdd-ui .pay-pick-bar{margin-inline:12px;padding:12px}
+  #main .cdd-ui .pay-pick-acts{width:100%}
+  #main .cdd-ui .pay-pick-acts .btn{flex:1;min-height:40px}
+  #main .cdd-ui .ir.picking{
+    grid-template-columns:64px minmax(0,1fr);
+    grid-template-areas:"lead tx" "lead am";
+    gap:4px 12px;
+  }
+  #main .cdd-ui .ir.picking > .ir-lead{grid-area:lead;align-self:start}
+  #main .cdd-ui .ir.picking > .ir-tx{grid-area:tx}
+  #main .cdd-ui .ir.picking > .ir-am{grid-area:am;justify-self:start}
+  #main .cdd-ui .dayg .ir.picking{padding-inline-start:10px}
 }
 

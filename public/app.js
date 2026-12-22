@@ -900,7 +900,7 @@ function form(title,fields,init,ok){const m=$('#modal');init=init||{};
   const x=e.value.trim();
   const unchangedText=!f.j&&f.t!=='select'&&f.t!=='search'&&typeof init[f.k]==='string'&&e.value===initialText.get(f.k);
   v[f.k]=f.t==='money'?num(x):unchangedText?init[f.k]:x;
-  if(f.r&&!((f.k==='acct'||f.k==='accountId')&&v.paymentCheck)&&!v[f.k]&&v[f.k]!==0){const control=e.closest('[data-cbox]')?.querySelector('.cbox-trig')||e;control.focus();toast('«'+f.l+'» را وارد کنید');return}
+  if(f.r&&!((f.k==='acct'||f.k==='accountId')&&v.paymentCheck)&&!v[f.k]&&v[f.k]!==0){const control=e.closest('[data-cbox]')?.querySelector('.cbox-trig')||e;control.focus();toast(f.req||('«'+f.l+'» را وارد کنید'));return}
   if(f.j&&v[f.k]){v[f.k]=normJ(x);if(f.maxToday&&v[f.k]>todayJ()){toast('تاریخ تولد نمی‌تواند در آینده باشد');return}if(!v[f.k]){toast('تاریخ «'+f.l+'» معتبر نیست (مثال: ۱۴۰۵/۰۸/۱۰)');return}}
  }
   const btn=$('#ok');btn.disabled=true;try{const result=await ok(v);if(result!==false&&btn.isConnected)closeM()}finally{btn.disabled=false}}}
@@ -1545,7 +1545,8 @@ function saveUnitEdit(id){if(!op('unit_change'))return toast('اجازه تغی�
     }),
   };
 
-  if(!next.area)return toast('متراژ را وارد کنید');
+  const areaProblem=unitAreaProblem($('#ue_area')?.value);
+  if(areaProblem)return toast(areaProblem);
   if(!unitHasPrice(next))return toast('حداقل یکی از قیمت‌های خام شرکتی یا تکمیل‌شده را وارد کنید');
   if(unitNoConflict(p,next.no,next.block,u.id)){
     return toast(next.block
@@ -1561,7 +1562,7 @@ function unitFormFields(){
   return[
     dlgSection('مشخصات'),
     {k:'no',l:'شماره واحد (اختیاری)'},{k:'block',l:'بلوک / فاز'},{k:'floor',l:'طبقه',t:'select',o:UF_FLOOR},{k:'kind',l:'کاربری',t:'select',o:UF_KIND},
-    {k:'area',l:'متراژ واحد (متر مربع)',r:1},{k:'rooms',l:'تعداد خواب',t:'select',o:UF_ROOMS},{k:'face',l:'موقعیت واحد',t:'select',w:1,o:UF_FACE},
+    {k:'area',l:'متراژ واحد (متر مربع)',r:1,req:'متراژ را وارد کنید'},{k:'rooms',l:'تعداد خواب',t:'select',o:UF_ROOMS},{k:'face',l:'موقعیت واحد',t:'select',w:1,o:UF_FACE},
     dlgSection('قیمت'),
     {k:'ppmRaw',l:'خام شرکتی – قیمت هر متر (تومان)',t:'money'},{k:'totalRaw',l:'خام شرکتی – قیمت کل (تومان)',t:'money'},
     {k:'ppm',l:'تکمیل‌شده – قیمت هر متر (تومان)',t:'money'},{k:'total',l:'تکمیل‌شده – قیمت کل (تومان)',t:'money'},
@@ -1584,12 +1585,21 @@ function unitFormSeed(u,extra){
     ...(extra||{}),
   };
 }
+function unitAreaProblem(raw){
+  const text=N(String(raw??'')).replace(/\s/g,'').trim();
+  if(!text)return 'متراژ را وارد کنید';
+  const value=Number(text);
+  if(!Number.isFinite(value)||value<0)return 'متراژ را وارد کنید';
+  if(value===0)return 'متراژ صفر است';
+  return '';
+}
 function applyUnitFormValues(p,v,exceptId){
+  const areaProblem=unitAreaProblem(v.area);
+  if(areaProblem){toast(areaProblem);return null}
   const a=num(v.area);v.area=a;
   const fin=pairPrices(a,v.ppm,v.total);
   const raw=pairPrices(a,v.ppmRaw,v.totalRaw);
   v.ppm=fin.ppm;v.total=fin.total;v.ppmRaw=raw.ppm;v.totalRaw=raw.total;
-  if(a<=0){toast('متراژ باید مثبت باشد');return null}
   if(!unitHasPrice(v)){toast('حداقل یکی از قیمت‌های خام شرکتی یا تکمیل‌شده را وارد کنید');return null}
   const extra=readUnitExtraFromForm(v);
   if(unitNoConflict(p,v.no,extra.block,exceptId)){
@@ -1751,7 +1761,7 @@ function findPayRefHit(ref,except){
     for(const i of c.inst||[]){
       if(i.parts){
         if(except?.kind==='inst'&&except.id===i.id)continue;
-        const part=i.parts.find(p=>p.ref&&refKey(p.ref)===k);
+        const part=i.parts.find(p=>p.ref&&refKey(p.ref)===k&&!(except?.kind==='batch'&&except.contract===c.id&&p.batch===except.batch));
         if(part)return{kind:i.title,no:c.no+' / '+F(part.date),who:part.name};
         continue;
       }
@@ -2235,17 +2245,22 @@ function saveInstEdit(id){
 function setI(id,k,v){if(!canAct('cont_edit'))return toast('اجازه ویرایش قرارداد ندارید');const pair=gi(id);if(!pair)return;const[c,i]=pair;if(k=='amt'){const prev=i.amt;i.amt=num(v);if(autoModeOf(c)!=='off'&&!i.paid)redist(c,i,prev)}else if(k=='date'){const d=normJ(v);if(!d)return toast('تاریخ معتبر نیست');i.date=d}else i.title=v;c.inst.sort(compareInstRows);save();render()}
 const pay=id=>{if(!canAct('pay_add')&&!canAct('pay_edit'))return toast('اجازه ثبت پرداخت ندارید');payEditor(id)};
 const editPay=id=>pay(id);
-const unpay=id=>{if(!canAct('pay_edit'))return toast('اجازه تغییر پرداخت ندارید');askConfirm({title:'لغو پرداخت',body:'وضعیت این قسط به «پرداخت‌نشده» برمی‌گردد و جریمه ثبت‌شده پاک می‌شود.',okLabel:'بله، لغو شود',danger:true},async()=>{const pair=gi(id);if(!pair)return false;pair[1].paid=false;pair[1].pdate='';pair[1].ref='';delete pair[1].parts;clearLateFields(pair[1]);render();return persistOk('وضعیت پرداخت به‌روز شد')})};
+const unpay=id=>{if(!canAct('pay_edit'))return toast('اجازه تغییر پرداخت ندارید');askConfirm({title:'لغو پرداخت',body:'وضعیت این قسط به «پرداخت‌نشده» برمی‌گردد و جریمه ثبت‌شده پاک می‌شود.',okLabel:'بله، لغو شود',danger:true},async()=>{const pair=gi(id);if(!pair)return false;if(typeof clearInstallmentReceipts==='function')clearInstallmentReceipts(pair[0],pair[1]);else{pair[1].paid=false;pair[1].pdate='';pair[1].ref='';delete pair[1].parts;clearLateFields(pair[1])}render();return persistOk('وضعیت پرداخت به‌روز شد')})};
 const delI=id=>{if(!canRemoveSchedule())return toast('اجازه حذف اقساط را ندارید');const pair=gi(id);if(!pair)return;const[c,i]=pair;
   const paidAmt=recorded(i),list=receipts(c,i);
   if(paidAmt&&!canAct('pay_edit'))return toast('حذف قسط وصول‌شده به دسترسی ویرایش پرداخت نیاز دارد');
+  const batchNote=typeof installmentBatchDeleteNote==='function'?installmentBatchDeleteNote(c,i):'';
   askConfirm({
     title:`حذف ${i.title||'قسط'} از جدول پرداخت؟`,
     okLabel:'بله، حذف شود',
     danger:true,
-    items:paidAmt?[`این قسط واریز دارد؛ با حذف، سابقه پرداخت هم از جدول برداشته می‌شود. (${F(list.length)} واریز · ${money(paidAmt)})`]:undefined
+    items:[
+      ...(paidAmt?[`این قسط واریز دارد؛ با حذف، سابقه پرداخت هم از جدول برداشته می‌شود. (${F(list.length)} واریز · ${money(paidAmt)})`]:[]),
+      ...(batchNote?[batchNote]:[])
+    ]
   },async()=>{
   const prev=i.amt,mode=autoModeOf(c),wasRegular=regular(i),ghost={year:instYearOf(c,i),date:i.date,amt:0,kind:i.kind||'',title:i.title||''};
+  if(typeof detachInstallmentBatches==='function')detachInstallmentBatches(c,i);
   i.paid=false;i.pdate='';i.ref='';delete i.parts;clearLateFields(i);
   c.inst=c.inst.filter(x=>x.id!=id);if(INST_EDIT===id)INST_EDIT=null;
   if(mode!=='off'&&wasRegular)redist(c,ghost,prev);
@@ -2708,7 +2723,7 @@ const chkF=()=>form('استعلام فیش / پرداخت',[{k:'ref',l:'شمار
   const h=allPays().filter(p=>refKey(p.ref||'')==q||refKey(p.id||'')==q);
   const lines=h.length?h.map(p=>{
     if(p.r)return `<p>پرداخت ${p.id||''} (${T(p.amt)}) – ${esc(cust(p.r.cust).name)} – ${p.r.no} – ${esc(unitTxt(p.r.proj,p.r.unit))} – ${PS[p.s]||'تأییدشده'} – رزرو: ${RS[p.r.st]}</p>`;
-    if(p.c)return `<p>قبلاً بابت «${esc(p.title)}» قرارداد ${esc(p.c.no)} — ${F(p.date)} — ${T(p.amt)} (${esc(p.name||cust(p.c.cust).name)}) ثبت شده است.</p>`;
+    if(p.c)return `<p>قبلاً بابت «${esc(p.title)}»${p.batch&&typeof batchPayLabel==='function'?' · '+esc(batchPayLabel(p.c,p)):''} قرارداد ${esc(p.c.no)} — ${F(p.date)} — ${T(p.amt)} (${esc(p.name||cust(p.c.cust).name)}) ثبت شده است.</p>`;
     if(p.ledger)return `<p>قبلاً در حسابداری ثبت شده است${p.ledger.desc?' – '+esc(p.ledger.desc):''} (${T(p.ledger.amt||0)}).</p>`;
     return '';
   }).join(''):(hit?`<p class=warn-line>شماره پیگیری تکراری است — قبلاً در ${esc(hit.kind)}${hit.no?' '+esc(hit.no):''}${hit.who?' ('+esc(hit.who)+')':''} ثبت شده.</p>`:'<p>این شماره تاکنون در سامانه ثبت نشده است.</p>');
@@ -3419,7 +3434,7 @@ function cuV(){
 }
 const dmDoc=(c,cu)=>{const L=(c.inst||[]).filter(i=>!i.paid&&diff(i.date)<=30);return `<div class=hd><span>شماره: ${c.no}</span><span>تاریخ: ${F(todayJ())}</span></div><h4>یادآوری / اظهارنامه پرداخت اقساط</h4><p>${esc(cu.name)} گرامی (کد ملی ${F(cu.nid)})؛ با سلام و احترام</p><p>بر اساس قرارداد ${c.no} مورخ ${F(c.date)} مربوط به ${esc(unitTxt(c.proj,c.unit))}، اقساط زیر سررسید شده یا نزدیک به سررسید است. خواهشمند است تا تاریخ‌های مقرر، وجه را از حساب بانکی متعلق به خودتان واریز و شماره پیگیری را به دفتر شرکت اعلام فرمایید. در صورت نیاز به هماهنگی، همکاران ما آماده راهنمایی هستند.</p>${L.length?tbl(['ردیف','شرح','مبلغ اصل','تخمین جریمه','سررسید','وضعیت'],L.map((i,k)=>{const d=diff(i.date),days=Math.max(0,-d),pct=instLatePct(c,i),fee=calcLateFee(i.amt,pct,days);return `<tr><td>${F(k+1)}</td><td>${esc(i.title)}</td><td>${money(balance(i))}</td><td>${days&&pct?money(fee)+` (${F(days)} روز × ${F(pct)}٪)`:'—'}</td><td>${F(i.date)}</td><td>${d<0?F(-d)+' روز تأخیر':d==0?'امروز':F(d)+' روز مانده'}</td></tr>`}).join('')):'<p>قسط سررسیدشده‌ای وجود ندارد.</p>'}<p>جمع اصل مبالغ: <b>${TW(sum(L,balance))}</b></p>${Number(c.latePctDaily)?`<p class=fd>نرخ جریمه دیرکرد قرارداد: ${F(c.latePctDaily)}٪ از مبلغ قسط به‌ازای هر روز تأخیر.</p>`:''}${sg([COMPANY,'خریدار'])}`};
 const rcDoc=(c,cu,i)=>{
-  if(i.parts)return '<h4>رسید واریزهای '+esc(i.title)+'</h4><p>قرارداد '+esc(c.no)+'</p>'+receiptTable(c,[i])+'<p>جمع اصل دریافتی '+T(collected(i))+' — مانده قسط '+T(balance(i))+'</p>'+sg([COMPANY,'تحویل‌گیرنده']);
+  if(i.parts)return '<h4>رسید واریزهای '+esc(i.title)+'</h4><p>قرارداد '+esc(c.no)+'</p>'+(typeof batchReceiptIntro==='function'?batchReceiptIntro(c,i):'')+receiptTable(c,[i])+'<p>جمع اصل دریافتی '+T(collected(i))+' — مانده قسط '+T(balance(i))+'</p>'+sg([COMPANY,'تحویل‌گیرنده']);
   const fee=Number(i&&i.lateFee)||0,base=Number(i&&i.amt)||0,pct=i?instLatePct(c,i):0;
   const total=base+fee;
   const lateHtml=fee||(i&&i.lateDays)?`<p>جزئیات جریمه دیرکرد: ${esc(lateDocLine({...i,_latePctUsed:pct}))}</p><p>اصل قسط: <b>${T(base)}</b> + جریمه: <b>${T(fee)}</b> = مبلغ دریافتی: <b>${TW(total)}</b></p>`:`<p>مبلغ اصل قسط: <b>${TW(base)}</b></p>`;
@@ -3431,7 +3446,8 @@ const schedDoc=(c,cu)=>{
     const days=i.paid?(Number(i.lateDays)||0):Math.max(0,-diff(i.date));
     const fee=i.paid?(Number(i.lateFee)||0):calcLateFee(i.amt,pct,days);
     const status=i.paid?'پرداخت شد':collected(i)?'واریز جزئی — مانده '+T(balance(i)):(diff(i.date)<0?F(-diff(i.date))+' روز تأخیر':diff(i.date)===0?'سررسید امروز':i.date?F(diff(i.date))+' روز مانده':'بدون سررسید');
-    const note=i.paid?lateDocLine({...i,_latePctUsed:pct}):(days&&pct?`تخمین: ${F(days)} روز × ${F(pct)}٪`:'');
+    const batchNote=i.paid&&typeof installmentBatchSummary==='function'?installmentBatchSummary(c,i):'';
+    const note=[i.paid?lateDocLine({...i,_latePctUsed:pct}):(days&&pct?`تخمین: ${F(days)} روز × ${F(pct)}٪`:''),batchNote].filter(Boolean).join(' — ');
     return `<tr><td>${F(k+1)}</td><td>${esc(i.title||'قسط')}</td><td>${money(i.amt)}</td><td>${F(i.date)}</td><td>${status}</td><td>${i.paid?F(i.pdate||'—'):'—'}</td><td>${days?F(days):'—'}</td><td>${fee?money(fee):'—'}</td><td>${i.paid||fee?money(i.amt+fee):money(i.amt)}</td><td>${i.ref?F(i.ref):'—'}</td><td style="text-align:right;white-space:normal">${esc(note||'—')}</td></tr>`;
   }).join('');
   return `<div class=hd><span>شماره قرارداد: ${c.no}</span><span>تاریخ چاپ: ${F(todayJ())}</span></div>

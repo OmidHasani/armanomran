@@ -14,11 +14,22 @@
   color:var(--desk-ink);
 }
 html.theme-dark #main .desk-ui,html[data-theme="dark"] #main .desk-ui{
+  --desk-ink2:#B5C0BD;
   --desk-track:#2D3837;--desk-seg:#0A0E0D;--desk-seg-cur:#212A29;
   --desk-info:#94C8E6;--desk-info-soft:#132939;
   --desk-ring:rgba(91,218,206,.3);
   --desk-sh:inset 0 1px 0 rgba(255,255,255,.04);
   --desk-seg-on:0 1px 2px rgba(0,0,0,.5);
+}
+@media(prefers-color-scheme:dark){
+  html:not([data-theme="light"]):not(.theme-light) #main .desk-ui{
+    --desk-ink2:#B5C0BD;
+    --desk-track:#2D3837;--desk-seg:#0A0E0D;--desk-seg-cur:#212A29;
+    --desk-info:#94C8E6;--desk-info-soft:#132939;
+    --desk-ring:rgba(91,218,206,.3);
+    --desk-sh:inset 0 1px 0 rgba(255,255,255,.04);
+    --desk-seg-on:0 1px 2px rgba(0,0,0,.5);
+  }
 }
 #main .desk-ui *{box-sizing:border-box}
 #main .desk-ui h1,#main .desk-ui h2,#main .desk-ui h3,#main .desk-ui p{margin:0;padding:0}

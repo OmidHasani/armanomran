@@ -248,6 +248,21 @@ test('a registered customer cheque belongs to exactly one matching payment',()=>
   assert.throws(()=>validateState(data),/مطابقت/);
 });
 
+test('one cheque can settle a combined deposit split across installments',()=>{
+  const data=priorState();
+  data.parties=[{id:'party001',name:'مشتری',kind:'cust',custId:'cust0001'}];
+  data.checks=[{id:'check001',party:'party001',type:'in',amt:300,regDate:'1405/01/01',status:'cleared'}];
+  data.contracts=[contract('cont0001','unit0001',{inst:[
+    {id:'inst0001',title:'قسط ۱',paid:false,amt:100,date:'1405/02/01',parts:[{id:'part0001',owner:'cust0001',amt:100,date:'1405/01/01',ref:'چک-۱',paymentCheck:'check001',batch:'batch001'}]},
+    {id:'inst0002',title:'قسط ۲',paid:false,amt:200,date:'1405/02/01',parts:[{id:'part0002',owner:'cust0001',amt:200,date:'1405/01/01',ref:'چک-۱',paymentCheck:'check001',batch:'batch001'}]},
+  ]})];
+  const saved=validateState(data);
+  assert.equal(saved.contracts[0].inst[0].paid,true);
+  assert.equal(saved.contracts[0].inst[1].paid,true);
+  data.checks[0].amt=299;
+  assert.throws(()=>validateState(data),/مطابقت/);
+});
+
 test('postal codes keep leading zeros and accept Persian digits',()=>{
   const data=priorState();
   data.customers[0].postal='۰۱۲۳۴۵۶۷۸۹';

@@ -35,7 +35,7 @@ function payEditor(id){
   function append(p){
     const n=(m.querySelectorAll('fieldset.receipt-row').length||0)+1;
     const row=document.createElement('fieldset');row.className='receipt-row';row.dataset.id=p.id;
-    row.innerHTML=`<legend><span>واریز ${F(n)}</span><button class="btn ghost r" type="button">حذف این واریز</button></legend><div class="grid"><div class="w" data-check-picker></div>
+    row.innerHTML=`<legend><span>واریز ${F(n)}${p.batch?' · یکجا':''}</span><button class="btn ghost r" type="button">${p.batch?'مدیریت واریز یکجا':'حذف این واریز'}</button></legend>${p.batch?`<p class="fd">${esc(batchPayLabel(c,p))}</p>`:''}<div class="grid"><div class="w" data-check-picker></div>
     ${(c.owners||[]).length>1?`<label class="w">پرداخت‌کننده<select name="receiptOwner">${[...new Set([p.owner||c.cust,...c.owners.map(o=>o.customer)])].map(id=>'<option value="'+esc(id)+'" '+(id===(p.owner||c.cust)?'selected':'')+'>'+esc(custLabel(cust(id)))+'</option>').join('')}</select></label>`:''}
     <label>مبلغ اصل<div class="aff"><input name="amount" class="fa-num" inputmode="numeric" lang="fa" value="${money(p.amt)}" oninput="fmtIn(this);ensureMoneyWords(this)"><span>تومان</span></div></label>
     <label>تاریخ واریز<div class="aff d"><input name="date" class="fa-num" value="${F(p.date)}" readonly onclick="dpick(this)">${dlgSvg(DLG_IC.cal,18)}</div></label>
@@ -45,7 +45,11 @@ function payEditor(id){
     <label>توضیح واریز یا تعدیل جریمه<input name="note" maxlength="1000" value="${esc(p.note||'')}"></label></div>`;
     row.readPaymentCheck=bindPaymentCheck(row,()=>row.querySelector('[name=receiptOwner]')?.value||ownerOn(c,normJ(row.querySelector('[name=date]').value)),{amount:'amount',current:p.paymentCheck});
     if(p.reservePayId||!canAct('pay_edit')&&old.some(x=>x.id===p.id))row.disabled=true;
-    row.querySelector('button').onclick=()=>row.remove();
+    if(p.batch)row.querySelectorAll('input,select,textarea').forEach(el=>{el.disabled=true});
+    row.querySelector('button').onclick=()=>{
+      if(p.batch){if(canAct('pay_edit'))batchPayEditor(c.id,{batch:p.batch});return}
+      row.remove();
+    };
     bindFaDigits(row.querySelector('[name=ref]'));
     ensureMoneyWords(row.querySelector('[name=amount]'));
     ensureMoneyWords(row.querySelector('[name=fee]'));
@@ -68,7 +72,7 @@ function payEditor(id){
         if(original&&ref===F(original.ref||''))ref=original.ref||'';
         if(!Number.isSafeInteger(amt)||amt<=0||amt>1e15||!date||!Number.isSafeInteger(fee)||fee<0||fee>1e15)throw Error('مبلغ مثبت و تاریخ معتبر وارد کنید.');
         if(!ref&&(!original||original.ref))throw Error('شماره پیگیری هر واریز را وارد کنید.');
-        if(original&&(original.reservePayId||!canAct('pay_edit'))){parts.push(original);continue}
+        if(original&&(original.batch||original.reservePayId||!canAct('pay_edit'))){parts.push(original);continue}
         const hit=findPayRefHit(ref,{kind:'inst',id:i.id});
         if(hit)throw Error('شماره پیگیری '+F(ref)+' در '+hit.kind+' '+hit.no+' برای '+hit.who+' ثبت شده است.');
         const key=refKey(ref);if(key&&seen.has(key))throw Error('شماره پیگیری در دو واریز همین قسط تکرار شده است.');seen.add(key);
@@ -145,7 +149,7 @@ function installmentRow(c,i){
   return `<article data-open-card class="install-line" data-inst-id="${i.id}"><div class="install-main"><div><b>${esc(i.title)}</b><small>${dueBits}</small></div>
   <div><small>${isDepositInst(i)?'مبلغ توافقی':'مبلغ قسط'}</small><b>${T(i.amt)}</b></div><div><small>مانده</small><b>${T(rest)}</b>${checkHints(list)}</div>
   <span class="badge ${tone}">${status}</span><div class="line-tools">${payBtn?`<button ${list.length?'':'data-card-primary'} class="sm btn-soft" onclick="payEditor('${i.id}')">${paid&&canAct('pay_edit')?'مدیریت واریزها':'＋ ثبت واریز'}</button>`:''}${extra?panelMenu('عملیات',extra):''}</div></div>
-  ${list.length?`<details class="receipt-detail"><summary data-card-primary>${F(list.length)} واریز — ${T(paid)}</summary>${list.map(p=>`<p>${F(p.date)} — ${esc(p.name)} — ${T(p.amt)} — پیگیری ${esc(F(receiptReference(c,p)||'—'))}${p.accountId?' — '+esc(bankName(p.accountId)):''}${p.fee?' — جریمه '+T(p.fee):''}</p>`).join('')}</details>`:''}</article>`;
+  ${list.length?`<details class="receipt-detail"><summary data-card-primary>${F(list.length)} واریز — ${T(paid)}</summary>${list.map(p=>`<p>${F(p.date)} — ${esc(p.name)} — ${T(p.amt)} — پیگیری ${esc(F(receiptReference(c,p)||'—'))}${p.accountId?' — '+esc(bankName(p.accountId)):''}${p.fee?' — جریمه '+T(p.fee):''}${p.batch&&typeof batchPayLabel==='function'?' — '+esc(batchPayLabel(c,p)):''}</p>`).join('')}</details>`:''}</article>`;
 }
 const isDepositInst=i=>!!i&&(i.kind==='deposit'||/پیش.پرداخت|قرض.الحسنه/.test(i.title||''));
 const isCashInst=i=>!!i&&!isDepositInst(i)&&(i.kind==='lump'||(typeof isLumpInst==='function'&&isLumpInst(i))||/الباقی|نقدی|یکجا|تسویه\s*نهایی/.test(i.title||''));
@@ -569,7 +573,7 @@ function caseQueue(cols,items,view){
   return stagePipeline(view,cols,items);
 }
 function receiptTable(c,rows){
-  return tbl(['شرح','پرداخت‌کننده','اصل (تومان)','جریمه','تاریخ','پیگیری','حساب دریافت وجه'],rows.flatMap(i=>receipts(c,i).map(p=>`<tr><td>${esc(i.title)}${checkHints([p])}</td><td>${esc(p.name)}</td><td>${money(p.amt)}</td><td>${money(p.fee)}</td><td>${F(p.date)}</td><td>${esc(F(receiptReference(c,p)||'—'))}</td><td>${esc(bankName(p.accountId)||'—')}</td></tr>`)).join(''));
+  return tbl(['شرح','پرداخت‌کننده','اصل (تومان)','جریمه','تاریخ','پیگیری','حساب دریافت وجه'],rows.flatMap(i=>receipts(c,i).map(p=>`<tr><td>${esc(i.title)}${p.batch&&typeof batchPayLabel==='function'?'<small> — '+esc(batchPayLabel(c,p))+'</small>':''}${checkHints([p])}</td><td>${esc(p.name)}</td><td>${money(p.amt)}</td><td>${money(p.fee)}</td><td>${F(p.date)}</td><td>${esc(F(receiptReference(c,p)||'—'))}</td><td>${esc(bankName(p.accountId)||'—')}</td></tr>`)).join(''));
 }
 function leadQueue(items,stage){
   const sorted=items.filter(l=>stage==null||+l.stage===stage).sort((a,b)=>(a.next||'9999').localeCompare(b.next||'9999'));

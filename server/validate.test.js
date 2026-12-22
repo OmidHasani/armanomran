@@ -71,6 +71,15 @@ test('accepts extended unit details', () => {
   assert.equal(u.handDate, '1405/12/01');
 });
 
+test('rejects a unit whose area is missing or zero', () => {
+  const empty = base();
+  empty.projects[0].units[0].area = '';
+  assert.throws(() => validateState(empty));
+  const zero = base();
+  zero.projects[0].units[0].area = 0;
+  assert.throws(() => validateState(zero), /متراژ صفر است/);
+});
+
 test('marks a contracted unit as sold and strips script from the document', () => {
   const raw = base();
   raw.projects[0].units[0].st = 'free';
@@ -557,6 +566,21 @@ test('derives partial settlement, actual fees and last receipt from the payment 
   raw.contracts[0].inst[0].parts.push({id:'part02',owner:'cust0001',amt:90000,date:'1405/01/21',ref:'456'});
   i=validateState(raw).contracts[0].inst[0];
   assert.equal(i.paid,true);assert.equal(i.pdate,'1405/01/21');
+});
+test('lets one tracking number cover several installments in a combined deposit',()=>{
+  const raw=contractWithReceipts();
+  raw.contracts[0].inst=[
+    {id:'install1',title:'قسط اول',amt:20000,date:'1405/02/01',paid:false,parts:[{id:'part01',owner:'cust0001',amt:20000,date:'1405/01/20',ref:'BATCH-1',batch:'batch001'}]},
+    {id:'install2',title:'قسط دوم',amt:15000,date:'1405/02/01',paid:false,parts:[{id:'part02',owner:'cust0001',amt:15000,date:'1405/01/20',ref:'BATCH-1',batch:'batch001'}]},
+  ];
+  const saved=validateState(raw).contracts[0];
+  assert.equal(saved.inst[0].paid,true);
+  assert.equal(saved.inst[1].paid,true);
+  assert.equal(saved.inst[0].parts[0].batch,'batch001');
+  assert.equal(saved.inst[0].parts[0].batchTotal,35000);
+  delete raw.contracts[0].inst[1].parts[0].batch;
+  delete raw.contracts[0].inst[1].parts[0].batchTotal;
+  assert.throws(()=>validateState(raw),/شماره پیگیری.*تکراری/);
 });
 test('identifies conflicting references in a partial receipt and a lease deposit',()=>{
   const raw=contractWithReceipts();

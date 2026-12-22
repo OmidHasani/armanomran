@@ -66,6 +66,12 @@ function refreshCaseCounts() {
     const mine=document.getElementById('assignedPreview');
     if(mine){const html=assignedPreview();if(mine.lastPreview!==html){mine.innerHTML=html;mine.lastPreview=html}}
   }
+  const notices=document.querySelector('#main .desk-notices');
+  if(notices&&typeof deskNoticesPanel==='function'){
+    const html=deskNoticesPanel();
+    if(html)notices.outerHTML=html;
+    else notices.remove();
+  }
   const inbox=document.querySelector('#openInbox'),legal=document.querySelector('#openLegal');
   if(inbox)inbox.textContent=F(inboxScoped(WORK,'tome').filter(c=>c.status!=='done').length);
   if(legal)legal.textContent=F(openCount(LEGAL_STATS));
@@ -80,8 +86,12 @@ function caseDue(c){
   const next=lastFollowOf(c)?.next;
   return next?diff(next):null;
 }
+function deskNoticesPanel(){
+  if(typeof canInbox!=='function'||!canInbox()||typeof assignedPreview!=='function')return '';
+  return `<section class="ws-panel desk-notices" id="deskNotices"><header><h3>ارجاع‌های نیازمند مشاهده</h3><button type="button" onclick="go('inbox')">صندوق ارجاعات ‹</button></header><div id="assignedPreview">${assignedPreview()}</div></section>`;
+}
 function legalDash(){
-  return deskTop('میز کار حقوقی')+'<h2>ارجاعات و مطالبات حقوقی</h2><div id="legalDesk">'+legalDeskBody()+'</div>';
+  return deskTop('میز کار حقوقی')+'<h2>ارجاعات و مطالبات حقوقی</h2>'+(typeof deskNoticesPanel==='function'?deskNoticesPanel():'')+'<div id="legalDesk">'+legalDeskBody()+'</div>';
 }
 function contractsDash(){
   const drafts=S.cfg?.drafts||[];

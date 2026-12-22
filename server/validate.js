@@ -171,7 +171,7 @@ const paymentCheck = id.optional();
 const instSchema = z.object({
   year: z.coerce.string().regex(/^[1-9]\d{0,2}$/).optional(),
   series: z.string().trim().max(40).optional(),
-  parts: z.array(z.object({id, paymentCheck, reservePayId:text(80).optional(), accountId:text(32).optional(), amt:z.number().int().positive().max(1e15), date:jdate, ref:text(80), owner:id, name:text(200), fee:asNumber().default(0), note:text(1000)})).max(200).optional(),
+  parts: z.array(z.object({id, paymentCheck, reservePayId:text(80).optional(), accountId:text(32).optional(), amt:z.number().int().positive().max(1e15), date:jdate, ref:text(80), owner:id, name:text(200), fee:asNumber().default(0), note:text(1000), batch:id.optional(), batchTotal:z.number().int().positive().max(1e15).optional()})).max(200).optional(),
   id,
   title: z.string().trim().max(200).default(''),
   amt: asNumber(),
@@ -567,6 +567,7 @@ export function validateState(raw) {
     for (const unit of project.units) {
       if (unitIds.has(unit.id)) throw new AppError(`شماره داخلی واحد در پروژه ${project.name} تکراری است`);
       unitIds.add(unit.id);
+      if (!(unit.area > 0)) throw new AppError(unit.area === 0 ? 'متراژ صفر است' : 'متراژ را وارد کنید');
     }
   }
 
@@ -584,11 +585,15 @@ export function validateState(raw) {
   for(const items of [data.projects,data.contracts,data.ledger,data.checks])items.forEach(checkBank);
   const refs = new Map();
 
-  const rememberRef = (ref, source) => {
+  const rememberRef = (ref, source, share = '') => {
     const key = canonRef(ref);
     if (!key) return;
-    if (refs.has(key)) throw new AppError(`شماره پیگیری «${ref}» تکراری است؛ ثبت قبلی: ${refs.get(key)}، ثبت دیگر: ${source}`);
-    refs.set(key, source);
+    const prev = refs.get(key);
+    if (prev) {
+      if (share && prev.share === share) return;
+      throw new AppError(`شماره پیگیری «${ref}» تکراری است؛ ثبت قبلی: ${prev.source}، ثبت دیگر: ${source}`);
+    }
+    refs.set(key, { source, share });
   };
 
   for (const contract of data.contracts) {
@@ -636,7 +641,7 @@ export function validateState(raw) {
               throw new AppError('پرداخت‌کننده چک با خریدار قرارداد مطابقت ندارد');
           }
           if (!customerIds.has(part.owner)) throw new AppError('مشتری پرداخت نامعتبر است');
-          rememberRef(part.ref, label+' / '+part.date+' / '+part.amt);
+          rememberRef(part.ref, label+' / '+part.date+' / '+part.amt, part.batch ? contract.id + ':' + part.batch : '');
           amount+=part.amt;
         }
         if((inst.kind==='deposit'||/پیش.پرداخت|قرض.الحسنه/.test(inst.title))&&amount>inst.amt)throw new AppError('مجموع واریزهای پیش‌پرداخت از مبلغ توافقی بیشتر است');
@@ -647,6 +652,37 @@ export function validateState(raw) {
         inst.lateFee=inst.parts.reduce((n,x)=>n+x.fee,0);
       } else if(inst.paid) rememberRef(inst.ref,label);
 
+    }
+    const batches = new Map();
+    for (const inst of contract.inst) {
+      for (const part of inst.parts || []) {
+        if (!part.batch) {
+          delete part.batchTotal;
+          continue;
+        }
+        if (part.reservePayId) throw new AppError('واریز یکجا نمی‌تواند از پرداخت رزرو آمده باشد');
+        const group = batches.get(part.batch) || { instIds: new Set(), parts: [] };
+        if (group.instIds.has(inst.id)) throw new AppError('هر قسط در یک واریز یکجا فقط یک سهم دارد');
+        group.instIds.add(inst.id);
+        group.parts.push(part);
+        batches.set(part.batch, group);
+      }
+    }
+    for (const group of batches.values()) {
+      if (group.instIds.size < 2) {
+        for (const part of group.parts) {
+          delete part.batch;
+          delete part.batchTotal;
+        }
+        continue;
+      }
+      const first = group.parts[0];
+      const same = (key) => group.parts.every((part) => String(part[key] || '') === String(first[key] || ''));
+      if (!same('ref') || !same('date') || !same('owner') || !same('paymentCheck') || !same('accountId')) {
+        throw new AppError('واریز یکجا باید تاریخ، پیگیری، پرداخت‌کننده و حساب یکسان داشته باشد');
+      }
+      const total = group.parts.reduce((n, part) => n + part.amt, 0);
+      for (const part of group.parts) part.batchTotal = total;
     }
     for(const pay of contract.doc?.qarzPays||[]){checkBank(pay);rememberRef(pay.ref,contract.no+" / ودیعه "+pay.date)}
     contract.ed = cleanEd(contract.ed);

@@ -103,12 +103,13 @@ function deskPanel(title,rows,message){
   return '<section class="desk-list"><h3>'+title+'</h3>'+(rows.length?'<div>'+rows.join('')+'</div>':'<p class="sales-empty">'+message+'</p>')+'</section>';
 }
 function salesDash(){
-  if(!canReadLeads())return deskTop('میز کار فروش')+empty('برای نمایش قیف فروش، دسترسی سرنخ‌ها لازم است.');
+  const notices=typeof deskNoticesPanel==='function'?deskNoticesPanel():'';
+  if(!canReadLeads())return deskTop('میز کار فروش')+notices+empty('برای نمایش قیف فروش، دسترسی سرنخ‌ها لازم است.');
   const active=S.leads.filter(l=>l.stage<8),groups=prospectGroups(S.leads);
   const due=active.filter(l=>l.next&&diff(l.next)<=0).sort((a,b)=>a.next.localeCompare(b.next));
   const visits=active.filter(l=>VISIT_STAGES.has(+l.stage)&&l.visitAt&&diff(l.visitAt)>=0).sort((a,b)=>a.visitAt.localeCompare(b.visitAt));
   const rows=(list,key)=>list.map(l=>deskListRow("go('lv',"+JSON.stringify(l.id)+")",l.name,[LS[l.stage],l.rep].filter(Boolean).join(' · '),F(l[key])));
-  return deskTop('میز کار فروش')+'<header class="sales-head"><div>'+uiIcon('lead')+'<h2>پیگیری فروش</h2></div>'+(canAct('lead_write')&&op('lead_create')?'<button class="pri" onclick="addL()">＋ ثبت سرنخ</button>':'')+'</header><div class="metrics">'+metric('سرنخ فعال',active.length,'نفر','lead','jade')+metric('موعد پیگیری رسیده',due.length,'نفر','clock','rose')+metric('بازدید پیش رو',visits.length,'مورد','res','blue')+metric('رسیده به قرارداد',groups[8].length,'نفر','cont','honey')+'</div><div class="sales-split">'+deskPanel('تماس‌ها و پیگیری‌های سررسیدشده',rows(due,'next'),'پیگیری سررسیدشده‌ای ندارید.')+deskPanel('نوبت‌های بازدید',rows(visits,'visitAt'),'بازدید پیش رویی ثبت نشده است.')+'</div><section class="desk-list"><h3>سرنخ‌ها به تفکیک مرحله</h3><div class="sales-summary">'+LS.map((label,i)=>'<button style="--stage:var(--acc)" onclick="salesStage=\''+i+'\';salesQuery=\'\';go(\'lead\')"><span>'+esc(label)+'</span><b>'+F(groups[i].length)+'</b></button>').join('')+'</div></section>';
+  return deskTop('میز کار فروش')+'<header class="sales-head"><div>'+uiIcon('lead')+'<h2>پیگیری فروش</h2></div>'+(canAct('lead_write')&&op('lead_create')?'<button class="pri" onclick="addL()">＋ ثبت سرنخ</button>':'')+'</header><div class="metrics">'+metric('سرنخ فعال',active.length,'نفر','lead','jade')+metric('موعد پیگیری رسیده',due.length,'نفر','clock','rose')+metric('بازدید پیش رو',visits.length,'مورد','res','blue')+metric('رسیده به قرارداد',groups[8].length,'نفر','cont','honey')+'</div>'+notices+'<div class="sales-split">'+deskPanel('تماس‌ها و پیگیری‌های سررسیدشده',rows(due,'next'),'پیگیری سررسیدشده‌ای ندارید.')+deskPanel('نوبت‌های بازدید',rows(visits,'visitAt'),'بازدید پیش رویی ثبت نشده است.')+'</div><section class="desk-list"><h3>سرنخ‌ها به تفکیک مرحله</h3><div class="sales-summary">'+LS.map((label,i)=>'<button style="--stage:var(--acc)" onclick="salesStage=\''+i+'\';salesQuery=\'\';go(\'lead\')"><span>'+esc(label)+'</span><b>'+F(groups[i].length)+'</b></button>').join('')+'</div></section>';
 }
 function legalDeskBody(){
   const cases=new Map();

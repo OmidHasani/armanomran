@@ -442,9 +442,9 @@ let PDD_WIZ=null;
 function pddFLabel(n){return n===0?'همکف':n<0?'منفی '+F(Math.abs(n)):'طبقه '+F(n)}
 function pddNumOf(v){return Number(N(String(v||'')).replace(/\D/g,''))||0}
 function pddTplFrom(u){
-  if(!u)return{kind:'مسکونی',area:100,rooms:2,face:'جنوبی',parking:1,storage:0,ppm:0,ppmRaw:0};
+  if(!u)return{kind:'مسکونی',area:'',rooms:2,face:'جنوبی',parking:1,storage:0,ppm:0,ppmRaw:0};
   return{
-    kind:u.kind||'مسکونی',area:num(u.area)||100,rooms:num(u.rooms)||0,face:u.face||'جنوبی',
+    kind:u.kind||'مسکونی',area:num(u.area)||'',rooms:num(u.rooms)||0,face:u.face||'جنوبی',
     parking:u.parking||u.parkingCount?Math.max(1,num(u.parkingCount)||1):0,
     storage:u.storage||u.storageCount?num(u.storageArea)||0:0,
     ppm:num(u.ppm)||0,ppmRaw:num(u.ppmRaw)||0
@@ -511,7 +511,7 @@ function pddWizSyncFromDom(){
   w.floors=pddNumOf($('#w_floors')?.value)||1;w.ground=!!$('#w_ground')?.checked;w.block=$('#w_block')?.value||w.block;
   w.pattern=$('#w_pat')?.value||'floor';w.start=Math.max(1,pddNumOf($('#w_start')?.value)||1);
   w.prefix=($('#w_pre')?.value||'').trim();w.suffix=($('#w_suf')?.value||'').trim();
-  const t=w.tpl;t.area=Math.max(1,pddNumOf($('#w_area')?.value)||1);t.rooms=pddNumOf($('#w_rooms')?.value);
+  const t=w.tpl;t.area=pddNumOf($('#w_area')?.value);t.rooms=pddNumOf($('#w_rooms')?.value);
   t.face=$('#w_face')?.value||t.face;t.parking=pddNumOf($('#w_park')?.value);t.storage=pddNumOf($('#w_sto')?.value);
   t.ppm=num($('#w_ppm')?.value)||0;t.ppmRaw=num($('#w_raw')?.value)||0;w.step=pddNumOf($('#w_step')?.value);w.skipDup=!!$('#w_skip')?.checked;
 }
@@ -547,7 +547,9 @@ function pddEditPv(key){
     {k:'skip',l:'این واحد ساخته شود؟',t:'select',o:[['0','بله، ساخته شود'],['1','نه، از لیست حذف شود']],d:u.skip?'1':'0'}
   ],{_okLabel:'ذخیره'},v=>{
     const no=String(v.no||'').trim(),ar=num(v.area),sk=v.skip==='1';
-    if(!no||!ar){toast('شماره و متراژ را وارد کنید');return false}
+    if(!no){toast('شماره واحد را وارد کنید');return false}
+    const areaProblem=typeof unitAreaProblem==='function'?unitAreaProblem(v.area):(!String(v.area||'').trim()?'متراژ را وارد کنید':(!ar?'متراژ صفر است':''));
+    if(areaProblem){toast(areaProblem);return false}
     const ov=w.over[key]=w.over[key]||{};
     ov.skip=sk;
     const baseNo=pddWizGen(p,{...w,over:{}}).find(x=>x.key===key)?.no;
@@ -559,6 +561,9 @@ function pddEditPv(key){
 async function pddWizCreate(){
   const p=proj(V.id),w=PDD_WIZ;if(!p||!w)return;
   if(!op('unit_change'))return toast('اجازه تغییر واحد را ندارید');
+  pddWizSyncFromDom();
+  const areaProblem=typeof unitAreaProblem==='function'?unitAreaProblem(document.querySelector('#w_area')?.value):'';
+  if(areaProblem)return toast(areaProblem);
   const g=pddWizGen(p,w),eff=pddWizEff(w,g);if(!eff.length)return;
   const area=eff.reduce((a,u)=>a+u.area,0),val=eff.reduce((a,u)=>a+u.total,0);
   const floors=[...new Set(eff.map(u=>u.floor))].sort((a,b)=>a-b);
@@ -627,7 +632,7 @@ function pddWizHtml(p){
 
     <section class="card wc"><div class="wc-h"><span class="wc-n">۳</span><div><b>مشخصات مشترک</b><small>برای همه‌ی واحدهای ساخته‌شده یکسان است</small></div></div>
       <div class="seg full" role="group" aria-label="کاربری">${['مسکونی','تجاری','اداری'].map(k=>`<button type="button" class="${t.kind===k?'cur':''}" onclick="pddSetWizKind('${k}')">${k}</button>`).join('')}</div>
-      <div class="fg c3" style="margin-top:16px"><label class="fi"><span>متراژ (متر مربع)</span><input id="w_area" inputmode="numeric" value="${F(t.area)}" oninput="pddWizRefresh()"></label>
+      <div class="fg c3" style="margin-top:16px"><label class="fi"><span>متراژ (متر مربع)</span><input id="w_area" inputmode="numeric" value="${t.area?F(t.area):''}" oninput="pddWizRefresh()"></label>
         <label class="fi"><span>اتاق خواب</span><select id="w_rooms" onchange="pddWizRefresh()">${pddWizOpt([0,1,2,3,4,5],t.rooms,x=>x?F(x):'ندارد')}</select></label>
         <label class="fi"><span>موقعیت</span><select id="w_face" onchange="pddWizRefresh()">${pddWizOpt(FACES,t.face)}</select></label></div>
       <div class="fg c3"><label class="fi"><span>پارکینگ</span><select id="w_park" onchange="pddWizRefresh()">${pddWizOpt([0,1,2,3,4],t.parking,x=>x?F(x)+' ماشین':'ندارد')}</select></label>

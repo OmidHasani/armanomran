@@ -688,6 +688,23 @@ html[data-theme="dark"] #modal .dlg-sum{background:var(--dlg-wash)!important}
   font-weight:600!important;
 }
 #modal .pay-editor #moreReceipt:hover{background:var(--dlg-acc-soft)!important}
+#modal .batch-pick-list{
+  display:grid;gap:8px;margin:0 0 8px;
+  max-height:220px;overflow:auto;
+  padding:2px;border:1px solid var(--dlg-line);border-radius:var(--dlg-r-sm);
+}
+#modal .batch-pick-row{
+  display:flex;align-items:flex-start;gap:10px;
+  padding:10px 12px;border:1px solid var(--dlg-line);border-radius:var(--dlg-r-sm);
+  cursor:pointer;
+}
+#modal .batch-pick-row.on{border-color:var(--dlg-acc);background:var(--dlg-acc-soft)}
+#modal .batch-pick-row input{margin-top:4px;accent-color:var(--dlg-acc)}
+#modal .batch-pick-row b{display:block;font-size:13.5px}
+#modal .batch-pick-row small{display:block;color:var(--dlg-mut);font-size:12px;line-height:1.7}
+#modal .batch-share-list{display:grid;gap:6px;padding:10px 16px 12px;border-top:1px solid var(--dlg-line)}
+#modal .batch-share-list > div{display:flex;justify-content:space-between;gap:12px;font-size:13px}
+#modal .batch-pay .pay-stats{margin-top:4px}
 
 /* Messages */
 #modal .dlg-msg{

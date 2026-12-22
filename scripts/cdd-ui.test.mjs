@@ -139,6 +139,9 @@ test('cdd.css keeps quiet same-day bracket styles and pay-button room', () => {
   assert.match(cddCss, /\.dayg-mark\s*\{/);
   assert.match(cddCss, /#main \.cdd-ui \.ir-ac\{[\s\S]*?min-width:\s*36px/);
   assert.match(cddCss, /#main \.cdd-ui \.ir-ac \.btn\.sm\{[\s\S]*?padding:\s*0 14px/);
+  assert.match(cddCss, /\.ir\.picking\s*\{/);
+  assert.match(cddCss, /\.pay-pick-bar\s*\{/);
+  assert.match(cddCss, /\.ir-lead\s*\{/);
   assert.doesNotMatch(cddCss, /\.g-pill\s*\{/);
   assert.doesNotMatch(cddCss, /\.g-row\s*\{/);
   assert.doesNotMatch(cddCss, /\.g-head\s*\{/);
@@ -158,6 +161,10 @@ test('same-day installments render as normal rows with RTL bracket mark', () => 
   assert.match(html, /data-inst-id="i1"/);
   assert.equal((html.match(/class="ir[^"]*in-day/g) || []).length, 2, 'both same-day rows should use normal ir.in-day');
   assert.match(html, /ثبت واریز/);
+  assert.match(html, /واریز یکجا هم‌روز/);
+  assert.match(html, /انتخاب چند قسط هم‌زمان/);
+  assert.match(html, /aria-label="عملیات جدول"/);
+  assert.doesNotMatch(html, /class="btn sm"[^>]*>انتخاب چند قسط/);
   assert.doesNotMatch(html, /class="g-row/);
   assert.doesNotMatch(html, /class="g-head/);
   assert.doesNotMatch(html, /class="g-pill/);

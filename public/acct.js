@@ -295,7 +295,8 @@
         for (const p of i.parts || []) {
           if (p.reservePayId) carried.add(p.reservePayId);
           if (!(Number(p.amt) > 0) || p.paymentCheck) continue;
-          rows.push({ id: 'part-' + p.id, date: p.date || '', type: 'in', amt: Number(p.amt) || 0, desc: 'قرارداد ' + (c.no || '') + ' — ' + (i.title || 'قسط'), ref: p.ref || '', source: 'contract', name: p.name || who });
+          const batchNote = p.batch && typeof batchPayLabel === 'function' ? ' — ' + batchPayLabel(c, p) : '';
+          rows.push({ id: 'part-' + p.id, date: p.date || '', type: 'in', amt: Number(p.amt) || 0, desc: 'قرارداد ' + (c.no || '') + ' — ' + (i.title || 'قسط') + batchNote, ref: p.ref || '', source: 'contract', name: p.name || who });
         }
       }
     }
