@@ -110,7 +110,7 @@ function splitBatchFees(shares,totalFee){
   const fee=Math.max(0,Math.round(Number(totalFee)||0));
   if(!shares.length)return shares;
   const weights=shares.map(row=>Math.max(0,row.suggestFee||0));
-  const weightSum=sum(weights);
+  const weightSum=sum(weights,n=>n);
   let used=0;
   return shares.map((row,index)=>{
     const part=index===shares.length-1?fee-used:weightSum?Math.round(fee*weights[index]/weightSum):Math.round(fee/shares.length);

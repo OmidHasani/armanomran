@@ -376,6 +376,19 @@ async function runSuite() {
     assert(!cssText.includes('.g-pill{'), 'legacy same-day pill css still present');
   });
 
+  await step('batch-pay fee split assets', async () => {
+    const asText = (payload) => {
+      if (typeof payload?.raw === 'string') return payload.raw;
+      if (Buffer.isBuffer(payload?.buf)) return payload.buf.toString('utf8');
+      return '';
+    };
+    const jsText = asText((await api('GET', '/batch-pay.js')).data);
+    assert(jsText.includes('function splitBatchFees'), 'splitBatchFees missing');
+    assert(jsText.includes('sum(weights,n=>n)') || jsText.includes('sum(weights, n => n)'), 'batch fee split missing mapper');
+    assert(!/sum\(weights\)/.test(jsText), 'legacy sum(weights) still served');
+    assert(jsText.includes('function batchPayEditor'), 'batchPayEditor missing');
+  });
+
   await step('meta options include case kinds', async () => {
     const { data } = await api('GET', '/api/meta/options');
     assert(data.caseKinds?.some((k) => k.k === 'check'), 'check kind missing');
@@ -862,6 +875,75 @@ async function runSuite() {
     assert(got.parts?.length === 1 && !got.paid, 'partial payment wrong');
   });
 
+  await step('batch payment across remaining installment and cash remainder', async () => {
+    const next = structuredClone(data);
+    const c = next.contracts.find((x) => x.id === ids.cont);
+    const i2 = c.inst.find((i) => i.id === ids.i2);
+    const lump = c.inst.find((i) => i.id === ids.lump);
+    const left = Math.max(0, (Number(i2.amt) || 0) - (i2.parts || []).reduce((n, p) => n + (Number(p.amt) || 0), 0));
+    const lumpAmt = Number(lump.amt) || 0;
+    const batch = uid('bt');
+    const ref = 'BATCH-' + tag;
+    const batchTotal = left + lumpAmt;
+    i2.parts = [...(i2.parts || []), {
+      id: uid('b1'), amt: left, date: d, ref, owner: ids.cust, name: 'مشتری',
+      fee: 10_000, note: 'واریز یکجا', accountId: ids.bank, batch, batchTotal,
+    }];
+    i2.paid = true;
+    i2.pdate = d;
+    i2.ref = ref;
+    lump.parts = [{
+      id: uid('b2'), amt: lumpAmt, date: d, ref, owner: ids.cust, name: 'مشتری',
+      fee: 30_000, note: 'واریز یکجا', accountId: ids.bank, batch, batchTotal,
+    }];
+    lump.paid = true;
+    lump.pdate = d;
+    lump.ref = ref;
+    const saved = await savePatch(version, snapshot, next);
+    version = saved.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    const got = data.contracts.find((x) => x.id === ids.cont);
+    const p2 = got.inst.find((i) => i.id === ids.i2).parts.find((p) => p.batch === batch);
+    const pL = got.inst.find((i) => i.id === ids.lump).parts[0];
+    assert(p2 && pL && p2.batch === pL.batch, 'batch payment missing');
+    assert(p2.batchTotal === batchTotal && pL.batchTotal === batchTotal, 'batch total mismatch');
+  });
+
+  await step('edit then cancel batch payment', async () => {
+    let next = structuredClone(data);
+    let c = next.contracts.find((x) => x.id === ids.cont);
+    for (const inst of c.inst) {
+      for (const part of inst.parts || []) if (part.note === 'واریز یکجا') part.note = 'ویرایش یکجا';
+    }
+    let saved = await savePatch(version, snapshot, next);
+    version = saved.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    assert(data.contracts.find((x) => x.id === ids.cont).inst.find((i) => i.id === ids.lump).parts[0].note === 'ویرایش یکجا', 'batch edit lost');
+
+    next = structuredClone(data);
+    c = next.contracts.find((x) => x.id === ids.cont);
+    const i2 = c.inst.find((i) => i.id === ids.i2);
+    i2.parts = (i2.parts || []).filter((p) => !p.batch);
+    i2.paid = (i2.parts || []).reduce((n, p) => n + (Number(p.amt) || 0), 0) >= i2.amt;
+    i2.pdate = i2.parts.at(-1)?.date || '';
+    i2.ref = i2.parts.at(-1)?.ref || '';
+    const lump = c.inst.find((i) => i.id === ids.lump);
+    delete lump.parts;
+    lump.paid = false;
+    lump.pdate = '';
+    lump.ref = '';
+    lump.lateFee = 0;
+    saved = await savePatch(version, snapshot, next);
+    version = saved.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    const got = data.contracts.find((x) => x.id === ids.cont);
+    assert(!(got.inst.find((i) => i.id === ids.lump).parts || []).length, 'batch cancel left lump payment');
+    assert(!got.inst.find((i) => i.id === ids.i2).paid, 'i2 should return to partial');
+  });
+
   await step('reject duplicate payment reference', async () => {
     const next = structuredClone(data);
     const c = next.contracts.find((x) => x.id === ids.cont);
@@ -961,6 +1043,20 @@ async function runSuite() {
     snapshot = structuredClone(data);
     assert(data.checks.find((c) => c.id === ids.chk).status === 'cleared', 'check not cleared');
     assert(data.ledger.some((r) => r.checkId === ids.chk && r.source === 'check'), 'check ledger missing');
+  });
+
+  await step('change collected check status to bounced', async () => {
+    const next = structuredClone(data);
+    const ch = next.checks.find((c) => c.id === ids.chk);
+    ch.status = 'bounced';
+    ch.ledgerId = '';
+    next.ledger = next.ledger.filter((r) => r.checkId !== ids.chk);
+    const saved = await savePatch(version, snapshot, next);
+    version = saved.version;
+    ({ version, data } = await getState());
+    snapshot = structuredClone(data);
+    assert(data.checks.find((c) => c.id === ids.chk).status === 'bounced', 'check bounce lost');
+    assert(!data.ledger.some((r) => r.checkId === ids.chk), 'bounced check still in ledger');
   });
 
   // ─── Referrals / workcases / legal ───────────────────────────────
