@@ -6,7 +6,7 @@ import {DossierFile} from './files.js';
 import {allocations} from './payment-checks.js';
 import {recordFinancialChanges} from './contract-history.js';
 import mongoose from 'mongoose';
-import { Check, Contract, Customer, Lead, Ledger, Meta, Party, Project, Reservation } from './models.js';
+import { Appointment, Check, Contract, Customer, Lead, Ledger, Meta, Party, Project, Reservation } from './models.js';
 import { AppError, trailingNumber, validateState } from './validate.js';
 
 const DEFAULT_FINE = 30000000;
@@ -264,6 +264,34 @@ function reservationDoc(reservation) {
   return doc;
 }
 
+function appointmentDoc(row) {
+  return {
+    _id: row.id,
+    title: row.title,
+    kind: row.kind || 'meeting',
+    date: row.date,
+    start: row.start || '',
+    end: row.end || '',
+    place: row.place || '',
+    placeKind: row.placeKind || 'office',
+    status: row.status || 'scheduled',
+    withKind: row.withKind || 'cust',
+    cust: row.cust || '',
+    lead: row.lead || '',
+    whoName: row.whoName || '',
+    whoPhone: row.whoPhone || '',
+    host: row.host || '',
+    hostId: row.hostId || '',
+    guests: row.guests || '',
+    proj: row.proj || '',
+    unit: row.unit || '',
+    note: row.note || '',
+    result: row.result || '',
+    by: row.by || '',
+    log: row.log || [],
+  };
+}
+
 function leadDoc(lead) {
   return {
     _id: lead.id,
@@ -351,12 +379,13 @@ export async function loadState() {
   throw new AppError('اطلاعات در حال تغییر است؛ دوباره تلاش کنید', 409);
 }
 async function readCollections() {
-  const [projects, customers, contracts, reservations, leads, parties, ledger, checks, meta] = await Promise.all([
+  const [projects, customers, contracts, reservations, leads, appointments, parties, ledger, checks, meta] = await Promise.all([
     Project.find().sort({ createdAt: 1 }).lean(),
     Customer.find().sort({ createdAt: 1 }).lean(),
     Contract.find().sort({ createdAt: 1 }).lean(),
     Reservation.find().sort({ createdAt: 1 }).lean(),
     Lead.find().sort({ createdAt: 1 }).lean(),
+    Appointment.find().sort({ date: 1, start: 1, createdAt: 1 }).lean(),
     Party.find().sort({ createdAt: 1 }).lean(),
     Ledger.find().sort({ date: 1, createdAt: 1 }).lean(),
     Check.find().sort({ regDate: 1, createdAt: 1 }).lean(),
@@ -372,6 +401,7 @@ async function readCollections() {
       contracts: contracts.map(toClient),
       reservations: reservations.map(toClient),
       leads: leads.map(toClient),
+      appointments: appointments.map(toClient),
       parties: parties.map(toClient),
       ledger: ledger.map(toClient),
       checks: checks.map(toClient),
@@ -445,7 +475,7 @@ export async function saveState(user, version, raw, afterPersist, patch, request
       if(events.length)await Activity.insertMany(events,{session});
       for(const [key,Model,serialize] of [
         ['projects',Project,projectDoc],['customers',Customer,customerDoc],['contracts',Contract,contractDoc],
-        ['reservations',Reservation,reservationDoc],['leads',Lead,leadDoc],['parties',Party,partyDoc],
+        ['reservations',Reservation,reservationDoc],['leads',Lead,leadDoc],['appointments',Appointment,appointmentDoc],['parties',Party,partyDoc],
         ['ledger',Ledger,ledgerDoc],['checks',Check,checkDoc]
       ]){
         const {removed,changed}=await writeChanges(Model,before[key],data[key],serialize,session);

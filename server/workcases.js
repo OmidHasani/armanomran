@@ -168,21 +168,45 @@ export async function legalUnitId() {
   return cachedLegalUnitId;
 }
 
+export function caseDestinations(item) {
+  if (Array.isArray(item?.destinations) && item.destinations.length) {
+    return item.destinations.map((d) => ({
+      unitId: String(d.unitId || ''),
+      unitName: d.unitName || '',
+      assignedTo: String(d.assignedTo || ''),
+      assignedName: d.assignedName || '',
+      audience: Array.isArray(d.audience) ? d.audience.map(String) : undefined,
+    }));
+  }
+  return [{
+    unitId: String(item?.currentUnitId || ''),
+    unitName: item?.currentUnitName || '',
+    assignedTo: String(item?.assignedTo || ''),
+    assignedName: item?.assignedName || '',
+    audience: Array.isArray(item?.audience) ? item.audience.map(String) : undefined,
+  }];
+}
+
+function destVisibleTo(user, dest, legalId = '') {
+  const uidStr = String(user._id);
+  const headed = new Set(normalizeUnitIds(user.$locals?.headOfUnitIds));
+  if (dest.unitId && headed.has(String(dest.unitId))) return true;
+  if (dest.assignedTo && String(dest.assignedTo) === uidStr) return true;
+  if (dest.audience?.length) return dest.audience.includes(uidStr) && normalizeUnitIds(user.unitIds).includes(String(dest.unitId));
+  if (dest.assignedTo) return false;
+  const units = new Set(normalizeUnitIds(user.unitIds));
+  if (dest.unitId && units.has(String(dest.unitId))) return true;
+  if (hasPerm(user, 'legal') && legalId && String(dest.unitId) === String(legalId)) return true;
+  if (hasPerm(user, 'inbox') && dest.unitId && units.has(String(dest.unitId))) return true;
+  return false;
+}
+
 export function canAccessCase(user, item, legalId = '') {
   if (!user || !item || item.removedAt || !policy.permittedOperation(user,'inbox')) return false;
   if (user.role === 'admin' || hasPerm(user, 'admin') || hasPerm(user, 'inbox_all')) return true;
   const uidStr = String(user._id);
-  const headed = new Set(normalizeUnitIds(user.$locals?.headOfUnitIds));
-  if (item.currentUnitId && headed.has(String(item.currentUnitId))) return true;
-  if (item.assignedTo && String(item.assignedTo) === uidStr) return true;
   if (item.referredById && String(item.referredById) === uidStr) return true;
-  if(item.audience?.length)return item.audience.includes(uidStr)&&normalizeUnitIds(user.unitIds).includes(String(item.currentUnitId));
-  if(item.assignedTo)return false;
-  const units = new Set(normalizeUnitIds(user.unitIds));
-  if (item.currentUnitId && units.has(String(item.currentUnitId))) return true;
-  if (hasPerm(user, 'legal') && legalId && String(item.currentUnitId) === String(legalId)) return true;
-  if (hasPerm(user, 'inbox') && item.currentUnitId && units.has(String(item.currentUnitId))) return true;
-  return false;
+  return caseDestinations(item).some((dest) => destVisibleTo(user, dest, legalId));
 }
 
 export function canAccessCaseDoc(user, doc) {
@@ -195,18 +219,45 @@ async function accessFilter(user) {
   const uidStr = String(user._id);
   const units = normalizeUnitIds(user.unitIds);
   const headed = normalizeUnitIds(user.$locals?.headOfUnitIds);
+  const legacy = { $or: [{ destinations: { $exists: false } }, { destinations: { $size: 0 } }] };
+  const openDest = {
+    assignedTo: { $in: ['', null] },
+    $or: [{ audience: { $exists: false } }, { audience: { $size: 0 } }, { 'audience.0': { $exists: false } }],
+  };
   const or = [
     { assignedTo: uidStr },
+    { 'destinations.assignedTo': uidStr },
     { referredById: uidStr },
   ];
-  if (headed.length) or.push({ currentUnitId: { $in: headed } });
-  if(units.length)or.push({currentUnitId:{$in:units},audience:uidStr},{currentUnitId:{$in:units},'audience.0':{$exists:false},assignedTo:{$in:['',null]}});
+  if (headed.length) or.push({ currentUnitId: { $in: headed } }, { 'destinations.unitId': { $in: headed } });
+  if (units.length) {
+    or.push(
+      { ...legacy, currentUnitId: { $in: units }, audience: uidStr },
+      { ...legacy, currentUnitId: { $in: units }, 'audience.0': { $exists: false }, assignedTo: { $in: ['', null] } },
+      { destinations: { $elemMatch: { unitId: { $in: units }, audience: uidStr } } },
+      { destinations: { $elemMatch: { unitId: { $in: units }, ...openDest } } },
+    );
+  }
   if (hasPerm(user, 'legal')) {
     const lid = await legalUnitId();
-    or.push({ currentUnitId: lid,'audience.0':{$exists:false},assignedTo:{$in:['',null]} });
+    or.push(
+      { ...legacy, currentUnitId: lid, 'audience.0': { $exists: false }, assignedTo: { $in: ['', null] } },
+      { destinations: { $elemMatch: { unitId: lid, ...openDest } } },
+    );
   }
   if (!or.length) return { _id: '__none__' };
   return { $or: or };
+}
+
+function andClause(filter, clause) {
+  if (!clause) return filter;
+  filter.$and = [...(filter.$and || []), clause];
+  return filter;
+}
+
+function unitMatch(unitId) {
+  const id = String(unitId);
+  return { $or: [{ currentUnitId: id }, { 'destinations.unitId': id }] };
 }
 
 export async function migrateWorkCases() {
@@ -302,6 +353,77 @@ async function recipients(unit,body){
   if(!members.length)throw new AppError('واحد مقصد عضو فعال ندارد');
   return members.map(m=>String(m._id));
 }
+
+function destLabel(dest) {
+  const who = dest.assignedName || (dest.audience?.length ? 'همه اعضای واحد' : 'صندوق مشترک');
+  return `${dest.unitName || 'واحد'} · ${who}`;
+}
+
+function destKey(dest) {
+  return [dest.unitId, dest.assignedTo || '', dest.audience?.length ? 'members' : ''].join('|');
+}
+
+function applyCaseDestinations(item, dests) {
+  item.destinations = dests.map((d) => {
+    const row = {
+      unitId: d.unitId,
+      unitName: d.unitName,
+      assignedTo: d.assignedTo || '',
+      assignedName: d.assignedName || '',
+    };
+    if (d.audience?.length) row.audience = d.audience;
+    return row;
+  });
+  item.currentUnitId = dests[0].unitId;
+  item.currentUnitName = [...new Set(dests.map((d) => d.unitName).filter(Boolean))].join('، ');
+  if (dests.length === 1) {
+    item.assignedTo = dests[0].assignedTo || '';
+    item.assignedName = dests[0].assignedName || '';
+    item.audience = dests[0].audience?.length ? dests[0].audience : undefined;
+  } else {
+    item.assignedTo = '';
+    item.assignedName = dests.map(destLabel).join('؛ ');
+    item.audience = undefined;
+  }
+}
+
+async function resolveDestinations(body) {
+  const raw = Array.isArray(body?.destinations) ? body.destinations.filter((row) => row && typeof row === 'object') : [];
+  const list = raw.length ? raw : [{ unitId: body?.unitId, unitCode: body?.unitCode, assignedTo: body?.assignedTo, delivery: body?.delivery }];
+  if (list.length > 12) throw new AppError('حداکثر ۱۲ مقصد برای یک ارجاع مجاز است');
+  const out = [];
+  const seen = new Set();
+  for (const row of list) {
+    const unit = await resolveUnit(row.unitId, row.unitCode);
+    if (!unit.active) throw new AppError('این واحد غیرفعال است');
+    const assignee = await resolveAssignee(unit, row.assignedTo);
+    const audience = await recipients(unit, row);
+    const dest = {
+      unitId: unit.id,
+      unitName: unit.name,
+      assignedTo: assignee.assignedTo || '',
+      assignedName: assignee.assignedName || '',
+      audience,
+    };
+    const key = destKey(dest);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(dest);
+  }
+  if (!out.length) throw new AppError('حداقل یک مقصد برای ارجاع لازم است');
+  return out;
+}
+
+function claimSharedCase(item, user) {
+  if ((item.destinations?.length || 0) > 1) return;
+  if (item.assignedTo) return;
+  item.assignedTo = actorId(user);
+  item.assignedName = actorName(user);
+  if (item.destinations?.length === 1) {
+    item.destinations[0].assignedTo = item.assignedTo;
+    item.destinations[0].assignedName = item.assignedName;
+  }
+}
 async function resolveAssignee(unit, assignedTo) {
   if (!assignedTo) return { assignedTo: '', assignedName: '' };
   const id = String(assignedTo);
@@ -320,9 +442,12 @@ async function resolveAssignee(unit, assignedTo) {
 export function personalNotices(c,user,seen=[]){
   const id=String(user._id),events=c.timeline||[];
   const routing=events.find(e=>['assign','transfer','create'].includes(e.type));
-  const direct=String(c.assignedTo||'')===id;
-  const unitMember=normalizeUnitIds(user.unitIds).includes(String(c.currentUnitId));
-  const recipient=direct||unitMember&&(c.audience?.length?c.audience.includes(id):!c.assignedTo);
+  const unitIds=normalizeUnitIds(user.unitIds);
+  const recipient=caseDestinations(c).some(d=>{
+    const direct=String(d.assignedTo||'')===id;
+    const unitMember=unitIds.includes(String(d.unitId||''));
+    return direct||unitMember&&(d.audience?.length?d.audience.includes(id):!d.assignedTo);
+  });
   const follows=events.filter(e=>e.type==='follow');
   if(!follows.length)follows.push(...(c.follows||[]));
   const result=[];
@@ -357,14 +482,14 @@ export async function listWorkCases(user, query = {}) {
         throw new AppError('به این واحد دسترسی ندارید', 403);
       }
     }
-    filter.currentUnitId = String(query.unitId);
+    andClause(filter, unitMatch(query.unitId));
   }
   if (query.unitCode) {
     const unit = await getUnitByCode(query.unitCode);
-    if (unit) filter.currentUnitId = unit.id;
+    if (unit) andClause(filter, unitMatch(unit.id));
   }
   if (query.mine === '1' || query.mine === 'true') {
-    filter.assignedTo = String(user._id);
+    andClause(filter, { $or: [{ assignedTo: String(user._id) }, { 'destinations.assignedTo': String(user._id) }] });
   }
   const cases = await LegalCase.find(filter).select('+seenNotices').sort({ priority: -1, overdueDays: -1, referredAt: -1 }).lean();
   return cases.map(doc=>{const c=serializeCase(doc);return {...c,notices:personalNotices(c,user,doc.seenNotices)}});
@@ -380,10 +505,10 @@ export async function getWorkCase(id, user) {
 
 export async function workStats(user, query = {}) {
   const filter = { ...(await accessFilter(user)), removedAt:null };
-  if (query.unitId) filter.currentUnitId = String(query.unitId);
+  if (query.unitId) andClause(filter, unitMatch(query.unitId));
   if (query.unitCode) {
     const unit = await getUnitByCode(query.unitCode);
-    if (unit) filter.currentUnitId = unit.id;
+    if (unit) andClause(filter, unitMatch(unit.id));
   }
   const rows = await LegalCase.aggregate([
     { $match: filter },
@@ -407,9 +532,7 @@ export async function createWorkCase(body, user) {
   }
   const linked=body?.instId||body?.contractId||kind==='contract'||kind==='installment'?'cont':body?.reservationId||kind==='reservation'?'res':body?.ledgerId||body?.checkId||kind==='payment'||kind==='check'?'acct':'';
   if(linked&&!hasPerm(user,linked)&&!hasPerm(user,'admin'))throw new AppError('به پرونده مبدأ دسترسی ندارید',403);
-  const unit = await resolveUnit(body?.unitId, body?.unitCode);
-  if (!unit.active) throw new AppError('این واحد غیرفعال است');
-  const assignee = await resolveAssignee(unit, body?.assignedTo);
+  const dests = await resolveDestinations(body);
   const title = String(body?.title || '').trim().slice(0, 200);
   const bodyText = String(body?.body || body?.note || '').trim().slice(0, 8000);
   const priority = body?.priority === 'high' ? 'high' : 'normal';
@@ -581,18 +704,16 @@ export async function createWorkCase(body, user) {
 
   const createEv = makeTimelineEvent('create', user, {
     note: bodyText || 'ایجاد ارجاع',
-    toUnitId: unit.id,
-    toUnitName: unit.name,
-    toUserId: assignee.assignedTo,
-    toUserName: assignee.assignedName,
+    toUnitId: dests[0].unitId,
+    toUnitName: [...new Set(dests.map((d) => d.unitName))].join('، '),
+    toUserId: dests.length === 1 ? dests[0].assignedTo : '',
+    toUserName: dests.length === 1 ? dests[0].assignedName : dests.map(destLabel).join('؛ '),
   });
 
-  let doc;
-  try {
-    doc = await LegalCase.create({
+  const payload = {
       _id: id,
       sourceKey,
-      audience:await recipients(unit,body),kind: finalKind,
+      kind: finalKind,
       title: finalTitle,
       body: bodyText,
       status: 'new',
@@ -600,8 +721,6 @@ export async function createWorkCase(body, user) {
       referredAt: now,
       referredBy: actorName(user),
       referredById: actorId(user),
-      currentUnitId: unit.id,
-      currentUnitName: unit.name,
       thresholdDays,
       overdueDays,
       customer,
@@ -614,13 +733,16 @@ export async function createWorkCase(body, user) {
       ledgerId: body?.ledgerId ? String(body.ledgerId) : '',
       checkId: body?.checkId ? String(body.checkId) : '',
       chart,
-      assignedTo: assignee.assignedTo,
-      assignedName: assignee.assignedName,
       follows: [],
       timeline: [createEv],
       createdAt: now,
       updatedAt: now,
-    });
+  };
+  applyCaseDestinations(payload, dests);
+
+  let doc;
+  try {
+    doc = await LegalCase.create(payload);
   } catch (err) {
     if (err?.code === 11000) {
       const again = await LegalCase.findOne({ sourceKey }).lean();
@@ -642,10 +764,7 @@ export async function updateWorkStatus(id, status, user) {
   item.status = status;
   item.updatedAt = new Date();
   if (status === 'done') item.closedAt = new Date();
-  if (status === 'working' && !item.assignedTo) {
-    item.assignedTo = actorId(user);
-    item.assignedName = actorName(user);
-  }
+  if (status === 'working') claimSharedCase(item, user);
   const stName = (k) => (CASE_STATUS.find((s) => s.k === k) || { l: k }).l;
   item.timeline = item.timeline || [];
   item.timeline.push(makeTimelineEvent('status', user, {
@@ -695,10 +814,7 @@ export async function addWorkFollowUp(id, body, user) {
   if (result === 'paid') item.status = 'done';
   else if (result === 'promised' || next) item.status = 'working';
   else if (item.status === 'new' || item.status === 'waiting') item.status = 'working';
-  if (!item.assignedTo) {
-    item.assignedTo = actorId(user);
-    item.assignedName = actorName(user);
-  }
+  claimSharedCase(item, user);
   item.updatedAt = new Date();
   if (item.status === 'done') item.closedAt = new Date();
   await item.save();
@@ -711,37 +827,29 @@ export async function transferWorkCase(id, body, user) {
   if (!item) throw new AppError('ارجاع پیدا نشد', 404);
   const lid = hasPerm(user, 'legal') ? await legalUnitId() : '';
   if (!canAccessCase(user, item, lid)) throw new AppError('به این ارجاع دسترسی ندارید', 403);
-  const unit = await resolveUnit(body?.unitId, body?.unitCode);
-  if (!unit.active) throw new AppError('این واحد غیرفعال است');
-  if (String(unit.id) === String(item.currentUnitId) && !body?.assignedTo && !body?.delivery && !item.assignedTo && !item.audience?.length) {
-    throw new AppError('واحد مقصد با واحد فعلی یکی است');
+  const dests = await resolveDestinations(body);
+  const prev = caseDestinations(item);
+  if (dests.length === prev.length && dests.every((d, i) => destKey(d) === destKey(prev[i]))) {
+    throw new AppError('مقصد ارجاع تغییری نکرده است');
   }
-  const assignee = await resolveAssignee(unit, body?.assignedTo);
   const note = String(body?.note || body?.body || '').trim().slice(0, 4000);
   const fromUnitId = item.currentUnitId || '';
   const fromUnitName = item.currentUnitName || '';
+  const toUnitName = [...new Set(dests.map((d) => d.unitName))].join('، ');
   item.timeline = item.timeline || [];
   item.timeline.push(makeTimelineEvent('transfer', user, {
-    note: note || `انتقال به ${unit.name}`,
+    note: note || `انتقال به ${toUnitName}`,
     fromUnitId,
     fromUnitName,
-    toUnitId: unit.id,
-    toUnitName: unit.name,
-    toUserId: assignee.assignedTo,
-    toUserName: assignee.assignedName,
+    toUnitId: dests[0].unitId,
+    toUnitName,
+    toUserId: dests.length === 1 ? dests[0].assignedTo : '',
+    toUserName: dests.length === 1 ? dests[0].assignedName : dests.map(destLabel).join('؛ '),
   }));
-  item.audience=await recipients(unit,body);
-  item.currentUnitId = unit.id;
-  item.currentUnitName = unit.name;
-  if (assignee.assignedTo) {
-    item.assignedTo = assignee.assignedTo;
-    item.assignedName = assignee.assignedName;
-  } else {
-    item.assignedTo = '';
-    item.assignedName = '';
-  }
+  applyCaseDestinations(item, dests);
   // واحد جدید باید از «ارجاع‌شده» شروع کند تا خودش «در حال پیگیری» بزند
-  const unitChanged = String(unit.id) !== String(fromUnitId || '');
+  const prevUnits = new Set(prev.map((d) => d.unitId).filter(Boolean));
+  const unitChanged = dests.some((d) => !prevUnits.has(d.unitId)) || dests.length !== prev.length;
   if (unitChanged) {
     item.status = 'new';
     item.closedAt = undefined;
@@ -757,12 +865,29 @@ export async function assignWorkCase(id, body, user) {
   if (!item) throw new AppError('ارجاع پیدا نشد', 404);
   const lid = hasPerm(user, 'legal') ? await legalUnitId() : '';
   if (!canAccessCase(user, item, lid)) throw new AppError('به این ارجاع دسترسی ندارید', 403);
-  const unit = item.currentUnitId
-    ? await getUnitById(item.currentUnitId)
+  const dests = caseDestinations(item);
+  let idx = 0;
+  if (body?.unitId) {
+    idx = dests.findIndex((d) => d.unitId === String(body.unitId));
+    if (idx < 0) throw new AppError('این واحد در مقصدهای ارجاع نیست');
+  } else if (dests.length > 1) {
+    const mine = new Set(normalizeUnitIds(user.unitIds));
+    const found = dests.findIndex((d) => mine.has(d.unitId));
+    if (found >= 0) idx = found;
+  }
+  const unit = dests[idx]?.unitId
+    ? await getUnitById(dests[idx].unitId)
     : await ensureLegalUnit();
   const assignee = await resolveAssignee(unit, body?.assignedTo);
-  item.audience=undefined;
   if (!assignee.assignedTo) throw new AppError('مسئول را انتخاب کنید');
+  dests[idx] = {
+    ...dests[idx],
+    unitId: unit.id,
+    unitName: unit.name,
+    assignedTo: assignee.assignedTo,
+    assignedName: assignee.assignedName,
+    audience: undefined,
+  };
   item.timeline = item.timeline || [];
   item.timeline.push(makeTimelineEvent('assign', user, {
     note: String(body?.note || '').trim().slice(0, 2000) || `واگذاری به ${assignee.assignedName}`,
@@ -771,8 +896,7 @@ export async function assignWorkCase(id, body, user) {
     toUnitId: unit.id,
     toUnitName: unit.name,
   }));
-  item.assignedTo = assignee.assignedTo;
-  item.assignedName = assignee.assignedName;
+  applyCaseDestinations(item, dests);
   if (item.status === 'new') item.status = 'working';
   item.updatedAt = new Date();
   await item.save();

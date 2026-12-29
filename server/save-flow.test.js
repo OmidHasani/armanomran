@@ -342,11 +342,11 @@ test('saveState + loadState round trip via in-memory model doubles, stale edits,
   const {ContractEvent}=await import('./contract-history.js');
   const {Activity}=await import('./activity.js');
   const {DossierFile}=await import('./files.js');
-  const {Meta,Contract,Customer,Project,Lead,Reservation,Party,Ledger,Check,LegalCase}=await import('./models.js');
+  const {Meta,Contract,Customer,Project,Lead,Reservation,Appointment,Party,Ledger,Check,LegalCase}=await import('./models.js');
   const db=new Map();
   let meta={version:0};
   const query=rows=>({select(){return this},sort(){return this},session(){return this},lean:async()=>structuredClone(rows)});
-  for(const model of [Contract,Customer,Project,Lead,Reservation,Party,Ledger,Check,LegalCase]){
+  for(const model of [Contract,Customer,Project,Lead,Reservation,Appointment,Party,Ledger,Check,LegalCase]){
     db.set(model,new Map());
     t.mock.method(model,'find',()=>query([...db.get(model).values()]));
     t.mock.method(model,'deleteMany',async q=>{for(const id of q._id.$in)db.get(model).delete(id)});

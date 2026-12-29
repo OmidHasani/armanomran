@@ -263,6 +263,46 @@ leadSchema.index({ phone: 1 });
 leadSchema.index({ stage: 1 });
 leadSchema.index({ rep: 1 });
 
+const appointmentLogSchema = new Schema({
+  d: String,
+  h: { type: String, default: '' },
+  by: { type: String, default: '' },
+  t: String,
+}, { _id: false });
+
+const appointmentSchema = new Schema({
+  _id: String,
+  title: { type: String, required: true },
+  kind: { type: String, enum: ['visit', 'meeting', 'call', 'signing', 'follow', 'other'], default: 'meeting' },
+  date: { type: String, required: true },
+  start: { type: String, default: '' },
+  end: { type: String, default: '' },
+  place: { type: String, default: '' },
+  placeKind: { type: String, enum: ['office', 'project', 'customer', 'online', 'other'], default: 'office' },
+  status: { type: String, enum: ['scheduled', 'confirmed', 'done', 'cancelled', 'noshow'], default: 'scheduled' },
+  withKind: { type: String, enum: ['cust', 'lead', 'other'], default: 'cust' },
+  cust: { type: String, default: '' },
+  lead: { type: String, default: '' },
+  whoName: { type: String, default: '' },
+  whoPhone: { type: String, default: '' },
+  host: { type: String, default: '' },
+  hostId: { type: String, default: '' },
+  guests: { type: String, default: '' },
+  proj: { type: String, default: '' },
+  unit: { type: String, default: '' },
+  note: { type: String, default: '' },
+  result: { type: String, default: '' },
+  by: { type: String, default: '' },
+  log: { type: [appointmentLogSchema], default: [] },
+  createdAt: Date,
+  updatedAt: Date,
+}, { versionKey: false });
+appointmentSchema.index({ date: 1, start: 1 });
+appointmentSchema.index({ cust: 1 });
+appointmentSchema.index({ lead: 1 });
+appointmentSchema.index({ host: 1, date: 1 });
+appointmentSchema.index({ status: 1, date: 1 });
+
 const metaSchema = new Schema({
   requestId: String,
   drafts: Schema.Types.Mixed,
@@ -369,11 +409,20 @@ const followSchema = new Schema({
   createdAt: { type: Date, default: Date.now },
 }, { _id: false });
 
+const caseDestSchema = new Schema({
+  unitId: { type: String, default: '' },
+  unitName: { type: String, default: '' },
+  assignedTo: { type: String, default: '' },
+  assignedName: { type: String, default: '' },
+  audience: { type: [String], default: undefined },
+}, { _id: false });
+
 const legalCaseSchema = new Schema({
   removedSource: String,
   removedAt: Date,
   seenNotices: {type:[String],default:undefined,select:false},
   audience:{type:[String],default:undefined},
+  destinations: { type: [caseDestSchema], default: undefined },
   _id: String,
   sourceKey: { type: String, required: true, unique: true },
   kind: {
@@ -430,6 +479,8 @@ const legalCaseSchema = new Schema({
 }, { versionKey: false, collection: 'legal_cases' });
 legalCaseSchema.index({ status: 1, referredAt: -1 });
 legalCaseSchema.index({ currentUnitId: 1, status: 1, referredAt: -1 });
+legalCaseSchema.index({ 'destinations.unitId': 1, status: 1 });
+legalCaseSchema.index({ 'destinations.assignedTo': 1, status: 1 });
 legalCaseSchema.index({ assignedTo: 1, status: 1 });
 legalCaseSchema.index({ referredById: 1 });
 legalCaseSchema.index({ 'customer.id': 1 });
@@ -534,6 +585,7 @@ export const Customer = mongoose.model('Customer', customerSchema);
 export const Contract = mongoose.model('Contract', contractSchema);
 export const Reservation = mongoose.model('Reservation', reservationSchema);
 export const Lead = mongoose.model('Lead', leadSchema);
+export const Appointment = mongoose.model('Appointment', appointmentSchema);
 export const Party = mongoose.model('Party', partySchema);
 export const Ledger = mongoose.model('Ledger', ledgerSchema);
 export const Check = mongoose.model('Check', checkSchema);

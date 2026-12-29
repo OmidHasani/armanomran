@@ -3,8 +3,8 @@ import {allocations} from './payment-checks.js';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {hasPerm, resolveDashKind} from './perms.js';
 import {AppError,validateState} from './validate.js';
-export const modules={projects:'proj',customers:'cust',contracts:'cont',reservations:'res',leads:'lead',parties:'acct',ledger:'acct',checks:'acct'};
-export const labels={projects:'پروژه',customers:'مشتری',contracts:'قرارداد',reservations:'رزرو',leads:'سرنخ',parties:'طرف حساب',ledger:'سند مالی',checks:'چک'};
+export const modules={projects:'proj',customers:'cust',contracts:'cont',reservations:'res',leads:'lead',appointments:'meet',parties:'acct',ledger:'acct',checks:'acct'};
+export const labels={projects:'پروژه',customers:'مشتری',contracts:'قرارداد',reservations:'رزرو',leads:'سرنخ',appointments:'قرار ملاقات',parties:'طرف حساب',ledger:'سند مالی',checks:'چک'};
 // Reports and queues use summary fields. Documents, bank details, receipts and customer notes stay in their own modules.
 const pick=(row,keys)=>Object.fromEntries(keys.filter(k=>row[k]!==undefined).map(k=>[k,row[k]]));
 const CONTRACT_CORE=['no','type','cust','proj','unit','date','total','baseTotal','extraOn','extraPct','extraAmt','profitOn','profitPct','profitAmt','dur','note','latePctDaily','hand','owners','doc','sourceFields','reservationId','accountId','fac','auto','autoMode','depositLabel','rates','transfers','installBudget'];
@@ -166,16 +166,17 @@ export function scopedState(user,data){
     :showPrices?['id','no','area','st','floor','block','kind','face','total','totalRaw','ppm','ppmRaw']:['id','no','area','st','floor','block','kind','face'];
   for(const [key,permission] of Object.entries(modules)){
     if(access.visible(permission))continue;
-    const rows=data[key];
+    const rows=data[key]||[];
     view[key]=[];
-    if(key==='customers'&&policy.permittedOperation(user,permission)&&(aggregate||deals||hasPerm(user,'acct')||hasPerm(user,'lead')))
-      view[key]=rows.map(r=>pick(r,deals?['id','name','nid','phone','father','addr','postal','birth']:['id','name']));
-    if(key==='projects'&&policy.permittedOperation(user,permission)&&(aggregate||deals||hasPerm(user,'lead')||hasPerm(user,'cont_add')))
-      view[key]=rows.map(r=>({...pick(r,['id','name','addr',...(showPrices?['accountId']:[]),...(hasPerm(user,'lead')?['vcName','vcPhone','vcNote']:[])]),units:(r.units||[]).map(u=>pick(u,unitKeys))}));
+    if(key==='customers'&&policy.permittedOperation(user,permission)&&(aggregate||deals||hasPerm(user,'acct')||hasPerm(user,'lead')||access.visible('meet')||hasPerm(user,'write')))
+      view[key]=rows.map(r=>pick(r,deals||access.visible('meet')||hasPerm(user,'write')?['id','name','nid','phone','father','addr','postal','birth']:['id','name']));
+    if(key==='projects'&&policy.permittedOperation(user,permission)&&(aggregate||deals||hasPerm(user,'lead')||hasPerm(user,'cont_add')||access.visible('meet')||hasPerm(user,'write')))
+      view[key]=rows.map(r=>({...pick(r,['id','name','addr',...(showPrices?['accountId']:[]),...(hasPerm(user,'lead')||access.visible('meet')||hasPerm(user,'write')?['vcName','vcPhone','vcNote']:[])]),units:(r.units||[]).map(u=>pick(u,unitKeys))}));
     if(!aggregate||!policy.permittedOperation(user,permission))continue;
     if(key==='contracts')view[key]=rows.map(r=>({...pick(r,['id','no','proj','unit','cust','owners','date','total']),movements:(r.movements||[]).map(m=>pick(m,['type','amt','paymentCheck'])),inst:r.inst.map(i=>({...pick(i,['id','title','amt','date','paid','kind']),...(i.parts?{parts:i.parts.map(p=>pick(p,['amt','paymentCheck','reservePayId']))}:{})}))}));
     if(key==='reservations')view[key]=rows.map(r=>({...pick(r,['id','no','proj','unit','cust','st','need','deadline','date']),pays:r.pays.map(p=>pick(p,['amt','paymentCheck'])),...(r.cancel?{cancel:{...pick(r.cancel,['date','refund','fine']),h:(r.cancel.h||[]).map(()=>({}))}}:{})}));
     if(key==='leads')view[key]=rows.map(r=>({...pick(r,['id','name','proj','rep','stage','src','next']),h:(r.h||[]).map(h=>({s:h.s}))}));
+    if(key==='appointments')view[key]=rows.map(r=>pick(r,['id','title','kind','date','start','end','place','placeKind','status','withKind','cust','lead','whoName','whoPhone','host','proj','unit']));
   }
   if(!hasPerm(user,'cont')||!(hasPerm(user,'write')||hasPerm(user,'cont_add')||hasPerm(user,'cont_edit')))view.cfg.drafts=[];
   if(policy.permittedOperation(user,'cont')&&hasPerm(user,'acct')&&!hasPerm(user,'cont')&&!['cont_edit','cont_add','pay_add','pay_edit'].some(k=>hasPerm(user,k))){
@@ -206,7 +207,8 @@ function checkOperationLimits(user,before,after){
   const collections={
     leads:['lead_create','lead_remove'],projects:['project_create','project_remove'],
     customers:['customer_create','customer_remove'],contracts:[null,'contract_remove'],
-    reservations:['reserve_create','reserve_remove']
+    reservations:['reserve_create','reserve_remove'],
+    appointments:['meet_create','meet_remove']
   };
   for(const [kind,[add,remove]] of Object.entries(collections)){
     const old=new Map((before[kind]||[]).map(r=>[r.id,r]));
@@ -240,6 +242,11 @@ function checkOperationLimits(user,before,after){
         const nextIds=new Set((row.inst||[]).map(i=>i.id));
         if([...prevIds].some(id=>!nextIds.has(id)))requireOp('schedule_remove');
       }else if(kind==='reservations'&&changed('doc','sourceFields'))requireOp('reserve_terms');
+      else if(kind==='appointments'){
+        if(changed('title','kind','date','start','end','place','placeKind','withKind','cust','lead','whoName','whoPhone','host','hostId','guests','proj','unit','note'))requireOp('meet_edit');
+        if(changed('status','result'))requireOp('meet_status');
+        if(!changed('title','kind','date','start','end','place','placeKind','withKind','cust','lead','whoName','whoPhone','host','hostId','guests','proj','unit','note','status','result')&&changed('log'))requireOp('meet_edit');
+      }
       else if(kind==='projects'&&changed('units'))requireOp('unit_change');
     }
     if(old.size)requireOp(remove);
@@ -252,6 +259,7 @@ function checkOperationLimits(user,before,after){
 }
 export function mergeState(user,raw,prior){
   if(!raw||typeof raw!=='object'||!Array.isArray(raw.projects)||!Array.isArray(raw.customers)||!Array.isArray(raw.contracts)||!Array.isArray(raw.reservations))throw new AppError('اطلاعات ارسالی ناقص است');
+  if(!Array.isArray(raw.appointments))raw={...raw,appointments:[...(prior.appointments||[])]};
   if(user.role==='admin')return checkOperationLimits(user,prior,raw);
   const data={...raw,cfg:{...raw.cfg}};
   const visible=scopedState(user,prior);
@@ -259,6 +267,7 @@ export function mergeState(user,raw,prior){
     projects:legacyAct(user,'proj_write','proj'),
     customers:legacyAct(user,'cust_write','cust'),
     leads:legacyAct(user,'lead_write','lead'),
+    appointments:legacyAct(user,'meet_write','meet')||hasPerm(user,'write'),
     parties:hasPerm(user,'acct'),
     ledger:hasPerm(user,'acct'),
     checks:hasPerm(user,'acct'),
@@ -298,7 +307,7 @@ export function changes(before,after,user,normalized=false){
       if(!prev)add('ثبت',row,[]);
       else if(!equal(prev,row)){
         const fields=[...new Set([...Object.keys(prev),...Object.keys(row)])].filter(k=>!equal(prev[k],row[k]));
-        const names={owners:'سهم مالکیت',total:'مبلغ کل',movements:'تراکنش عمومی',inst:'جدول اقساط و واریزها',note:'یادداشت',units:'واحدهای پروژه',doc:'متن سند',ed:'ویرایش سند',log:'تاریخچه',pays:'پرداخت‌ها',cust:'مشتری',name:'نام',date:'تاریخ',unit:'واحد',proj:'پروژه',phone:'شماره تماس',nid:'کد ملی',stage:'مرحله فروش'};
+        const names={owners:'سهم مالکیت',total:'مبلغ کل',movements:'تراکنش عمومی',inst:'جدول اقساط و واریزها',note:'یادداشت',units:'واحدهای پروژه',doc:'متن سند',ed:'ویرایش سند',log:'تاریخچه',pays:'پرداخت‌ها',cust:'مشتری',name:'نام',date:'تاریخ',unit:'واحد',proj:'پروژه',phone:'شماره تماس',nid:'کد ملی',stage:'مرحله فروش',title:'عنوان',start:'ساعت شروع',end:'ساعت پایان',place:'محل',status:'وضعیت',host:'میزبان',whoName:'طرف ملاقات',result:'نتیجه'};
         const describe=k=>{
           if(k==='total'||k==='stage'||k==='date')return (names[k]||k)+' '+String(prev[k]??'—')+' ← '+String(row[k]??'—');
           if(k==='owners')return 'سهم مالکیت '+(row.owners||[{customer:row.cust,share:6000}]).map(o=>(after.customers.find(c=>c.id===o.customer)?.name||o.customer)+' '+o.share/1000+' دانگ').join('، ');

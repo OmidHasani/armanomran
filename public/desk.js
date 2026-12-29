@@ -22,7 +22,7 @@ const deskIc=(k,s=18,w=1.7)=>`<svg aria-hidden="true" viewBox="0 0 24 24" width=
 const deskB=n=>{const v=Number(n)||0;return F((v/1e9).toFixed(1)).replace('.','٫')};
 const deskBucket=x=>x.d<0?'late':x.d===0?'today':'soon';
 const deskDayLabel=x=>x.d<0?F(-x.d)+' روز تأخیر':x.d===0?'امروز':F(x.d)+' روز مانده';
-const deskKindIc={'قسط':'cash','مهلت رزرو':'res','تکمیل وجه؛ تعیین تکلیف':'res','لغو رزرو':'res','پیگیری سرنخ':'phone'};
+const deskKindIc={'قسط':'cash','مهلت رزرو':'res','تکمیل وجه؛ تعیین تکلیف':'res','لغو رزرو':'res','پیگیری سرنخ':'phone','قرار ملاقات':'clock'};
 const deskFirstName=()=>{
   const n=String(actor()||ME.name||ME.username||'').trim();
   return n.split(/\s+/)[0]||'همکار';
@@ -168,7 +168,7 @@ function deskNoticeHtml({c,n}){
   const follow=n.kind==='follow'||n.kind==='outgoing';
   const hot=c.priority==='high';
   const when=deskNoticeWhen(n.at);
-  const unit=c.currentUnitName||'';
+  const unit=(typeof caseUnitsLabel==='function'?caseUnitsLabel(c):c.currentUnitName)||'';
   return `<article class="nt ${follow?'nt-f':''}${hot?' hot':''}" data-a="opennt" data-cid="${esc(c.id)}" data-key="${esc(n.key)}">
     <div class="nt-top">
       <span class="nt-k ${follow?'f':''}">${follow?'پیگیری جدید':'ارجاع جدید'}</span>

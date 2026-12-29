@@ -225,8 +225,28 @@ main .pd{width:100%;max-width:none}.pd-bar-actions button{white-space:normal}
 .inbox-hero.legal-hero h2{color:var(--ink)}
 .inbox-hero.legal-hero p{color:var(--mut)}
 .inbox-hero-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.refer-box{max-width:min(620px,94vw)!important}
+.refer-box{max-width:min(680px,94vw)!important}
 .refer-box input[type=file]{padding:8px;background:var(--bg)}
+.refer-dests{display:flex;flex-direction:column;gap:10px;margin:0 0 10px}
+.refer-dest{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end;
+  padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)
+}
+.refer-dest label{margin:0}
+.refer-dest-del{
+  height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:transparent;
+  color:var(--mut);cursor:pointer;font:inherit
+}
+.refer-dest-del:hover{border-color:var(--acc);color:var(--ink)}
+.refer-add-dest{
+  display:inline-flex;align-items:center;gap:6px;margin:0 0 14px;padding:8px 12px;
+  border:1px dashed var(--line);border-radius:10px;background:transparent;color:var(--ink);cursor:pointer;font:inherit
+}
+.refer-add-dest:hover{border-color:var(--acc);color:var(--acc)}
+@media(max-width:640px){
+  .refer-dest{grid-template-columns:1fr}
+  .refer-dest-del{width:100%}
+}
 
 .ri-toolbar{display:flex;flex-direction:column;align-items:stretch;gap:16px;margin:0 0 4px}
 .ri-scopes{

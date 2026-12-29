@@ -7,6 +7,7 @@ const DASH_LABEL = { sales:'میز فروش', manage: 'میز مدیریتی', l
 const PERM_DEFS = [
   { k: 'dash', l: 'داشبورد', g: 'view' },
   { k: 'lead', l: 'سرنخ‌ها', g: 'view' },
+  { k: 'meet', l: 'قرار ملاقات‌ها', g: 'view' },
   { k: 'proj', l: 'پروژه‌ها و واحدها', g: 'view' },
   { k: 'cust', l: 'مشتریان', g: 'view' },
   { k: 'cont', l: 'مشاهده قراردادها', g: 'view' },
@@ -26,14 +27,15 @@ const PERM_DEFS = [
   { k: 'proj_write', l: 'ثبت و ویرایش پروژه و واحد', g: 'act' },
   { k: 'res_write', l: 'ثبت و ویرایش رزرو', g: 'act' },
   { k: 'lead_write', l: 'ثبت و ویرایش سرنخ', g: 'act' },
+  { k: 'meet_write', l: 'ثبت و ویرایش قرار ملاقات', g: 'act' },
   { k: 'write', l: 'ویرایش کامل (همه اقدام‌ها)', g: 'power' },
   { k: 'admin', l: 'مدیریت سیستم', g: 'power' },
 ];
 const ACTION_KEYS = PERM_DEFS.filter((p) => p.g === 'act').map((p) => p.k);
 const ROLE_DEFAULTS = {
   admin: PERM_DEFS.map((p) => p.k),
-  staff: ['dash', 'lead', 'proj', 'cust', 'cont', 'res', 'acct', 'rep', 'inbox', 'write', ...ACTION_KEYS.filter(k=>k!=='work_delete')],
-  legal: ['dash', 'cust', 'cont', 'legal', 'inbox'],
+  staff: ['dash', 'lead', 'meet', 'proj', 'cust', 'cont', 'res', 'acct', 'rep', 'inbox', 'write', ...ACTION_KEYS.filter(k=>k!=='work_delete')],
+  legal: ['dash', 'cust', 'cont', 'meet', 'legal', 'inbox'],
 };
 
 const NAV = [

@@ -7,14 +7,14 @@ import bcrypt from 'bcryptjs';
 import {once} from 'node:events';
 import {api} from './routes.js';
 import {Activity,Visit} from './activity.js';
-import {User,OrgUnit,Customer,Contract,Project,Lead,Reservation,Party,Ledger,Check,Meta} from './models.js';
+import {User,OrgUnit,Customer,Contract,Project,Lead,Reservation,Appointment,Party,Ledger,Check,Meta} from './models.js';
 
 test('HTTP session checks refresh unit rights, denies, roles and deactivation on each request',async t=>{
   const account={_id:'user0001',name:'آزمایش',username:'sample',role:'staff',perms:[],blocked:['cont_edit'],unitIds:['dept'],active:true,passwordHash:await bcrypt.hash('test-only',4)};
   const units=[{_id:'dept',perms:['cont','write'],dashKind:'contracts'}];
   const query=value=>({select(){return this},sort(){return this},lean:async()=>structuredClone(value)});
   const stub=(model,key,fn)=>t.mock.method(model,key,fn);
-  for(const [model,rows] of [[Contract,[{_id:'con1000',no:'12',inst:[],note:'شرح'}]],[Customer,[{_id:'person1',name:'مشتری',notes:['خصوصی']}]],[Reservation,[{_id:'res1000',pays:[]}]],...[Project,Party,Ledger,Check,Lead].map(m=>[m,[]])])stub(model,'find',()=>query(rows));
+  for(const [model,rows] of [[Contract,[{_id:'con1000',no:'12',inst:[],note:'شرح'}]],[Customer,[{_id:'person1',name:'مشتری',notes:['خصوصی']}]],[Reservation,[{_id:'res1000',pays:[]}]],...[Project,Party,Ledger,Check,Lead,Appointment].map(m=>[m,[]])])stub(model,'find',()=>query(rows));
   stub(Meta,'findById',()=>query({version:10}));
   stub(User,'findById',async()=>structuredClone(account));
   stub(User,'findOne',async()=>structuredClone(account));

@@ -373,7 +373,7 @@ export async function listLegalCases(query = {}, user = null) {
     return listWorkCases(user, { ...query, unitCode: 'legal' });
   }
   const legalUnit = await ensureLegalUnit();
-  const filter = { currentUnitId: legalUnit.id,removedAt:null };
+  const filter = { $or: [{ currentUnitId: legalUnit.id }, { 'destinations.unitId': legalUnit.id }], removedAt:null };
   if (query.status && CASE_STATUS.some((s) => s.k === query.status)) {
     filter.status = query.status === 'working' ? { $in: ['working', 'waiting'] } : query.status;
   }

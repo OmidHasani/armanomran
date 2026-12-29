@@ -223,10 +223,21 @@ export async function updateUnit(id, body) {
   await syncMembership(unit._id, unit.memberIds);
   // Keep names on open workcases in sync when unit renamed
   if (body?.name != null) {
+    const unitId = String(unit._id);
     await LegalCase.updateMany(
-      { currentUnitId: String(unit._id) },
+      { currentUnitId: unitId, $or: [{ destinations: { $exists: false } }, { destinations: { $size: 0 } }, { destinations: { $size: 1 } }] },
       { $set: { currentUnitName: unit.name, updatedAt: new Date() } },
     );
+    await LegalCase.updateMany(
+      { 'destinations.unitId': unitId },
+      { $set: { 'destinations.$[d].unitName': unit.name, updatedAt: new Date() } },
+      { arrayFilters: [{ 'd.unitId': unitId }] },
+    );
+    const multi = await LegalCase.find({ 'destinations.unitId': unitId, 'destinations.1': { $exists: true } }).select('destinations').lean();
+    for (const row of multi) {
+      const names = [...new Set((row.destinations || []).map((d) => d.unitId === unitId ? unit.name : d.unitName).filter(Boolean))];
+      await LegalCase.updateOne({ _id: row._id }, { $set: { currentUnitName: names.join('، '), updatedAt: new Date() } });
+    }
   }
   return serializeUnit(unit.toObject());
 }
@@ -236,17 +247,30 @@ export async function deleteUnit(id) {
   if (!unit) throw new AppError('واحد سازمانی پیدا نشد', 404);
   if (unit.code === 'legal') throw new AppError('واحد حقوقی قابل حذف نیست');
   const open = await LegalCase.countDocuments({
-    currentUnitId: String(unit._id),
+    $or: [{ currentUnitId: String(unit._id) }, { 'destinations.unitId': String(unit._id) }],
     status: { $ne: 'done' },
+    removedAt: null,
   });
   if (open > 0) {
     throw new AppError(`این واحد ${open} ارجاع باز دارد؛ اول منتقل یا مختومه کنید`);
   }
   // Remap done cases label so history stays readable
+  const unitId = String(unit._id);
+  const gone = `${unit.name} (حذف‌شده)`;
   await LegalCase.updateMany(
-    { currentUnitId: String(unit._id) },
-    { $set: { currentUnitName: `${unit.name} (حذف‌شده)`, updatedAt: new Date() } },
+    { currentUnitId: unitId, $or: [{ destinations: { $exists: false } }, { destinations: { $size: 0 } }, { destinations: { $size: 1 } }] },
+    { $set: { currentUnitName: gone, updatedAt: new Date() } },
   );
+  await LegalCase.updateMany(
+    { 'destinations.unitId': unitId },
+    { $set: { 'destinations.$[d].unitName': gone, updatedAt: new Date() } },
+    { arrayFilters: [{ 'd.unitId': unitId }] },
+  );
+  const leftover = await LegalCase.find({ 'destinations.unitId': unitId, 'destinations.1': { $exists: true } }).select('destinations').lean();
+  for (const row of leftover) {
+    const names = [...new Set((row.destinations || []).map((d) => d.unitId === unitId ? gone : d.unitName).filter(Boolean))];
+    await LegalCase.updateOne({ _id: row._id }, { $set: { currentUnitName: names.join('، '), updatedAt: new Date() } });
+  }
   await syncMembership(unit._id, []);
   await unit.deleteOne();
   return { ok: true };

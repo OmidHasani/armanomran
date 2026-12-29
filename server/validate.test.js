@@ -710,6 +710,31 @@ test('keeps recorder and editor stamps on receipts, movements and side costs', (
   assert.equal(saved.sideCosts[0].editedTime, '11:42');
 });
 
+test('accepts a scheduled appointment and rejects an inverted time range', () => {
+  const raw = base();
+  raw.appointments = [{
+    id: 'meet0001',
+    title: 'بازدید واحد',
+    kind: 'visit',
+    date: '1405/08/12',
+    start: '10:30',
+    end: '11:15',
+    withKind: 'cust',
+    cust: 'cust0001',
+    whoName: '',
+    host: 'کارشناس',
+    placeKind: 'project',
+    place: 'پروژه',
+    status: 'scheduled',
+  }];
+  const saved = validateState(raw).appointments[0];
+  assert.equal(saved.whoName, 'علی رضایی');
+  assert.equal(saved.whoPhone, '09121234567');
+  assert.equal(saved.start, '10:30');
+  raw.appointments[0].end = '09:00';
+  assert.throws(() => validateState(raw), /ساعت پایان/);
+});
+
 test('customer birth date is optional, clears, and normalizes a valid Jalali date', ()=>{
   const data=base(), customer=data.customers[0];
   assert.equal(validateState(data).customers[0].birth,undefined);

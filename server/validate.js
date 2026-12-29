@@ -368,6 +368,37 @@ const reservationSchema = z.object({
   ed: z.record(z.string().regex(/^[a-z0-9_]{1,40}$/i), z.string().max(500000)).optional(),
 });
 
+const appointmentSchema = z.object({
+  id,
+  title: z.string().trim().min(1).max(200),
+  kind: z.preprocess((value) => value == null || value === '' ? 'meeting' : value, z.enum(['visit', 'meeting', 'call', 'signing', 'follow', 'other'])),
+  date: jdate,
+  start: jtimeOrEmpty.default(''),
+  end: jtimeOrEmpty.default(''),
+  place: text(300),
+  placeKind: z.preprocess((value) => value == null || value === '' ? 'office' : value, z.enum(['office', 'project', 'customer', 'online', 'other'])),
+  status: z.preprocess((value) => value == null || value === '' ? 'scheduled' : value, z.enum(['scheduled', 'confirmed', 'done', 'cancelled', 'noshow'])),
+  withKind: z.preprocess((value) => value == null || value === '' ? 'cust' : value, z.enum(['cust', 'lead', 'other'])),
+  cust: z.preprocess((value) => (value == null || value === '' ? '' : value), z.union([id, z.literal('')])).default(''),
+  lead: z.preprocess((value) => (value == null || value === '' ? '' : value), z.union([id, z.literal('')])).default(''),
+  whoName: text(200),
+  whoPhone: text(30),
+  host: text(200),
+  hostId: text(40),
+  guests: text(500),
+  proj: z.preprocess((value) => (value == null || value === '' ? '' : value), z.union([id, z.literal('')])).default(''),
+  unit: z.preprocess((value) => (value == null || value === '' ? '' : value), z.union([id, z.literal('')])).default(''),
+  note: text(4000),
+  result: text(4000),
+  by: text(200),
+  log: z.array(z.object({
+    d: jdate,
+    h: z.string().trim().max(10).default(''),
+    by: text(200),
+    t: z.string().trim().min(1).max(4000),
+  })).max(500).default([]),
+});
+
 const leadSchema = z.object({
   id,
   name: z.string().trim().min(1).max(200),
@@ -454,6 +485,7 @@ const stateSchema = z.object({
   contracts: z.array(contractSchema).max(20000).default([]),
   reservations: z.array(reservationSchema).max(20000).default([]),
   leads: z.array(leadSchema).max(50000).default([]),
+  appointments: z.array(appointmentSchema).max(50000).default([]),
   parties: z.array(partySchema).max(20000).default([]),
   ledger: z.array(ledgerSchema).max(100000).default([]),
   checks: z.array(checkSchema).max(50000).default([]),
@@ -511,6 +543,7 @@ const COLLECTION_LIMITS = {
   contracts: 20000,
   reservations: 20000,
   leads: 50000,
+  appointments: 50000,
   parties: 20000,
   ledger: 100000,
   checks: 50000,
@@ -535,6 +568,7 @@ export function validateState(raw) {
   assertUnique(data.contracts, 'شناسه قرارداد');
   assertUnique(data.reservations, 'شناسه رزرو');
   assertUnique(data.leads, 'شناسه سرنخ');
+  assertUnique(data.appointments, 'شناسه قرار ملاقات');
   assertUnique(data.parties, 'شناسه شخص حسابداری');
   assertUnique(data.ledger, 'شناسه تراکنش حسابداری');
   assertUnique(data.checks, 'شناسه چک');
@@ -753,6 +787,36 @@ export function validateState(raw) {
     for (const ev of lead.h || []) {
       if (ev.vcPhone) ev.vcPhone = digitsOnly(ev.vcPhone);
     }
+  }
+
+  const leadIds = new Set(data.leads.map((lead) => lead.id));
+  for (const row of data.appointments) {
+    if (row.whoPhone) row.whoPhone = digitsOnly(row.whoPhone);
+    if (row.start && row.end && row.end < row.start) throw new AppError(`ساعت پایان قرار «${row.title}» باید بعد از شروع باشد`);
+    if (row.cust && !customerIds.has(row.cust)) row.cust = '';
+    if (row.lead && !leadIds.has(row.lead)) row.lead = '';
+    if (row.proj && !projectMap.has(row.proj)) { row.proj = ''; row.unit = ''; }
+    if (row.unit) {
+      const project = projectMap.get(row.proj);
+      if (!project || !project.units.some((unit) => unit.id === row.unit)) row.unit = '';
+    }
+    if (row.withKind === 'cust' && row.cust) {
+      const customer = data.customers.find((item) => item.id === row.cust);
+      if (customer) {
+        if (!row.whoName) row.whoName = customer.name;
+        if (!row.whoPhone) row.whoPhone = customer.phone;
+      }
+    }
+    if (row.withKind === 'lead' && row.lead) {
+      const lead = data.leads.find((item) => item.id === row.lead);
+      if (lead) {
+        if (!row.whoName) row.whoName = lead.name;
+        if (!row.whoPhone) row.whoPhone = lead.phone;
+        if (lead.cust && !row.cust) row.cust = lead.cust;
+      }
+    }
+    if (!row.whoName) throw new AppError(`طرف قرار «${row.title}» مشخص نیست`);
+    if (!Array.isArray(row.log)) row.log = [];
   }
 
   const seenCustParty = new Set();

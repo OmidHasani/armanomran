@@ -58,7 +58,8 @@
   .aside-nav button[aria-current=page] { color:white; background:#295559; box-shadow:inset -3px 0 #dcc394; }
   .shell .aside-nav { gap:5px; }
   .shell .aside-nav button { min-height:40px; }
-  .shell .aside-actions .btn { color:#fff; }
+  .shell .aside-actions .btn { color:var(--ink); background:var(--in, #eef1ec); border-color:var(--line); }
+  .shell .aside-actions .btn:hover { color:var(--acc-deep); border-color:var(--acc); }
   .shell .main .panel,.shell .audit-card { border-radius:12px; }
 }
 @media screen and (max-width:980px) {

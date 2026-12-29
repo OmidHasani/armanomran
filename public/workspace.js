@@ -4,6 +4,7 @@ const glyphs = {
   proj:'M3 21h18 M5 21V8l8-5v18 M13 10l6 3v8 M8 10v2m0 3v2m8-2v2',
   cust:'M16 21v-2a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v2 M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M17 5q5 3 0 7m1 3q4 1 3 6',
   lead:'M3 4h18l-7 9v5l-4 2v-7z',
+  meet:'M8 3v3M16 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1z M8 12h3v3H8z',
   cont:'M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8m-8 4h6',
   res:'M4 5h16v16H4z M8 3v5m8-5v5M4 10h16 M8 15l3 3 5-5',
   acct:'M3 7h18v13H3z M3 7l14-4v4 M16 12h5v4h-5z',
@@ -23,7 +24,7 @@ function setMenu(open) {
 }
 document.querySelector('#menuToggle').onclick = e => setMenu(e.currentTarget.getAttribute('aria-expanded') !== 'true');
 function workspaceNav(nav, active) {
-  const groups=[['فضای کار',['dash','inbox','brief']],['فروش و املاک',['lead','cust','proj','res','cont']],['مالی و سازمان',['acct','legal','rep']]];
+  const groups=[['فضای کار',['dash','inbox','brief']],['فروش و املاک',['lead','meet','cust','proj','res','cont']],['مالی و سازمان',['acct','legal','rep']]];
   return groups.map(([title,keys])=>{
     const links=keys.map(key=>nav.find(([k])=>k===key)).filter(Boolean);
     if(!links.length)return '';

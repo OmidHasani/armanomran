@@ -208,9 +208,10 @@ api.post('/auth/logout', requireAuth, wrap(async (req, res) => {
 }));
 
 api.post('/view-event',requireAuth,wrap(async(req,res)=>{
-  const views={cd:['cont','قرارداد'],rd:['res','رزرونامه'],cv:['cust','مشتری'],ad:['acct','حساب مالی'],wd:['inbox','ارجاع'],ld:['legal','پرونده حقوقی']};
+  const views={cd:['cont','قرارداد'],rd:['res','رزرونامه'],cv:['cust','مشتری'],ad:['acct','حساب مالی'],wd:['inbox','ارجاع'],ld:['legal','پرونده حقوقی'],mv:['meet','قرار ملاقات']};
   const choice=views[req.body?.view],id=String(req.body?.id||'');
-  if(!Array.isArray(choice)||!hasPerm(req.user,choice[0])||!/^[a-z0-9]{4,32}$/i.test(id))throw new AppError('پرونده نامعتبر',403);
+  const allowed=Array.isArray(choice)&&(hasPerm(req.user,choice[0])||choice[0]==='meet'&&hasPerm(req.user,'write'));
+  if(!allowed||!/^[a-z0-9]{4,32}$/i.test(id))throw new AppError('پرونده نامعتبر',403);
   await Activity.create({user:req.user.username,actor:req.user.name,action:'باز کردن '+choice[1],target:id});
   res.sendStatus(204);
 }));

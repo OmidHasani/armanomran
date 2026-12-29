@@ -238,6 +238,30 @@ test('contract serializer and Mongoose schema preserve installment series, docum
   const copy=model.toObject();assert.equal(copy.inst[0].series,'series100');assert.deepEqual(copy.sourceFields,c.sourceFields);
   assert.deepEqual(copy.sideCosts,c.sideCosts);assert.equal(copy.doc.qarzPays[0].amt,50);
 });
+test('multi-destination referrals are visible to every addressed unit or person',()=>{
+  const shared={
+    referredById:'sender',
+    currentUnitId:'sales',
+    currentUnitName:'فروش، حقوقی',
+    destinations:[
+      {unitId:'sales',unitName:'فروش',assignedTo:'',assignedName:''},
+      {unitId:'legal',unitName:'حقوقی',assignedTo:'lawyer',assignedName:'وکیل'},
+    ],
+  };
+  const sales={_id:'clerk',role:'staff',perms:['inbox'],unitIds:['sales']};
+  const legalPerson={_id:'lawyer',role:'staff',perms:['inbox'],unitIds:['legal']};
+  const legalOther={_id:'other',role:'staff',perms:['inbox'],unitIds:['legal']};
+  const outsider={_id:'acct',role:'staff',perms:['inbox'],unitIds:['acct']};
+  assert.equal(canAccessCase(sales,shared),true);
+  assert.equal(canAccessCase(legalPerson,shared),true);
+  assert.equal(canAccessCase(legalOther,shared),false);
+  assert.equal(canAccessCase(outsider,shared),false);
+  assert.equal(canAccessCase({_id:'sender',role:'staff',perms:['inbox'],unitIds:[]},shared),true);
+  const {referralParticipant}=policy;
+  assert.equal(referralParticipant(shared,'lawyer',['legal']),true);
+  assert.equal(referralParticipant(shared,'clerk',['sales']),false);
+  assert.equal(referralParticipant({...shared,destinations:[shared.destinations[0],{...shared.destinations[1],assignedTo:'',audience:['other']}]},'other',['legal']),true);
+});
 test('read-only accounting permits viewing and rejects changes in all four areas',()=>{
  const user={role:'staff',perms:['acct','write'],blocked:Object.keys(policy.operationGroups['حسابداری'])};
  const prior=crm();const view=scopedState(user,prior);assert.equal(view.ledger.length,1);

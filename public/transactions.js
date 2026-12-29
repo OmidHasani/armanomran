@@ -491,7 +491,7 @@ function legalScope(items){
   const mode=V.legalFocus;
   if(mode==='due')return items.filter(c=>c.status!=='done'&&lastFollowOf(c)?.next&&diff(lastFollowOf(c).next)<=0);
   if(mode==='urgent')return items.filter(c=>c.status!=='done'&&c.priority==='high');
-  if(mode==='unassigned')return items.filter(c=>c.status!=='done'&&!c.assignedTo);
+  if(mode==='unassigned')return items.filter(c=>c.status!=='done'&&!(c.destinations?.length?c.destinations.some(d=>d.assignedTo):c.assignedTo));
   return items;
 }
 function legalDesk(items){

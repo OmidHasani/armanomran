@@ -1,0 +1,216 @@
+/* Appointments — match the approved redesign, scoped to #main .meet-ui */
+html:has(#main[data-view=meet]),html:has(#main[data-view=mv]),
+body:has(#main[data-view=meet]),body:has(#main[data-view=mv]),
+.app:has(#main[data-view=meet]),.app:has(#main[data-view=mv]){background:#f7f8f8!important}
+#main[data-view=meet],#main[data-view=mv],
+html.theme-dark #main[data-view=meet],html.theme-dark #main[data-view=mv],
+html[data-theme="dark"] #main[data-view=meet],html[data-theme="dark"] #main[data-view=mv]{
+  max-width:none!important;
+  background:#f7f8f8!important;
+  padding:0!important;
+}
+#main .meet-ui{
+  color-scheme:light;
+  --ink:#17211f;--ink2:#47524f;--mut:#5b6765;--line:#e4e8e7;--line2:#edf0ef;
+  --acc:#146c5a;--acc-soft:#eaf5f1;--card:#fff;--page:#f7f8f8;
+  max-width:1280px;margin:0 auto;padding:32px 20px 72px;
+  color:var(--ink);background:transparent;
+  font:14px/1.75 Vazirmatn,Tahoma,sans-serif;-webkit-font-smoothing:antialiased;
+  box-sizing:border-box;direction:rtl;text-align:right;
+}
+#main .meet-ui *,#main .meet-ui *::before,#main .meet-ui *::after{box-sizing:border-box}
+#main .meet-ui h1,#main .meet-ui h2,#main .meet-ui h3,#main .meet-ui p,#main .meet-ui dl,#main .meet-ui dd,#main .meet-ui dt{margin:0;padding:0}
+#main .meet-ui button,#main .meet-ui input{font:inherit;color:inherit}
+#main .meet-ui button{cursor:pointer;text-align:start;border:0;background:none;padding:0;border-radius:0;box-shadow:none}
+#main .meet-ui button:hover{border-color:transparent;background:none}
+#main .meet-ui input{cursor:text;background:#fff;color:var(--ink)}
+#main .meet-ui button:focus-visible,#main .meet-ui input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#main .meet-ui a{color:var(--acc);text-decoration:none}
+#main .meet-ui a:hover{color:#0d4a3e}
+#main .meet-ui .num{font-variant-numeric:tabular-nums}
+
+#main .meet-ui .head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+#main .meet-ui .scope{display:flex;flex-wrap:wrap;gap:4px;width:fit-content;max-width:100%;padding:4px;margin-bottom:20px;border:1px solid var(--line);border-radius:12px;background:#fff}
+#main .meet-ui .scope button{height:40px;padding:0 16px;border:0;border-radius:9px;font-size:13px;font-weight:500;background:transparent;color:#47524f}
+#main .meet-ui .scope button:hover{background:#f1f3f3}
+#main .meet-ui .scope button[aria-pressed=true],#main .meet-ui .scope button[aria-pressed=true]:hover{background:var(--acc);color:#fff}
+#main .meet-ui .head h1{font-size:24px;font-weight:700}
+#main .meet-ui .head-acts{display:flex;flex-wrap:wrap;gap:8px}
+#main .meet-ui .search{width:240px!important;height:44px;padding:0 14px!important;border:1px solid var(--line)!important;border-radius:10px;background:#fff!important;font-size:14px;box-shadow:none}
+#main .meet-ui .search:focus{border-color:var(--acc)}
+#main .meet-ui .add{height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--acc);color:#fff;font-weight:500}
+#main .meet-ui .add:hover{background:#0d4a3e;color:#fff}
+
+#main .meet-ui .layout{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+#main .meet-ui .board{flex:1 1 660px;min-width:0;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+#main .meet-ui .board-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px}
+#main .meet-ui .month{display:flex;align-items:center;gap:8px}
+#main .meet-ui .month h2{font-size:18px;font-weight:700}
+#main .meet-ui .month button{width:32px;height:32px;padding:0;border:0;background:none;color:var(--acc);font-size:20px;line-height:32px;text-align:center}
+#main .meet-ui .month button:hover{background:#f1f3f3;border-radius:8px}
+#main .meet-ui .filters{display:flex;flex-wrap:wrap;gap:4px}
+#main .meet-ui .filters button{height:44px;padding:0 14px;border:0;border-radius:999px;font-size:13px;background:transparent;color:#47524f}
+#main .meet-ui .filters button:hover{background:#f1f3f3}
+#main .meet-ui .filters button[aria-pressed=true],#main .meet-ui .filters button[aria-pressed=true]:hover{background:#17211f;color:#fff}
+#main .meet-ui .views{display:flex;padding:3px;border-radius:12px;background:#f1f3f3}
+#main .meet-ui .views button{height:44px;padding:0 18px;border:0;border-radius:9px;font-size:13px;background:transparent}
+#main .meet-ui .views button[aria-pressed=true],#main .meet-ui .views button[aria-pressed=true]:hover{background:#fff}
+
+#main .meet-ui .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line2);border-top:1px solid var(--line2)}
+#main .meet-ui .wd{background:#fff;padding:10px;font-size:13px;color:var(--mut)}
+#main .meet-ui .cell{min-width:0;min-height:150px;display:flex;flex-direction:column;gap:6px;padding:8px;background:#fff}
+#main .meet-ui .cell.out{background:#fafbfb}
+#main .meet-ui .cell.today{background:var(--acc-soft);box-shadow:inset 0 0 0 2px var(--acc)}
+#main .meet-ui .cell:hover{background:#f4f9f7}
+#main .meet-ui .day-btn{width:100%;min-height:28px;padding:0;border:0;background:none}
+#main .meet-ui .day-num{display:inline-block;min-width:28px;padding:0 6px;line-height:28px;text-align:center;border-radius:8px;font-size:14px;font-weight:700;color:var(--ink)}
+#main .meet-ui .cell.out .day-num{color:#6b7674}
+#main .meet-ui .cell.today .day-num{background:var(--acc);color:#fff}
+#main .meet-ui .ev{min-width:0;display:flex;gap:6px;padding:2px 0;border:0;background:none;line-height:1.5}
+#main .meet-ui .ev i{flex:none;font-style:normal;font-size:11px}
+#main .meet-ui .ev .t{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px}
+#main .meet-ui .ev .h{display:block;font-size:11px;color:var(--mut)}
+#main .meet-ui .ev.d i,#main .meet-ui .st.d{color:#566260}
+#main .meet-ui .ev.u i,#main .meet-ui .st.u{color:var(--acc)}
+#main .meet-ui .ev.c i,#main .meet-ui .st.c{color:#a23427}
+#main .meet-ui .ev.c .t,#main .meet-ui .strike{text-decoration:line-through}
+#main .meet-ui .more{border:0;background:none;padding:0;font-size:12px;color:var(--acc)}
+
+#main .meet-ui .list-row{width:100%;display:flex;align-items:center;gap:16px;padding:14px 20px;border:0;border-top:1px solid var(--line2);background:#fff}
+#main .meet-ui .list-row:hover{background:#f4f9f7}
+#main .meet-ui .list-row .when{width:110px;font-size:13px;color:var(--mut);flex:none}
+#main .meet-ui .list-row .main{flex:1;min-width:0}
+#main .meet-ui .list-row b{display:block;font-size:15px}
+#main .meet-ui .list-row .who{font-size:13px;color:var(--mut)}
+#main .meet-ui .list-row .st{font-size:13px}
+
+#main .meet-ui .today-box{flex:1 1 250px;max-width:100%;background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px}
+#main .meet-ui .today-box h2{font-size:16px;font-weight:700}
+#main .meet-ui .today-box .sub{margin:2px 0 8px;font-size:12px;color:var(--mut)}
+#main .meet-ui .today-item{width:100%;display:flex;gap:12px;padding:12px 0;border:0;border-top:1px solid var(--line2);background:none}
+#main .meet-ui .today-item b.tm{width:42px;flex:none;font-size:13px}
+#main .meet-ui .today-item span{flex:1;min-width:0}
+#main .meet-ui .today-item b.tt{display:block;font-size:13px}
+#main .meet-ui .today-item small{display:block;font-size:12px;color:var(--mut)}
+#main .meet-ui .today-item .st{font-size:12px}
+#main .meet-ui .empty-note{padding:18px 0 4px;font-size:13px;color:var(--mut)}
+
+#main .meet-ui.day-page{max-width:680px;padding-top:24px}
+#main .meet-ui .back{height:44px;padding:0 16px;border:1px solid var(--line);border-radius:10px;background:#fff}
+#main .meet-ui .day-title{text-align:center;margin:28px 0}
+#main .meet-ui .day-title h1{font-size:28px;font-weight:700}
+#main .meet-ui .day-title p{margin-top:4px;color:var(--mut)}
+#main .meet-ui .day-card{width:100%;display:flex;gap:20px;align-items:flex-start;margin-bottom:12px;padding:20px;border:1px solid var(--line);border-radius:16px;background:#fff}
+#main .meet-ui .day-card:hover{filter:brightness(.97)}
+#main .meet-ui .day-card .tm{width:52px;flex:none;font-weight:700}
+#main .meet-ui .day-card .tm small{display:block;font-weight:400;color:var(--mut)}
+#main .meet-ui .day-card .body{flex:1;min-width:0}
+#main .meet-ui .day-card b.tt{display:block;font-size:17px}
+#main .meet-ui .day-card .meta{display:block;font-size:13px;line-height:2;color:var(--ink2);white-space:pre-line}
+#main .meet-ui .pill{padding:3px 12px;border-radius:999px;font-size:12px;white-space:nowrap}
+#main .meet-ui .pill.d{background:#f1f3f3;color:#566260}
+#main .meet-ui .pill.u{background:#e6f2ee;color:#146c5a}
+#main .meet-ui .pill.c{background:#fbeae8;color:#a23427}
+#main .meet-ui .day-nav{display:flex;justify-content:space-between;margin-top:20px}
+#main .meet-ui .day-nav button{height:44px;padding:0 16px;border:0;background:none;color:var(--acc)}
+#main .meet-ui .day-empty{text-align:center;color:var(--mut)}
+#main .meet-ui .day-empty .add{margin-top:14px}
+
+#main .meet-ui .overlay{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:20px}
+#main .meet-ui .overlay .mask{position:absolute;inset:0;border:0;background:rgba(228,234,232,.82);backdrop-filter:blur(28px);-webkit-backdrop-filter:blur(28px)}
+#main .meet-ui .dlg{position:relative;width:100%;max-width:440px;max-height:100%;overflow:auto;padding:28px;border-radius:20px;background:#fff;text-align:center}
+#main .meet-ui .dlg .pill{display:inline-block;padding:4px 14px;font-size:13px}
+#main .meet-ui .dlg h2{margin:16px 0 4px;font-size:21px}
+#main .meet-ui .dlg .when{color:var(--mut);font-size:14px}
+#main .meet-ui .dlg dl{margin:20px 0;text-align:right;font-size:14px;line-height:2}
+#main .meet-ui .dlg dt{font-size:12px;color:var(--mut);border:0;padding:0}
+#main .meet-ui .dlg dt:first-child{border-top:1px solid var(--line2);padding-top:12px}
+#main .meet-ui .dlg dd{margin:0 0 10px;font-weight:500}
+#main .meet-ui .dlg .crm-block{margin:4px 0 16px;text-align:right;border-top:1px solid var(--line2);padding-top:12px}
+#main .meet-ui .dlg .crm-block dt{border:0;padding:0}
+#main .meet-ui .dlg .note{font-weight:400;white-space:pre-wrap}
+#main .meet-ui .dlg .log{margin:0 0 16px;text-align:right;border-top:1px solid var(--line2);padding-top:12px}
+#main .meet-ui .dlg .log h3{font-size:12px;color:var(--mut);font-weight:500;margin-bottom:8px}
+#main .meet-ui .dlg .log div{padding:6px 0;border-bottom:1px solid var(--line2)}
+#main .meet-ui .dlg .log div:last-child{border:0}
+#main .meet-ui .dlg .log b{display:block;font-size:13px;font-weight:600}
+#main .meet-ui .dlg .log small{color:var(--mut);font-size:12px}
+#main .meet-ui .status-menu{display:grid;gap:6px;margin-bottom:10px;padding:8px;border:1px solid var(--line);border-radius:12px}
+#main .meet-ui .status-menu button{height:44px;padding:0 14px;text-align:right;border:0;border-radius:8px;background:#fff;font-weight:500}
+#main .meet-ui .status-menu button:disabled{cursor:default}
+#main .meet-ui .ask{padding:14px;border-radius:12px;background:#f4f6f6;text-align:center}
+#main .meet-ui .ask p{margin:0 0 12px;font-size:14px;font-weight:700}
+#main .meet-ui .ask .row,#main .meet-ui .dlg-acts{display:flex;gap:8px}
+#main .meet-ui .ask button,#main .meet-ui .dlg-acts button{height:44px;border-radius:10px;text-align:center}
+#main .meet-ui .ask .ok,#main .meet-ui .dlg-acts .close{flex:1;border:0;background:var(--acc);color:#fff}
+#main .meet-ui .dlg-acts .close{flex:7;background:#17211f}
+#main .meet-ui .ask .no{flex:1;border:1px solid #d5dbd9;background:#fff}
+#main .meet-ui .dlg-acts .more{flex:3;border:1px solid #d5dbd9;background:#fff;font-size:20px}
+#main .meet-ui .extra-acts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+#main .meet-ui .extra-acts button{flex:1;min-width:110px;height:40px;border:1px solid #d5dbd9;border-radius:10px;background:#fff;text-align:center;font-size:13px}
+#main .meet-ui .extra-acts button:hover{background:#f4f6f6}
+
+@media(max-width:760px){
+  #main .meet-ui{padding:20px 12px 56px}
+  #main .meet-ui .search{width:100%}
+  #main .meet-ui .cell{min-height:60px;padding:3px}
+  #main .meet-ui .ev{height:6px;padding:0}
+  #main .meet-ui .ev span{display:none}
+  #main .meet-ui .wd{font-size:10px}
+  #main .meet-ui .list-row{flex-wrap:wrap;gap:8px}
+  #main .meet-ui .list-row .when{width:auto}
+  #main .meet-ui .day-card{flex-wrap:wrap}
+}
+
+#modal .meet-times{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr);
+  gap:10px 12px;
+  align-items:stretch;
+}
+#modal .meet-time{
+  display:grid;
+  gap:8px;
+  min-width:0;
+  padding:12px;
+  border:1px solid var(--dlg-edge,#cdd8d6);
+  border-radius:10px;
+  background:var(--dlg-wash,#fafcfc);
+}
+#modal .meet-time .fl{display:flex;align-items:baseline;gap:4px}
+#modal .meet-time-row{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  gap:8px;
+  align-items:end;
+}
+#modal .meet-time-row label{display:grid;gap:4px;margin:0;min-width:0;font-size:12px;font-weight:500;color:var(--dlg-mut,#5d6f6d)}
+#modal .meet-time-sep{padding-bottom:12px;font-size:20px;font-weight:700;line-height:1;color:var(--dlg-ink2,#2b3d3b)}
+#modal .meet-time-to{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:14px;
+  font-weight:700;
+  color:var(--dlg-ink2,#2b3d3b);
+}
+#modal .meet-time-dur{
+  grid-column:1/-1;
+  margin:0;
+  font-size:13px;
+  font-weight:600;
+  color:var(--dlg-ink2,#2b3d3b);
+}
+#modal .meet-time-dur.is-bad{color:var(--dlg-bad,#b42318)}
+#modal .meet-times input[type=hidden]{
+  display:none!important;
+  width:0!important;
+  height:0!important;
+  min-height:0!important;
+  padding:0!important;
+  border:0!important;
+}
+@media(max-width:640px){
+  #modal .meet-times{grid-template-columns:1fr}
+  #modal .meet-time-to{min-height:20px}
+}

@@ -19,6 +19,7 @@ export const DASH_KINDS = {
 export const PERM_DEFS = [
   { k: 'dash', l: 'داشبورد', g: 'view' },
   { k: 'lead', l: 'سرنخ‌ها', g: 'view' },
+  { k: 'meet', l: 'قرار ملاقات‌ها', g: 'view' },
   { k: 'proj', l: 'پروژه‌ها و واحدها', g: 'view' },
   { k: 'cust', l: 'مشتریان', g: 'view' },
   { k: 'cont', l: 'مشاهده قراردادها', g: 'view' },
@@ -38,6 +39,7 @@ export const PERM_DEFS = [
   { k: 'proj_write', l: 'ثبت و ویرایش پروژه و واحد', g: 'act' },
   { k: 'res_write', l: 'ثبت و ویرایش رزرو', g: 'act' },
   { k: 'lead_write', l: 'ثبت و ویرایش سرنخ', g: 'act' },
+  { k: 'meet_write', l: 'ثبت و ویرایش قرار ملاقات', g: 'act' },
   { k: 'write', l: 'ویرایش کامل (همه اقدام‌های بالا)', g: 'power' },
   { k: 'admin', l: 'پنل ادمین، کاربران و تنظیمات', g: 'power' },
 ];
@@ -46,8 +48,8 @@ export const ACTION_KEYS = PERM_DEFS.filter((p) => p.g === 'act').map((p) => p.k
 
 export const ROLE_DEFAULTS = {
   admin: PERM_DEFS.map((p) => p.k),
-  staff: ['dash', 'lead', 'proj', 'cust', 'cont', 'res', 'acct', 'rep', 'inbox', 'write', ...ACTION_KEYS.filter(k=>k!=='work_delete')],
-  legal: ['dash', 'cust', 'cont', 'legal', 'inbox'],
+  staff: ['dash', 'lead', 'meet', 'proj', 'cust', 'cont', 'res', 'acct', 'rep', 'inbox', 'write', ...ACTION_KEYS.filter(k=>k!=='work_delete')],
+  legal: ['dash', 'cust', 'cont', 'meet', 'legal', 'inbox'],
 };
 
 export function normalizeRole(role) {
@@ -96,7 +98,7 @@ export function canAct(user, key) {
   return policy.effectiveAccess(user).action(key);
 }
 
-const SAVE_KEYS = ['cont_add', 'cont_edit', 'pay_add', 'pay_edit', 'cust_write', 'proj_write', 'res_write', 'lead_write'];
+const SAVE_KEYS = ['cont_add', 'cont_edit', 'pay_add', 'pay_edit', 'cust_write', 'proj_write', 'res_write', 'lead_write', 'meet_write'];
 
 export function canSaveState(user) {
   if (!user) return false;
