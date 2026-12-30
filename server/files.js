@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 import { Contract, Customer, LegalCase, Report } from './models.js';
 import { canReadReport, noteReportFile, sameAuthor } from './reports.js';
 import { canAct, hasPerm, normalizeUnitIds } from './perms.js';
-import { canAccessCase, legalUnitId } from './workcases.js';
+import { canAccessCase, legalUnitId, noteCaseFile } from './workcases.js';
 import { AppError } from './validate.js';
 
 const files = new mongoose.Schema({
@@ -105,6 +105,7 @@ export function mountFiles(api, auth, wrap) {
       date: new Date(),
     });
     if (req.params.kind === 'report') await noteReportFile(req.user, req.params.parent, 'پیوست گزارش', name);
+    if (req.params.kind === 'workcase') await noteCaseFile(req.params.parent, req.user, name, 'پیوست فایل');
     res.status(201).json({ id: doc.id });
   }));
 
@@ -126,6 +127,7 @@ export function mountFiles(api, auth, wrap) {
     if (!existing) throw new AppError('فایل پیدا نشد', 404);
     await DossierFile.deleteOne({ _id: id, kind, parent });
     if (kind === 'report') await noteReportFile(req.user, parent, 'حذف پیوست گزارش', existing.title);
+    if (kind === 'workcase') await noteCaseFile(parent, req.user, existing.title, 'حذف پیوست');
     res.json({ ok: true });
   }));
 }

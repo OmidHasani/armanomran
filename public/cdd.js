@@ -84,6 +84,7 @@ function cddEnsureOpen(c){
   V.openMore=[];
   V.openRow=null;
   V.openMv=null;
+  V.openPromise=null;
   V.instOpen=false;
   V.genOpen=false;
   if(INST_FOCUS_ID||INST_EDIT){
@@ -377,16 +378,22 @@ function cddScheduleHtml(c){
   const canEdit=canAct('cont_edit');
   const canDel=canRemoveSchedule();
   const canPay=canAct('pay_add');
+  const canPromise=typeof canManagePayPromise==='function'?canManagePayPromise():(canEdit||canPay);
+  const openPromises=(c.payPromises||[]).filter(p=>typeof isPayPromiseCollected==='function'&&!isPayPromiseCollected(c,p)).length;
   const hasSeries=typeof orderedSeriesIds==='function'&&orderedSeriesIds(c).length>0;
   const hasYearInsts=(c.inst||[]).some(isScheduleYearRow);
   const hasUnpaid=(c.inst||[]).some(i=>!i.paid&&!recorded(i));
-  const depBlock=deposits.length
-    ?`<div class="sec-t first"><span>پیش‌پرداخت</span></div>${deposits.map(i=>cddInstRow(c,i,true)).join('')}`
+  const depPromises=typeof payPromiseRowsHtml==='function'?payPromiseRowsHtml(c,'deposit'):'';
+  const instPromises=typeof payPromiseRowsHtml==='function'?payPromiseRowsHtml(c,'installment'):'';
+  const cashPromises=typeof payPromiseRowsHtml==='function'?payPromiseRowsHtml(c,'cash'):'';
+  const genPromises=typeof payPromiseRowsHtml==='function'?payPromiseRowsHtml(c,'general'):'';
+  const depBlock=deposits.length||depPromises
+    ?`<div class="sec-t first"><span>پیش‌پرداخت</span></div>${deposits.map(i=>cddInstRow(c,i,true)).join('')}${depPromises}`
     :canEdit?`<div class="sec-t first"><span>پیش‌پرداخت</span></div><div class="add-r"><button type="button" class="btn sm" onclick="addDeposit('${c.id}')">${cddIcon('plus',14,2)}افزودن پیش‌پرداخت</button></div>`
     :'';
   const earlyBlock=early.length?`<div class="sec-t"><span>قبل از شروع اقساط</span></div>${early.map(i=>cddInstRow(c,i)).join('')}`:'';
-  const cashBlock=lumps.length
-    ?`<div class="sec-t"><span>الباقی نقدی</span></div>${lumps.map(i=>cddInstRow(c,i,true)).join('')}`
+  const cashBlock=lumps.length||cashPromises
+    ?`<div class="sec-t"><span>الباقی نقدی</span></div>${lumps.map(i=>cddInstRow(c,i,true)).join('')}${cashPromises}`
     :'';
   const genSorted=[...gen].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
   const genRows=genSorted.length?genSorted.map(m=>cddMvRow(c,m,'gen')).join(''):'<p class="empty-r">تراکنشی ثبت نشده است.</p>';
@@ -396,6 +403,7 @@ function cddScheduleHtml(c){
   const tableMenu=`<details class="more-wrap"><summary class="btn icon" aria-label="عملیات جدول">${cddIcon('dots',20,2.4)}</summary><div class="pop" role="menu">
     ${canPay?`<button type="button" role="menuitem" onclick="this.closest('details').open=false;${picking?'stopPayPick()':`startPayPick('${c.id}')`}">${cddIcon(picking?'check':'pick',16)}${picking?'خروج از انتخاب چند قسط':'انتخاب چند قسط هم‌زمان'}</button><hr>`:''}
     ${canPay?`<button type="button" role="menuitem" onclick="this.closest('details').open=false;V.genOpen=true;addMovement('${c.id}')">${cddIcon('plus',16)}واریز / پرداخت عمومی</button>`:''}
+    ${canPromise?`<button type="button" role="menuitem" onclick="this.closest('details').open=false;addPayPromise('${c.id}')">${cddIcon('plus',16)}وعده پرداخت</button>`:''}
     ${canEdit?`<button type="button" role="menuitem" onclick="this.closest('details').open=false;addYearPlan('${c.id}')">${cddIcon('plus',16)}سال جدید</button>
     <button type="button" role="menuitem" onclick="this.closest('details').open=false;addPeriod('${c.id}')">${cddIcon('plus',16)}دوره چندماهه</button>
     <button type="button" role="menuitem" onclick="this.closest('details').open=false;addDeposit('${c.id}')">${cddIcon('plus',16)}پیش‌پرداخت</button>
@@ -414,15 +422,17 @@ function cddScheduleHtml(c){
     ${depBlock}
     ${earlyBlock}
     <div class="sec-t"><span>اقساط ماهانه</span></div>
+    ${instPromises}
     <button type="button" class="ins-t ${V.instOpen?'on':''}" aria-expanded="${!!V.instOpen}" onclick="cddToggleInsts()">
       <span class="ins-ic">${cddIcon('clock',17,1.8)}</span>
-      <span><b>جدول اقساط${odI?' <span class="tg bad" style="font-size:12px">· معوق</span>':''}</b><small class="num">${F(years.length)} سال · ${F(ins.length)} قسط · ${F(left)} باقی‌مانده</small><span class="ins-bar" style="display:block"><i style="width:${tot}%"></i></span></span>
+      <span><b>جدول اقساط${odI?' <span class="tg bad" style="font-size:12px">· معوق</span>':''}</b><small class="num">${F(years.length)} سال · ${F(ins.length)} قسط · ${F(left)} باقی‌مانده${openPromises?` · ${F(openPromises)} وعده باز`:''}</small><span class="ins-bar" style="display:block"><i style="width:${tot}%"></i></span></span>
       <span class="ins-m num"><b>${cddAmt(rem)}</b><small>مانده اقساط</small></span>
       <span class="cv">${cddIcon('chevL',16,1.8)}</span>
     </button>
     ${V.instOpen?`<div class="ins-body">${years.map(({y,rows})=>cddYearHtml(c,y,rows,mode)).join('')||'<p class="empty-r">قسطی ثبت نشده است.</p>'}</div>`:''}
     ${cashBlock}
     <div class="sec-t"><span>واریز و پرداخت عمومی</span></div>
+    ${genPromises}
     <button type="button" class="ins-t ${V.genOpen?'on':''}" aria-expanded="${!!V.genOpen}" onclick="cddToggleGen()">
       <span class="ins-ic">${cddIcon('swap',17,1.8)}</span>
       <span><b>واریزهای عمومی</b><small class="num">وصولی ${money(gi)} · پرداختی ${money(go)}${gen.length?` · ${F(gen.length)} مورد`:''}</small></span>
@@ -463,6 +473,10 @@ function cddLogHtml(c){
     }
     for(const s of c.sideCosts||[]){
       events.push({k:'cost',t:'هزینه جانبی — '+sideCostKindLabel(s.kind),d:s.date,h:'',by:s.by||'—'});
+    }
+    for(const p of c.payPromises||[]){
+      const collected=typeof isPayPromiseCollected==='function'&&isPayPromiseCollected(c,p);
+      events.push({k:collected?'pay':'warn',t:'وعده پرداخت '+money(p.amt)+' تومان · '+(typeof payPromiseSectionLabel==='function'?payPromiseSectionLabel(p.section):'')+(collected?' · وصول شده':' · پرداخت نشده'),d:p.date,h:'',by:p.by||'—'});
     }
   }
   events.sort((a,b)=>{
@@ -520,6 +534,7 @@ function cd(){
   const c=S.contracts.find(x=>x.id==V.id);if(!c)return cont();
   if(INST_EDIT&&!(c.inst||[]).some(i=>i.id===INST_EDIT))INST_EDIT=null;
   cddEnsureOpen(c);
+  if(typeof syncContractPayPromises==='function')syncContractPayPromises(c);
   if(SIDE_COST_FOCUS){V.tab='tx';SIDE_COST_FOCUS=false}
   else if(MOVEMENT_FOCUS){V.tab='sch';V.genOpen=true;MOVEMENT_FOCUS=false}
   const raw=V.tab,norm=cddNormTab(raw);

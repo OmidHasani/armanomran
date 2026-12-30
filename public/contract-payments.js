@@ -103,17 +103,22 @@ function addDeletePaymentButton(rows,entry,afterDelete){
       if(index<0)return;
       rows.splice(index,1);
       const undoLog=afterDelete?.();
+      if(typeof syncContractPayPromises==='function'){
+        const host=S.contracts.find(x=>x.movements===rows||x.sideCosts===rows);
+        if(host)syncContractPayPromises(host);
+      }
       render();
       if(await persistOk('پرداخت حذف شد')){if(button.isConnected)closeM()}
       else{rows.splice(index,0,entry);undoLog?.();render()}
     }finally{button.disabled=false}
   };
 }
-function addMovement(id,entryId){
+function addMovement(id,entryId,extra){
   if(!canAct(entryId?'pay_edit':'pay_add'))return;
   const c=S.contracts.find(c=>c.id===id);if(!c)return;
   const prior=entryId&&c.movements?.find(m=>m.id===entryId);
   if(entryId&&(!prior||!canAct('pay_edit')))return;
+  const preset=!prior&&extra&&typeof extra==='object'?extra:null;
   const movementId=prior?.id||uid();
   form(prior?'ویرایش تراکنش عمومی':'ثبت تراکنش عمومی',[
     checkField(m=>ownerOn(c,normJ(m.querySelector('[name=date]').value)),{current:prior?.paymentCheck,type:m=>m.querySelector('[name=type]').value}),
@@ -122,7 +127,7 @@ function addMovement(id,entryId){
     {...bankField('حساب بانکی پروژه'),d:c.accountId||proj(c.proj)?.accountId||''},
     {k:'ref',l:'شماره پیگیری',r:1},{k:'note',l:'بابت',w:1,r:1},
     dlgNote('واریز نقدی و چک وصول‌شده از مانده قرارداد کم می‌شود. پرداخت پروژه فقط در جمع پرداختی‌ها ثبت می‌شود.')
-  ],{...(prior||{}),_okLabel:prior?'ذخیره':'ثبت تراکنش'},async v=>{
+  ],{...(prior||{}),...(preset?{type:preset.type||'in',amt:preset.amt||'',date:preset.date||todayJ(),note:preset.note||''}:{}),_okLabel:prior?'ذخیره':'ثبت تراکنش'},async v=>{
     if(!Number.isSafeInteger(v.amt)||v.amt<=0||v.amt>1e15||v.note.length>500||v.ref.length>80){toast('مبلغ، شرح و شماره پیگیری را بررسی کنید');return false}
     if(!assertPayRef(v.ref,{kind:'movement',contract:id,id:movementId}))return false;
     const current=(c.movements||[]).find(m=>m.id===movementId);
@@ -135,6 +140,8 @@ function addMovement(id,entryId){
     else{entry.by=prior?.by||actor();entry.time=prior?.time||nowHM()}
     const existing=(c.movements||=[]).find(m=>m.id===movementId);
     if(existing)Object.assign(existing,entry);else c.movements.push(entry);
+    if(typeof finishGeneralPayPromiseCollect==='function')finishGeneralPayPromiseCollect(c);
+    else if(typeof syncContractPayPromises==='function')syncContractPayPromises(c);
     V.tab='schedule';MOVEMENT_FOCUS=true;
     render();
     const panel=document.querySelector('[data-movements-panel]');

@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cddCss = fs.readFileSync(path.join(root, 'public/cdd.css'), 'utf8');
 const cddJs = fs.readFileSync(path.join(root, 'public/cdd.js'), 'utf8');
+const promiseJs = fs.readFileSync(path.join(root, 'public/pay-promises.js'), 'utf8');
 
 const SAMPLE = {
   person: { id: 'cu-1', name: 'مشتری تست', nick: '', phone: '09120000000' },
@@ -34,6 +35,10 @@ const SAMPLE = {
     owners: [{ customer: 'cu-1', share: 6000 }],
     sideCosts: [],
     movements: [],
+    payPromises: [
+      { id: 'pr1', section: 'installment', amt: 5000000, date: '1406/06/20', note: 'قول مشتری', instId: 'i3', status: 'open' },
+      { id: 'pr2', section: 'deposit', amt: 2000000, date: '1406/03/18', note: '', instId: 'dep1', status: 'open' },
+    ],
     fac: null,
     inst: [
       { id: 'dep1', kind: 'deposit', title: 'پیش‌پرداخت', amt: 20000000, date: '1404/03/20', paid: true, year: '', series: '' },
@@ -51,6 +56,7 @@ const SAMPLE=${JSON.stringify(SAMPLE)};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const F=s=>String(s).replace(/\\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]);
 const money=n=>F(Math.round(Number(n)||0).toLocaleString('en')).replace(/,/g,'٬');
+const T=n=>money(n)+' تومان';
 const N=s=>String(s??'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 const sum=(a,f)=>a.reduce((s,x)=>s+(f?f(x):x),0);
 const pj=s=>N(s).replace(/-/g,'/').split('/').map(Number);
@@ -112,6 +118,7 @@ const noop=()=>{};
 const go=noop,goBack=noop,pushNav=noop,commitNav=noop,remember=noop,save=noop,openDoc=noop,editLeaseDoc=noop,editInvestDoc=noop,referContract=noop,editC=noop,editContractNumber=noop,setDay=noop,regen=noop,transferContract=noop,delC=noop,payEditor=noop,receiptEditor=noop,batchPayEditor=noop,addI=noop,editYear=noop,deletePeriod=noop,deletePeriodPrompt=noop,deleteYear=noop,addDeposit=noop,addCashRemainder=noop,addYearPlan=noop,addPeriod=noop,setAutoMode=noop,deleteUnpaidSchedule=noop,addMovement=noop,addSideCost=noop,startInstEdit=noop,referInst=noop,delI=noop,openRc=noop,setFac=noop,setHand=noop,setF=noop,fmtIn=noop,num=v=>Number(N(v).replace(/,/g,''))||0,cont=()=>'<p>بازگشت</p>',filesPanel=()=>'<p class="fd">پیوستی نیست.</p>',installmentEditForm=()=>'',gi=id=>{const c=S.contracts[0];const i=(c.inst||[]).find(x=>x.id===id);return i?[c,i]:null};
 let S={customers:[SAMPLE.person],projects:[SAMPLE.project],contracts:[JSON.parse(JSON.stringify(SAMPLE.contract))],accounts:[]};
 let V={id:SAMPLE.contract.id,tab:'sch',sub:'',openYears:['1'],openSettled:[],openMore:[],openRow:null,openMv:null,instOpen:true,genOpen:false,_cddInit:null};
+${promiseJs}
 ${cddJs}
 globalThis.__HTML=cd();
 `;
@@ -144,6 +151,8 @@ test('cdd.css keeps quiet same-day bracket styles and pay-button room', () => {
   assert.match(cddCss, /\.ir:hover \.btn\.hov/);
   assert.match(cddCss, /\.pay-pick-bar\s*\{/);
   assert.match(cddCss, /\.ir-lead\s*\{/);
+  assert.match(cddCss, /\.promise-chip\s*\{/);
+  assert.match(cddCss, /\.ir\.promise\s*\{/);
   assert.doesNotMatch(cddCss, /\.g-pill\s*\{/);
   assert.doesNotMatch(cddCss, /\.g-row\s*\{/);
   assert.doesNotMatch(cddCss, /\.g-head\s*\{/);
@@ -169,6 +178,12 @@ test('same-day installments render as normal rows with RTL bracket mark', () => 
   assert.match(html, /واریز یکجا هم‌روز/);
   assert.match(html, /انتخاب چند قسط هم‌زمان/);
   assert.match(html, /aria-label="عملیات جدول"/);
+  assert.match(html, /addPayPromise\('c-1'\)/);
+  assert.match(html, />وعده پرداخت</);
+  assert.match(html, /class="promise-chip">وعده پرداخت</);
+  assert.match(html, /data-promise-id="pr1"/);
+  assert.match(html, /data-promise-id="pr2"/);
+  assert.match(html, /پرداخت نشده/);
   assert.doesNotMatch(html, /class="btn sm"[^>]*>انتخاب چند قسط/);
   assert.doesNotMatch(html, /class="g-row/);
   assert.doesNotMatch(html, /class="g-head/);

@@ -175,14 +175,16 @@
         size.removeAttributeNS(W,'orient');size.setAttributeNS(W,'w:code','9');
       }
     }
-    // تاریخ در بند راست‌به‌چپ ورد جابه‌جا می‌شود (۱۴۰۵/۰۶/۰۲ به شکل ۰۲/۰۶/۱۴۰۵).
-    // قطعهٔ تاریخ باید چپ‌به‌راست و بدون hint خط پیچیده باشد؛ نویسهٔ جهت‌نما در قلم نستعلیق مربع نشان داده می‌شود و تاریخ را از جایش تکان می‌دهد.
+    // تاریخ و شمارهٔ مورب در بند راست‌به‌چپ ورد جابه‌جا می‌شود (۱۴۰۵/۰۶/۰۲ به شکل ۰۲/۰۶/۱۴۰۵).
+    // قطعه باید داخل w:dir چپ‌به‌راست باشد؛ فقط برداشتن rtl برای رقم فارسی کافی نیست.
+    // نویسهٔ جهت‌نما در قلم نستعلیق مربع نشان داده می‌شود و تاریخ را از جایش تکان می‌دهد.
     for(const t of elements(xml,'t')){
       const clean=t.textContent.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'');
       if(clean!==t.textContent)t.textContent=clean;
     }
-    const token=/((?:[A-Za-z]{1,6})?[0-9۰-۹٠-٩]{4}\/[0-9۰-۹٠-٩]{1,2}\/[0-9۰-۹٠-٩]{1,2}|(?:[A-Za-z]{1,6})?[0-9۰-۹٠-٩]{6,})/g;
+    const token=/([0-9۰-۹٠-٩]{1,4}(?:\/[0-9۰-۹٠-٩A-Za-z\u0600-\u06FF]{1,8}){1,3}|(?:[A-Za-z]{1,6})?[0-9۰-۹٠-٩]{6,})/g;
     for(const t of elements(xml,'t')){
+      if(t.parentNode?.parentNode?.localName==='dir')continue;
       const raw=t.textContent.replace(/[\u200e\u200f\u202a\u202c\u2066\u2069]/g,'');
       const parts=raw.split(token);
       if(parts.length<2)continue;
@@ -207,7 +209,12 @@
         }
         text.textContent=part;
         text.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
-        copy.append(text);fragment.append(copy);
+        copy.append(text);
+        if(index%2){
+          const dir=xml.createElementNS(W,'w:dir');
+          dir.setAttributeNS(W,'w:val','ltr');
+          dir.append(copy);fragment.append(dir);
+        }else fragment.append(copy);
       });
       if(Array.from(tail.children).some(n=>n.localName!=='rPr'))fragment.append(tail);
       run.after(fragment);t.remove();
@@ -281,7 +288,7 @@
   }
   async function populate(r,k,raw=false){
     if(!cache.has(k)){
-      const response=await fetch('/templates/'+k+'.docx?v=legal6');
+      const response=await fetch('/templates/'+k+'.docx?v=legal7');
       if(!response.ok)throw Error('قالب Word در دسترس نیست');
       cache.set(k,await response.arrayBuffer());
     }
@@ -385,6 +392,19 @@
     }
     return {blob:await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),fields,notes,clauses};
   }
+  async function previewBlob(blob){
+    // پیش‌نمایش مرورگر محتوای داخل w:dir را نشان نمی‌دهد؛ برای چاپ همان متن ورد با جهت درست رقم می‌ماند.
+    const zip=await JSZip.loadAsync(blob);
+    for(const path of Object.keys(zip.files).filter(n=>/^word\/(document|header\d+|footer\d+)\.xml$/.test(n))){
+      const xml=new DOMParser().parseFromString(await zip.file(path).async('string'),'application/xml');
+      for(const dir of Array.from(xml.getElementsByTagNameNS(W,'dir'))){
+        while(dir.firstChild)dir.parentNode.insertBefore(dir.firstChild,dir);
+        dir.remove();
+      }
+      zip.file(path,new XMLSerializer().serializeToString(xml));
+    }
+    return zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+  }
   function rowBlank(){return {id:'',caption:'',values:{}}}
   const view=()=>`<section class="source-form"><header class="source-toolbar"><div><button data-action="back">بازگشت به پرونده</button><h2>${titles[kindOf()]}</h2></div><div><button data-action="raw">فرم خام Word</button><button data-action="print" disabled>چاپ</button><button class="pri" data-action="word" disabled>دانلود Word</button></div></header><details open class="source-editor"><summary>اطلاعات درج‌شده در سند</summary><form></form></details><p role="status" class="source-status">در حال آماده‌سازی سند…</p><div class="source-preview" dir="ltr"></div></section>`;
   // docx-preview honors Word breaks; payment lists still need runtime A4 fitting.
@@ -472,7 +492,7 @@
     function download(blob,raw){
       const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=titles[k]+'-'+(raw?'خام':r.no)+'.docx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     }
-    btn('raw').onclick=async()=>{try{if(k==='res'||k==='lease'){const response=await fetch('/templates/'+k+'-blank.docx?v=legal6');if(!response.ok)throw Error();download(await response.blob(),true);return;}download((await populate(r,k,true)).blob,true)}catch{toast('دریافت فرم خام انجام نشد')}};
+    btn('raw').onclick=async()=>{try{if(k==='res'||k==='lease'){const response=await fetch('/templates/'+k+'-blank.docx?v=legal7');if(!response.ok)throw Error();download(await response.blob(),true);return;}download((await populate(r,k,true)).blob,true)}catch{toast('دریافت فرم خام انجام نشد')}};
     try{
       const {blob,fields,notes,clauses}=await populate(r,k);
       if(!host.isConnected)return;
@@ -547,7 +567,7 @@
         r.sourceFields=next;if(await persistOk('اطلاعات سند ذخیره شد'))render();
       };
       btn('word').disabled=false;btn('word').onclick=()=>download(blob,false);
-      await docx.renderAsync(blob,preview,preview,{className:'source-page',useBase64URL:true,ignoreLastRenderedPageBreak:true});
+      await docx.renderAsync(await previewBlob(blob),preview,preview,{className:'source-page',useBase64URL:true,ignoreLastRenderedPageBreak:true});
       preview.dataset.paginating='';
       try{await paginatePreview(preview)}
       catch(err){status.textContent=(status.textContent+' — صفحه‌بندی: '+err.message).trim()}

@@ -40,3 +40,12 @@ test('keeps create and delete receipt history labels', () => {
   assert.match(paymentHistoryChanges(empty, paid)[0], /^ثبت واریز · /);
   assert.match(paymentHistoryChanges(paid, empty)[0], /^حذف واریز · /);
 });
+
+test('records payment promise create, collect and delete history', () => {
+  const empty = { payPromises: [] };
+  const open = { payPromises: [{ id: 'prom0001', section: 'installment', amt: 4000, date: '1405/02/10', note: 'قول', status: 'open' }] };
+  const collected = { payPromises: [{ id: 'prom0001', section: 'installment', amt: 4000, date: '1405/02/10', note: 'قول', status: 'collected' }] };
+  assert.match(paymentHistoryChanges(empty, open)[0], /^ثبت وعده پرداخت · /);
+  assert.match(paymentHistoryChanges(open, collected)[0], /وضعیت: پرداخت نشده ← وصول شده/);
+  assert.match(paymentHistoryChanges(collected, empty)[0], /^حذف وعده پرداخت · /);
+});

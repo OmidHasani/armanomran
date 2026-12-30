@@ -55,6 +55,50 @@ function assertPayChange(oldInst,nextInst,flags){
 function clearPay(inst){
   return {...inst,paid:false,pdate:'',ref:'',parts:[],lateDays:0,lateCalc:0,lateFee:0,lateNote:''};
 }
+function promiseMeta(p){
+  return {section:p?.section||'',amt:Number(p?.amt)||0,date:p?.date||'',note:p?.note||'',instId:p?.instId||''};
+}
+function promiseCollect(p){
+  return {status:p?.status||'open',receiptId:p?.receiptId||'',movementId:p?.movementId||'',collectedAmt:Number(p?.collectedAmt)||0,collectedDate:p?.collectedDate||''};
+}
+function mergePayPromises(prevList,nextList,flags){
+  const prev=Array.isArray(prevList)?prevList:[];
+  const next=Array.isArray(nextList)?nextList:prev;
+  const canManage=flags.edit||flags.payAdd;
+  const prevBy=new Map(prev.map(p=>[p.id,p]));
+  const seen=new Set();
+  const out=[];
+  for(const promise of next){
+    const old=prevBy.get(promise.id);
+    if(!old){
+      if(!canManage)throw new AppError('اجازه ثبت وعده پرداخت را ندارید',403);
+      if(!flags.payAdd&&(promise.status==='collected'||promise.receiptId||promise.movementId))throw new AppError('اجازه ثبت پرداخت ندارید',403);
+      out.push(flags.payAdd?promise:{...promise,status:'open',receiptId:'',movementId:'',collectedAmt:0,collectedDate:''});
+      continue;
+    }
+    seen.add(promise.id);
+    const collected=old.status==='collected'||old.receiptId||old.movementId;
+    if(!equal(promiseMeta(old),promiseMeta(promise))){
+      if(collected&&!flags.payEdit)throw new AppError('وعده وصول‌شده را فقط با اجازه ویرایش پرداخت می‌توان تغییر داد',403);
+      if(!collected&&!canManage)throw new AppError('اجازه ویرایش وعده پرداخت را ندارید',403);
+    }
+    if(!equal(promiseCollect(old),promiseCollect(promise))){
+      if(!flags.payAdd&&!flags.payEdit)throw new AppError('اجازه ثبت یا تغییر پرداخت را ندارید',403);
+      if((old.status==='collected'||old.receiptId||old.movementId)&&!(promise.status==='collected'||promise.receiptId||promise.movementId)&&!flags.payEdit&&!flags.payAdd){
+        throw new AppError('اجازه برگشت پرداخت را ندارید',403);
+      }
+    }
+    if(flags.payAdd||flags.payEdit)out.push(promise);
+    else out.push({...old,...promiseMeta(promise),...promiseCollect(old)});
+  }
+  for(const old of prev){
+    if(seen.has(old.id))continue;
+    const collected=old.status==='collected'||old.receiptId||old.movementId;
+    if(collected&&!flags.payEdit)throw new AppError('حذف وعده وصول‌شده نیاز به اجازه ویرایش پرداخت دارد',403);
+    if(!collected&&!canManage)throw new AppError('اجازه حذف وعده پرداخت را ندارید',403);
+  }
+  return out;
+}
 function mergeInst(prevList,nextList,flags){
   const prev=Array.isArray(prevList)?prevList:[];
   const next=Array.isArray(nextList)?nextList:[];
@@ -108,15 +152,16 @@ function mergeContracts(user,submitted,prior){
     const sideCosts=row.sideCosts??prev?.sideCosts;
     enforceRows(prev?.movements,movements,flags.payAdd,flags.payEdit);
     enforceRows(prev?.sideCosts,sideCosts,flags.payAdd,flags.payEdit);
+    const payPromises=mergePayPromises(prev?.payPromises,row.payPromises??prev?.payPromises,flags);
     if(!prev){
       if(!flags.add)throw new AppError('اجازه ثبت قرارداد ندارید',403);
       const inst=(row.inst||[]).map(i=>flags.payAdd?i:clearPay(i));
-      out.push({...row,inst});continue;
+      out.push({...row,inst,...(payPromises.length?{payPromises}:{})});continue;
     }
     seen.add(row.id);
     if(!flags.edit&&coreChanged(prev,row))throw new AppError('اجازه ویرایش قرارداد را ندارید',403);
     const inst=mergeInst(prev.inst,Array.isArray(row.inst)?row.inst:prev.inst,flags);
-    out.push({...(flags.edit?row:prev),inst,...(movements?{movements}:{}),...(sideCosts?{sideCosts}:{})});
+    out.push({...(flags.edit?row:prev),inst,...(movements?{movements}:{}),...(sideCosts?{sideCosts}:{}),...(payPromises.length||prev.payPromises?{payPromises}:{})});
   }
   for(const prev of prior||[]){
     if(!seen.has(prev.id)&&!flags.payEdit&&(prev.movements?.length||prev.sideCosts?.length||prev.inst?.some(i=>i.paid||i.parts?.length)))throw new AppError('حذف قرارداد دارای واریز نیاز به مجوز ویرایش پرداخت دارد',403);
@@ -307,7 +352,7 @@ export function changes(before,after,user,normalized=false){
       if(!prev)add('ثبت',row,[]);
       else if(!equal(prev,row)){
         const fields=[...new Set([...Object.keys(prev),...Object.keys(row)])].filter(k=>!equal(prev[k],row[k]));
-        const names={owners:'سهم مالکیت',total:'مبلغ کل',movements:'تراکنش عمومی',inst:'جدول اقساط و واریزها',note:'یادداشت',units:'واحدهای پروژه',doc:'متن سند',ed:'ویرایش سند',log:'تاریخچه',pays:'پرداخت‌ها',cust:'مشتری',name:'نام',date:'تاریخ',unit:'واحد',proj:'پروژه',phone:'شماره تماس',nid:'کد ملی',stage:'مرحله فروش',title:'عنوان',start:'ساعت شروع',end:'ساعت پایان',place:'محل',status:'وضعیت',host:'میزبان',whoName:'طرف ملاقات',result:'نتیجه'};
+        const names={owners:'سهم مالکیت',total:'مبلغ کل',movements:'تراکنش عمومی',payPromises:'وعده پرداخت',inst:'جدول اقساط و واریزها',note:'یادداشت',units:'واحدهای پروژه',doc:'متن سند',ed:'ویرایش سند',log:'تاریخچه',pays:'پرداخت‌ها',cust:'مشتری',name:'نام',date:'تاریخ',unit:'واحد',proj:'پروژه',phone:'شماره تماس',nid:'کد ملی',stage:'مرحله فروش',title:'عنوان',start:'ساعت شروع',end:'ساعت پایان',place:'محل',status:'وضعیت',host:'میزبان',whoName:'طرف ملاقات',result:'نتیجه'};
         const describe=k=>{
           if(k==='total'||k==='stage'||k==='date')return (names[k]||k)+' '+String(prev[k]??'—')+' ← '+String(row[k]??'—');
           if(k==='owners')return 'سهم مالکیت '+(row.owners||[{customer:row.cust,share:6000}]).map(o=>(after.customers.find(c=>c.id===o.customer)?.name||o.customer)+' '+o.share/1000+' دانگ').join('، ');

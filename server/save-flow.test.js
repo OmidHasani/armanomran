@@ -367,12 +367,14 @@ test('saveState + loadState round trip via in-memory model doubles, stale edits,
   const data=priorState();data.customers[0].birth='1370/12/14';
   data.contracts.push(contract('cont0001','unit0001',{type:'lease',doc:{loc:'اصفهان'},sourceFields:{legal_face:'شرق'}}));
   data.contracts[0].inst[0].series='series101';
+  data.contracts[0].payPromises=[{id:'prom0001',section:'deposit',amt:4000,date:'1405/02/10',note:'قول',status:'open'}];
   const id='round-trip-001';
   const first=await saveState(actor,0,data,undefined,undefined,id);assert.equal(first.version,1);
   assert.equal((await saveState(actor,0,data,undefined,undefined,id)).version,1);
   const loaded=(await loadState()).data;
   assert.equal(loaded.customers[0].birth,'1370/12/14');assert.equal(loaded.projects[0].units[0].st,'sold');
   const row=loaded.contracts[0];assert.equal(row.inst[0].series,'series101');assert.equal(row.sourceFields.legal_face,'شرق');
+  assert.equal(row.payPromises[0].id,'prom0001');assert.equal(row.payPromises[0].amt,4000);
   row.doc.loc='آدرس جدید';row.sourceFields.legal_face='غرب';
   const patch={contracts:{put:[row],remove:[]}};
   await assert.rejects(saveState(actor,0,undefined,undefined,patch),e=>e.status===409);

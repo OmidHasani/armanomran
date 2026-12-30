@@ -437,6 +437,7 @@ async function rebaseWrite(sent){
 }
 function snapshot(){
   repairLinks();
+  if(typeof syncAllPayPromises==='function')syncAllPayPromises();
   bumpCounters();
   const {settlementChecks,settlementLinks,checkUses,paymentChecks,accountingMovements,_v,...data}=S;
   return JSON.parse(JSON.stringify(data));
@@ -1101,7 +1102,7 @@ const openM=()=>{
     });
   }
 };
-const closeM=()=>{if(window.returnDeal){const resume=window.returnDeal;window.returnDeal=null;resume();return}const m=$('#modal');m.classList.remove('on');m.innerHTML='';lockShell(false)};
+const closeM=()=>{if(window.returnDeal){const resume=window.returnDeal;window.returnDeal=null;resume();return}if(typeof PAY_PROMISE_COLLECT!=='undefined')PAY_PROMISE_COLLECT=null;const m=$('#modal');m.classList.remove('on');m.innerHTML='';lockShell(false)};
 /** تأیید داخلی روی لایه جدا — مودال زیر را نگه می‌دارد و پس‌زمینه را بلر و قفل می‌کند */
 function confirmUI({title,body='',items,rows,okLabel='تأیید',cancelLabel='انصراف',danger=false,warn=false}={}){
   return new Promise(resolve=>{
@@ -1399,6 +1400,7 @@ const setM=(m,k,v)=>{const e=m.querySelector(`[name=${k}]`);e.value=v?F((+v).toL
 // داشبورد
 function dueList(){const L=[],legalDays=Math.max(1,Number(S.cfg?.legalDays)||7);
  S.contracts.forEach(c=>(c.inst||[]).forEach(i=>{if(!i.paid){const d=diff(i.date);if(d<=7||d<=-legalDays)L.push({d,k:'قسط',who:custLabel(cust(c.cust)),ph:cust(c.cust).phone,pid:i.id,cid:c.id,legal:d<=-legalDays,desc:`${c.no} – ${i.title}`,amt:balance(i),date:i.date,go:`go('cd','${c.id}')`})}}));
+ if(typeof payPromiseDueItems==='function')L.push(...payPromiseDueItems());
  S.reservations.forEach(r=>{if(r.st=='cancelling'){L.push({d:diff(r.cancel.date),rid:r.id,k:'لغو رزرو',who:custLabel(cust(r.cust)),ph:cust(r.cust).phone,desc:`${r.no} – مرحله بعد: ${CS[r.cancel.h.length]}`,amt:r.cancel.refund,date:r.cancel.date,go:`go('rd','${r.id}')`})}if(r.st=='active'){const d=diff(r.deadline),rem=reserveTotal(r)-rPaid(r);if(d<=7||rem<=0||d<=-legalDays)L.push({d,rid:r.id,k:rem>0?'مهلت رزرو':'تکمیل وجه؛ تعیین تکلیف',who:custLabel(cust(r.cust)),ph:cust(r.cust).phone,legal:d<=-legalDays&&rem>0,desc:`${r.no} – ${unitTxt(r.proj,r.unit)}`,amt:Math.max(0,rem),date:r.deadline,go:`go('rd','${r.id}')`})}});
  S.leads.forEach(l=>{if(l.next&&l.stage<8){const d=diff(l.next);if(d<=7)L.push({d,lid:l.id,k:'پیگیری سرنخ',who:l.name,ph:l.phone,desc:LS[l.stage],amt:null,date:l.next,go:`go('lv','${l.id}')`})}});
  (S.appointments||[]).forEach(a=>{if(a.status==='cancelled'||a.status==='done'||a.status==='noshow'||!a.date)return;const d=diff(a.date);if(d<=7)L.push({d,mid:a.id,k:'قرار ملاقات',who:a.whoName||'—',ph:a.whoPhone||'',desc:(a.start?a.start+' · ':'')+(a.title||''),amt:null,date:a.date,go:`go('mv','${a.id}')`})});
@@ -3603,6 +3605,7 @@ const schedDoc=(c,cu)=>{
   <p>مبلغ کل قرارداد: <b>${T(c.total)}</b> — پرداخت اصل: <b>${T(paidSum(c))}</b> — مانده: <b>${T(Math.max(0,c.total-paidSum(c)))}</b>${lateSum(c)?` — جریمه وصول‌شده: <b>${T(lateSum(c))}</b>`:''}</p>
   ${Number(c.latePctDaily)?`<p>نرخ پیش‌فرض جریمه دیرکرد: <b>${F(c.latePctDaily)}٪</b> از مبلغ هر قسط به‌ازای هر یک روز تأخیر از سررسید. فرمول: مبلغ قسط × نرخ٪ × تعداد روز تأخیر.</p>`:`<p class=fd>برای این قرارداد نرخ جریمه دیرکرد پیش‌فرض صفر است؛ در صورت تعریف روی قسط یا هنگام ثبت پرداخت اعمال می‌شود.</p>`}
   ${tbl(['ردیف','شرح','مبلغ اصل','سررسید','وضعیت','تاریخ پرداخت','روز تأخیر','جریمه','جمع','پیگیری','مستند جریمه'],rows)}
+  ${typeof payPromisePrintHtml==='function'?payPromisePrintHtml(c):''}
   ${sg([COMPANY,esc(cu.name)])}`;
 };
 function rstr(inp){if(!can('admin'))return toast('فقط مدیر می‌تواند بازیابی کند');const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const parsed=JSON.parse(r.result);const data=prepImport(parsed.data||parsed);if(!confirm('اطلاعات فعلی با فایل پشتیبان جایگزین شود؟'))return;applyState(data,S._v||0);save();render();toast('در حال بازیابی روی سرور…')}catch(e){toast('فایل پشتیبان معتبر نیست')}};r.readAsText(f);inp.value=''}
@@ -3896,11 +3899,13 @@ async function openReferDialog(pre){
     const attachNote=m.querySelector('[name=attachNote]')?.value||'';
     const btn=$('#ok');btn.disabled=true;btn.textContent='در حال ثبت…';
     try{
-      const c=await api('/api/workcases',{method:'POST',body:JSON.stringify(payload)});
+      let c=await api('/api/workcases',{method:'POST',body:JSON.stringify(payload)});
       if(files?.length){
         btn.textContent='در حال پیوست فایل…';
         await uploadWorkAttachments(c.id,files,attachNote);
+        c=await api('/api/workcases/'+encodeURIComponent(c.id));
       }
+      upsertCase(c);
       toast(destinations.length>1?`ارجاع برای ${F(destinations.length)} مقصد ثبت شد`:'ارجاع ثبت شد');closeM();
       if(canInbox()){pushNav();V={n:'wd',id:c.id};remember();loadInbox();commitNav()}else render();
     }catch(e){if(e.message!=='auth')toast(e.message)}
@@ -4055,9 +4060,12 @@ function focusFollowComposer(){
   setTimeout(()=>document.getElementById('ft')?.focus({preventScroll:true}),450);
   setTimeout(()=>card?.classList.remove('flash'),1600);
 }
+function routeLabel(unit,person){
+  return [unit,person].filter(Boolean).join(' · ');
+}
 function timelineHtml(c){
   const acts=LEGAL_OPTS.followActions||[],subs=LEGAL_OPTS.followSubjects||[],ress=LEGAL_OPTS.followResults||[];
-  const typeL={create:'ایجاد ارجاع',follow:'پیگیری',transfer:'ارجاع به واحد دیگر',status:'تغییر وضعیت',assign:'واگذاری مسئول',refer:'ارجاع به واحد دیگر'};
+  const typeL={create:'ایجاد ارجاع',follow:'پیگیری',transfer:'ارجاع به واحد دیگر',status:'تغییر وضعیت',assign:'واگذاری مسئول',refer:'ارجاع به واحد دیگر',file:'پیوست فایل'};
   const events=(c.timeline&&c.timeline.length)?c.timeline:(c.follows||[]).map(f=>({...f,type:'follow'}));
   const status=c.status;
   const lf=lastFollowOf(c);
@@ -4065,7 +4073,7 @@ function timelineHtml(c){
       <div class="up-box"><div><small>مرحله بعدی</small><b class="num">پیگیری در ${esc(F(lf.next))}</b></div>
       ${op('case_follow')?`<button type="button" class="btn sm" onclick="focusFollowComposer()">ثبت پیگیری</button>`:''}</div></div></article>`:'';
   const items=events.map(e=>{
-    const kind=e.type==='transfer'||e.type==='refer'?'refer':(e.type||'follow');
+    const kind=e.type==='transfer'||e.type==='refer'||e.type==='create'||e.type==='assign'?'refer':(e.type||'follow');
     const title=e.title||typeL[e.type]||'رویداد';
     const when=[e.d,e.h].filter(Boolean).map(F).join(' · ');
     let mid='';
@@ -4074,21 +4082,18 @@ function timelineHtml(c){
       if(m)mid=`<div class="chg"><span class="from">${esc(m[1])}</span><i>${refdIcon('chevL',14,2)}</i><span class="to">${esc(m[2])}</span></div>`;
       else if(e.status)mid=`<div class="chg"><span class="to">${esc(stLabel(e.status))}</span></div>`;
     }
-    if(kind==='refer'){
-      const from=e.fromUnitName||e.from||'';
-      const to=[e.toUnitName||e.to,e.toUserName].filter(Boolean).join(' · ');
-      if(from||to)mid=`<div class="chg"><span class="from">${esc(from||'—')}</span><i>${refdIcon('chevL',14,2)}</i><span class="to">${esc(to||'—')}</span></div>`;
-    }
-    if(e.type==='assign'&&(e.toUserName||e.assignedName)){
-      mid=`<div class="chg"><span class="to">${esc(e.toUserName||e.assignedName)}</span></div>`;
+    if(e.type==='create'||e.type==='transfer'||e.type==='refer'||e.type==='assign'){
+      const from=routeLabel(e.fromUnitName||e.from,e.fromUserName||(e.type==='create'?e.by:''));
+      const to=routeLabel(e.toUnitName||e.to,e.toUserName||e.assignedName);
+      if(from||to)mid=`<div class="chg"><span class="from">${esc(from||e.by||'فرستنده')}</span><i>${refdIcon('chevL',14,2)}</i><span class="to">${esc(to||'—')}</span></div>`;
     }
     const actL=(e.actions||[]).map(k=>acts.find(a=>a.k===k)?.l).filter(Boolean);
     const subL=(e.subjects||[]).map(k=>subs.find(a=>a.k===k)?.l).filter(Boolean);
     const res=e.result&&ress.find(a=>a.k===e.result);
-    const facts=[res?`<span class="chip ${esc(res.k)}">${esc(res.l)}</span>`:'',actL.length?`<span class="tx">${esc(actL.join(' · '))}</span>`:'',subL.length?`<span class="vs"></span><span>${esc(subL.join(' · '))}</span>`:'',e.next?`<span class="vs"></span><span class="num">پیگیری ${esc(F(e.next))}</span>`:''].filter(Boolean).join('');
-    const note=e.note&&e.type!=='status'&&![title,'ایجاد پرونده','ایجاد ارجاع'].includes(e.note)?`<p>${esc(e.note)}</p>`:'';
-    const ic=kind==='follow'?((e.actions||[]).includes('call')?'phone':(e.actions||[]).includes('sms')?'msg':'note'):({create:'flag',status:'refresh',refer:'swap',assign:'swap'}[kind]||'note');
-    return `<article class="ev t-${esc(kind)}" data-event-id="${esc(e.id||'')}"><span class="refd-ic">${refdIcon(ic,17,1.7)}</span><div class="ev-in">
+    const facts=[res?`<span class="chip ${esc(res.k)}">${esc(res.l)}</span>`:'',actL.length?`<span class="tx">${esc(actL.join(' · '))}</span>`:'',subL.length?`<span class="vs"></span><span>${esc(subL.join(' · '))}</span>`:'',e.next?`<span class="vs"></span><span class="num">پیگیری ${esc(F(e.next))}</span>`:'',e.fileName?`<span class="tx">${esc(e.fileName)}</span>`:''].filter(Boolean).join('');
+    const note=e.note&&e.type!=='status'&&e.type!=='file'&&![title,'ایجاد پرونده','ایجاد ارجاع'].includes(e.note)?`<p>${esc(e.note)}</p>`:'';
+    const ic=e.type==='file'?'file':kind==='follow'?((e.actions||[]).includes('call')?'phone':(e.actions||[]).includes('sms')?'msg':'note'):({create:'flag',status:'refresh',refer:'swap',assign:'swap'}[kind]||'note');
+    return `<article class="ev t-${esc(e.type||kind)}" data-event-id="${esc(e.id||'')}"><span class="refd-ic">${refdIcon(ic,17,1.7)}</span><div class="ev-in">
       <header class="ev-h"><b>${esc(title)}</b><time class="num">${esc(when)}</time></header>
       ${e.by?`<div class="ev-by">${esc(e.by)}</div>`:''}
       ${mid}${note}
@@ -4233,6 +4238,7 @@ function caseDetailBody(c,backView,apiBase){
     </div>
     <div class="head-acts">
       ${canFollow?`<button type="button" class="btn pri" onclick="focusFollowComposer()">${refdIcon('plus',16,2)}ثبت پیگیری</button>`:''}
+      ${canXfer?`<button type="button" class="btn" onclick="openTransferDialog('${c.id}')">${refdIcon('swap',16,1.8)}ارجاع به دیگری</button>`:''}
       ${menuItems?`<details class="more-wrap" style="position:relative" ontoggle="if(this.open)this.closest('.refd-ui')?.querySelectorAll('details.stwrap[open]').forEach(d=>d.open=false)">
         <summary class="btn icon" aria-label="گزینه‌های بیشتر">${refdIcon('dots',20,2.4)}</summary>
         <div class="menu" role="menu">${menuItems}</div>

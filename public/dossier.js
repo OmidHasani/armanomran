@@ -40,6 +40,7 @@ function ownerOn(c,date){
 function panelMenu(label,buttons){return '<details class="action-menu"><summary type="button">'+label+'</summary><div>'+buttons+'</div></details>'}
 function payEditor(id){
   if(!canAct('pay_add')&&!canAct('pay_edit'))return toast('اجازه ثبت پرداخت ندارید');
+  if(typeof PAY_PROMISE_COLLECT!=='undefined'&&PAY_PROMISE_COLLECT&&PAY_PROMISE_COLLECT.instId&&PAY_PROMISE_COLLECT.instId!==id)PAY_PROMISE_COLLECT=null;
   const [c,i]=gi(id), old=receipts(c,i),deposit=isDepositInst(i);
   const m=$('#modal');
   const got=collected(i), rem=balance(i), pct=i.amt?Math.min(100,Math.round(100*got/i.amt)):0;
@@ -76,8 +77,13 @@ function payEditor(id){
     ensureMoneyWords(row.querySelector('[name=fee]'));
     m.querySelector('#receiptRows').append(row);
   }
-  const add=()=>append({id:uid(),amt:Math.max(0,i.amt-sum([...m.querySelectorAll('[name=amount]')],el=>num(el.value))),accountId:c.accountId||proj(c.proj)?.accountId||'',date:todayJ(),ref:'',fee:deposit||old.length?0:calcLateFee(i.amt,instLatePct(c,i),Math.max(0,-diff(i.date)))});
-  old.forEach(append);if(!old.length&&canAct('pay_add'))add();
+  const pending=typeof PAY_PROMISE_COLLECT!=='undefined'&&PAY_PROMISE_COLLECT&&PAY_PROMISE_COLLECT.instId===id?PAY_PROMISE_COLLECT:null;
+  const add=()=>{
+    const left=Math.max(0,i.amt-sum([...m.querySelectorAll('[name=amount]')],el=>num(el.value)));
+    const amt=pending?Math.min(Number(pending.amt)||left,left||Number(pending.amt)||0):left;
+    append({id:uid(),amt,accountId:c.accountId||proj(c.proj)?.accountId||'',date:todayJ(),ref:'',note:pending?.note||'',fee:deposit||old.length?0:calcLateFee(i.amt,instLatePct(c,i),Math.max(0,-diff(i.date)))});
+  };
+  old.forEach(append);if((!old.length||pending)&&canAct('pay_add'))add();
   $('#moreReceipt').hidden=!canAct('pay_add');
   $('#moreReceipt').onclick=add;
   $('#postReceipts').onclick=async()=>{
@@ -149,6 +155,8 @@ function payEditor(id){
       const last=parts.at(-1);i.ref=last?.ref||'';i.pdate=last?.date||'';i.lateFee=sum(parts,p=>p.fee);
       i.lateDays=last&&i.date?Math.max(0,daysBetween(i.date,last.date)):0;i.lateCalc=calcLateFee(i.amt,instLatePct(c,i),i.lateDays);i.lateNote=last?.note||'';
       if(c.ed){delete c.ed['rc_'+id];delete c.ed.sched}
+      if(typeof finishPayPromiseCollect==='function')finishPayPromiseCollect(c,i);
+      else if(typeof syncContractPayPromises==='function')syncContractPayPromises(c);
       INST_FOCUS_ID=id;V.tab='sch';V.openRow=id;V.instOpen=true;
       render();
       focusInstRow(id);
@@ -197,6 +205,7 @@ function receiptEditor(instId,partId){
       const last=i.parts.at(-1);i.ref=last?.ref||'';i.pdate=last?.date||'';i.lateFee=sum(i.parts,x=>x.fee||0);
     }
     if(c.ed){delete c.ed['rc_'+i.id];delete c.ed.sched}
+    if(typeof syncContractPayPromises==='function')syncContractPayPromises(c);
     INST_FOCUS_ID=i.id;V.tab='sch';V.openRow=i.id;V.instOpen=true;
     render();
     if(typeof focusInstRow==='function')focusInstRow(i.id);
@@ -590,11 +599,24 @@ async function uploadFiles(el){
     }
     if(noteEl)noteEl.value='';
     status.textContent='فایل‌ها پیوست شدند.';
+    if(el.dataset.kind==='workcase')await refreshWorkCaseFiles(el.dataset.parent);
   }catch(e){status.textContent=e.message}finally{if(input)input.value='';button.disabled=false}
+}
+async function refreshWorkCaseFiles(id){
+  if(!id||typeof api!=='function')return;
+  try{
+    const updated=await api('/api/workcases/'+encodeURIComponent(id));
+    if(typeof upsertCase==='function')upsertCase(updated);
+    if((V?.n==='wd'||V?.n==='ld')&&V.id===id)render();
+  }catch{}
 }
 async function removeFile(el,id){
   if(!(await confirmUI({title:'حذف فایل',body:'<p>این پیوست حذف شود؟</p>',okLabel:'بله، حذف شود',danger:true})))return;
-  try{await api(filesUrl(el)+'/'+id,{method:'DELETE'});await listFiles(el)}catch(e){toast(e.message)}
+  try{
+    await api(filesUrl(el)+'/'+id,{method:'DELETE'});
+    await listFiles(el);
+    if(el.dataset.kind==='workcase')await refreshWorkCaseFiles(el.dataset.parent);
+  }catch(e){toast(e.message)}
 }
 function scheduleBlock(c,{tone,title,range,rows,open,actions}){
   const total=sum(rows,i=>i.amt);

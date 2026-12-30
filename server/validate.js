@@ -239,6 +239,20 @@ const movementSchema = z.object({
   ref:z.string().trim().min(1).max(80), accountId:text(32), note:z.string().trim().min(1).max(500),
   ...payActor,
 });
+const payPromiseSchema = z.object({
+  id,
+  section: z.enum(['deposit', 'installment', 'cash', 'general']),
+  amt: z.number().int().positive().max(1e15),
+  date: jdate,
+  note: text(500),
+  instId: z.union([id, z.literal('')]).optional().default(''),
+  status: z.enum(['open', 'collected']).default('open'),
+  receiptId: z.union([id, z.literal('')]).optional().default(''),
+  movementId: z.union([id, z.literal('')]).optional().default(''),
+  collectedAmt: asNumber().default(0).optional(),
+  collectedDate: jdateOrEmpty.default(''),
+  ...payActor,
+});
 const sideCostSchema = z.object({
   paymentCheck,
   id,
@@ -252,6 +266,7 @@ const sideCostSchema = z.object({
 });
 const contractSchema = z.object({
   movements:z.array(movementSchema).max(10000).optional(),
+  payPromises: z.array(payPromiseSchema).max(500).optional(),
   sideCosts: z.array(sideCostSchema).max(10000).optional(),
   sourceFields: z.record(z.string().regex(/^[a-zA-Z0-9_-]{1,140}$/),text(1000)).optional(),
   installBudget:asNumber().optional(),
@@ -501,6 +516,60 @@ const stateSchema = z.object({
   rn: z.preprocess((value) => value == null || value === '' ? 1000 : Number(value), z.number().int().min(0).max(1e9)),
 }).strip();
 
+function instPromiseSection(inst) {
+  if (!inst) return '';
+  if (inst.kind === 'deposit' || /پیش.?پرداخت|قرض.?الحسنه/.test(inst.title || '')) return 'deposit';
+  if (inst.kind === 'lump' || /الباقی|نقدی|یکجا|تسویه\s*نهایی/.test(inst.title || '')) return 'cash';
+  return 'installment';
+}
+function instPromiseReceipts(inst) {
+  if (Array.isArray(inst?.parts) && inst.parts.length) return inst.parts;
+  if (inst?.paid) return [{ id: inst.id, amt: inst.amt, date: inst.pdate || inst.date || '' }];
+  return [];
+}
+function derivePayPromises(contract) {
+  const rows = contract.payPromises || [];
+  if (!rows.length) return;
+  assertUnique(rows, 'شناسه وعده پرداخت');
+  const instById = new Map((contract.inst || []).map((row) => [row.id, row]));
+  const moveById = new Map((contract.movements || []).map((row) => [row.id, row]));
+  for (const promise of rows) {
+    if (!(promise.amt > 0)) throw new AppError('مبلغ وعده پرداخت باید مثبت باشد');
+    if (promise.section === 'general') {
+      promise.instId = '';
+      promise.receiptId = '';
+      const movement = promise.movementId ? moveById.get(promise.movementId) : null;
+      if (movement && movement.type === 'in') {
+        promise.status = 'collected';
+        promise.collectedAmt = movement.amt;
+        promise.collectedDate = movement.date || '';
+      } else {
+        promise.status = 'open';
+        promise.movementId = '';
+        promise.collectedAmt = 0;
+        promise.collectedDate = '';
+      }
+      continue;
+    }
+    promise.movementId = '';
+    const inst = promise.instId ? instById.get(promise.instId) : null;
+    if (promise.instId && (!inst || instPromiseSection(inst) !== promise.section)) promise.instId = '';
+    const linked = promise.instId ? instById.get(promise.instId) : null;
+    const receipts = linked ? instPromiseReceipts(linked) : [];
+    const receipt = promise.receiptId ? receipts.find((row) => row.id === promise.receiptId) : null;
+    if (receipt) {
+      promise.status = 'collected';
+      promise.collectedAmt = receipt.amt;
+      promise.collectedDate = receipt.date || '';
+    } else {
+      promise.status = 'open';
+      promise.receiptId = '';
+      promise.collectedAmt = 0;
+      promise.collectedDate = '';
+    }
+  }
+}
+
 function assertUnique(items, label) {
   const seen = new Set();
   for (const item of items) {
@@ -694,6 +763,7 @@ export function validateState(raw) {
       } else if(inst.paid) rememberRef(inst.ref,label);
 
     }
+    derivePayPromises(contract);
     const batches = new Map();
     for (const inst of contract.inst) {
       for (const part of inst.parts || []) {

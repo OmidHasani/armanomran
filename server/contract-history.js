@@ -31,6 +31,14 @@ const MOVE_FIELDS=[
   ['paymentCheck','چک'],
   ['note','توضیح'],
 ];
+const PROMISE_FIELDS=[
+  ['section','بخش'],
+  ['date','تاریخ'],
+  ['amt','مبلغ'],
+  ['note','توضیح'],
+  ['status','وضعیت'],
+];
+const PROMISE_SECTIONS={deposit:'پیش‌پرداخت',installment:'اقساط',cash:'الباقی نقدی',general:'واریز عمومی'};
 
 function dash(value){
   const text=String(value??'').trim();
@@ -42,6 +50,8 @@ function moneyVal(value){
 function fieldVal(key,value){
   if(key==='amt'||key==='fee')return moneyVal(value);
   if(key==='type')return value==='out'?'پرداخت':value==='in'?'واریز':dash(value);
+  if(key==='section')return PROMISE_SECTIONS[value]||dash(value);
+  if(key==='status')return value==='collected'?'وصول شده':value==='open'?'پرداخت نشده':dash(value);
   return dash(value);
 }
 function snapshot(title,p,fields){
@@ -68,11 +78,13 @@ function paymentMap(c){
   }
   for(const p of c?.sideCosts||[])result.set('side/'+p.id,{kind:'side',fields:SIDE_FIELDS,rec:snapshot('هزینه جانبی',p,SIDE_FIELDS)});
   for(const p of c?.movements||[])result.set('movement/'+p.id,{kind:'move',fields:MOVE_FIELDS,rec:snapshot(p.type==='out'?'پرداخت عمومی':'واریز عمومی',p,MOVE_FIELDS)});
+  for(const p of c?.payPromises||[])result.set('promise/'+p.id,{kind:'promise',fields:PROMISE_FIELDS,rec:snapshot('وعده پرداخت',p,PROMISE_FIELDS)});
   return result;
 }
 function labels(kind){
   if(kind==='side')return {edit:'ویرایش هزینه جانبی',add:'ثبت هزینه جانبی',del:'حذف هزینه جانبی'};
   if(kind==='move')return {edit:'ویرایش واریز عمومی',add:'ثبت واریز عمومی',del:'حذف واریز عمومی'};
+  if(kind==='promise')return {edit:'ویرایش وعده پرداخت',add:'ثبت وعده پرداخت',del:'حذف وعده پرداخت'};
   return {edit:'ویرایش واریز',add:'ثبت واریز',del:'حذف واریز'};
 }
 export function paymentHistoryChanges(previous,next){

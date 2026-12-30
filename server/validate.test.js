@@ -747,3 +747,37 @@ test('customer birth date is optional, clears, and normalizes a valid Jalali dat
     assert.throws(()=>validateState(data),/customers\.0\.birth/);
   }
 });
+
+test('keeps a payment promise open until its linked receipt exists',()=>{
+  const raw=contractWithReceipts();
+  raw.contracts[0].payPromises=[{
+    id:'prom0001',section:'installment',amt:20000,date:'1405/02/10',note:'قول پرداخت',
+    instId:'install1',status:'collected',receiptId:'missing1',
+  }];
+  let saved=validateState(raw).contracts[0].payPromises[0];
+  assert.equal(saved.status,'open');
+  assert.equal(saved.receiptId,'');
+  raw.contracts[0].payPromises[0].receiptId='part01';
+  saved=validateState(raw).contracts[0].payPromises[0];
+  assert.equal(saved.status,'collected');
+  assert.equal(saved.collectedAmt,20000);
+  raw.contracts[0].inst[0].parts=[];
+  raw.contracts[0].inst[0].paid=false;
+  saved=validateState(raw).contracts[0].payPromises[0];
+  assert.equal(saved.status,'open');
+});
+
+test('collects a general payment promise only against an incoming movement',()=>{
+  const raw=contractWithReceipts();
+  raw.cfg.accounts=[{id:'bank001',bank:'بانک اول'}];
+  raw.contracts[0].movements=[{id:'move0001',type:'in',date:'1405/02/11',amt:15000,ref:'GEN-1',accountId:'bank001',note:'واریز وعده'}];
+  raw.contracts[0].payPromises=[{
+    id:'prom0002',section:'general',amt:15000,date:'1405/02/11',note:'',
+    status:'open',movementId:'move0001',
+  }];
+  const saved=validateState(raw).contracts[0].payPromises[0];
+  assert.equal(saved.status,'collected');
+  assert.equal(saved.collectedAmt,15000);
+  raw.contracts[0].movements[0].type='out';
+  assert.equal(validateState(raw).contracts[0].payPromises[0].status,'open');
+});

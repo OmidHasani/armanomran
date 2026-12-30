@@ -122,6 +122,7 @@ export function contractDoc(contract) {
     _id: contract.id,
     movements: contract.movements,
     sideCosts: contract.sideCosts,
+    payPromises: contract.payPromises,
     sourceFields: contract.sourceFields,
     owners: contract.owners,
   installBudget:contract.installBudget,

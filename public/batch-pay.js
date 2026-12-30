@@ -383,6 +383,7 @@ function batchPayEditor(cid,opts={}){
         if(c.ed){delete c.ed['rc_'+i.id];delete c.ed.sched}
       }
       PAY_PICK=null;
+      if(typeof syncContractPayPromises==='function')syncContractPayPromises(c);
       INST_FOCUS_ID=shares[0].inst.id;V.tab='sch';V.openRow=shares[0].inst.id;V.instOpen=true;
       render();
       if(typeof focusInstRow==='function')focusInstRow(shares[0].inst.id);

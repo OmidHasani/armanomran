@@ -92,6 +92,34 @@ test('contract desk can edit terms but not record a payment', () => {
   assert.equal(next.projects[0].units[0].total, 500);
 });
 
+test('payment staff can record and collect a promise without editing contract terms', () => {
+  const created = submit(payer, (body) => {
+    body.contracts[0].payPromises = [{ id: 'prom001', section: 'installment', amt: 200, date: '1404/02/10', note: 'قول', instId: 'i1', status: 'open' }];
+  });
+  const saved = mergeState(payer, created.body, created.prior);
+  assert.equal(saved.contracts[0].payPromises[0].amt, 200);
+  assert.equal(saved.contracts[0].total, 1000);
+  const collected = structuredClone(scopedState(payer, saved));
+  collected.contracts[0].inst[0].parts = [{ id: 'part001', amt: 200, ref: '77' }];
+  collected.contracts[0].payPromises[0].status = 'collected';
+  collected.contracts[0].payPromises[0].receiptId = 'part001';
+  const next = mergeState(payer, collected, saved);
+  assert.equal(next.contracts[0].payPromises[0].receiptId, 'part001');
+});
+
+test('contract desk can add an unpaid promise but cannot mark it collected', () => {
+  const created = submit(clerk, (body) => {
+    body.contracts[0].payPromises = [{ id: 'prom002', section: 'deposit', amt: 300, date: '1404/02/12', note: '', status: 'collected', receiptId: 'part009' }];
+  });
+  assert.throws(() => mergeState(clerk, created.body, created.prior), /پرداخت/);
+  const open = submit(clerk, (body) => {
+    body.contracts[0].payPromises = [{ id: 'prom003', section: 'cash', amt: 150, date: '1404/03/01', note: '', status: 'open' }];
+  });
+  const saved = mergeState(clerk, open.body, open.prior);
+  assert.equal(saved.contracts[0].payPromises[0].status, 'open');
+  assert.equal(saved.contracts[0].payPromises[0].receiptId, '');
+});
+
 test('payment permission appends a receipt without changing the contract amount', () => {
   const bumped = submit(payer, (body) => { body.contracts[0].total = 9; });
   assert.throws(() => mergeState(payer, bumped.body, bumped.prior), /ویرایش قرارداد/);
@@ -171,7 +199,7 @@ test('sales desk follows the user selection and unit defaults',()=>{
 
 import policy from './workspace-policy.cjs';
 import {publicUser,hasPerm} from './perms.js';
-import {canAccessCase,removeLinkedCases} from './workcases.js';
+import {canAccessCase,removeLinkedCases,stampCaseAccess} from './workcases.js';
 import {LegalCase,Contract} from './models.js';
 import {contractDoc} from './persist.js';
 import {validateChecks} from './payment-checks.js';
@@ -234,9 +262,10 @@ test('linked referrals require permission and use the same transaction',async t=
 test('contract serializer and Mongoose schema preserve installment series, document and side charges',async()=>{
   const c=crm().contracts[0];c.inst[0].series='series100';c.inst[0].year='1';
   c.sourceFields={legal_face:'شمال'};c.doc={addr:'اصفهان',qarzPays:[{date:'1404/02/14',amt:50}]};c.sideCosts=[{id:'cost',amt:20}];
+  c.payPromises=[{id:'prom0001',section:'installment',amt:4000,date:'1405/02/10',note:'قول',status:'open'}];
   const model=new Contract(contractDoc(c));await model.validate();
   const copy=model.toObject();assert.equal(copy.inst[0].series,'series100');assert.deepEqual(copy.sourceFields,c.sourceFields);
-  assert.deepEqual(copy.sideCosts,c.sideCosts);assert.equal(copy.doc.qarzPays[0].amt,50);
+  assert.deepEqual(copy.sideCosts,c.sideCosts);assert.deepEqual(copy.payPromises,c.payPromises);assert.equal(copy.doc.qarzPays[0].amt,50);
 });
 test('multi-destination referrals are visible to every addressed unit or person',()=>{
   const shared={
@@ -257,6 +286,26 @@ test('multi-destination referrals are visible to every addressed unit or person'
   assert.equal(canAccessCase(legalOther,shared),false);
   assert.equal(canAccessCase(outsider,shared),false);
   assert.equal(canAccessCase({_id:'sender',role:'staff',perms:['inbox'],unitIds:[]},shared),true);
+  const handed={
+    referredById:'sender',
+    currentUnitId:'legal',
+    assignedTo:'lawyer',
+    destinations:[{unitId:'legal',unitName:'حقوقی',assignedTo:'lawyer',assignedName:'وکیل'}],
+    timeline:[
+      {type:'create',byId:'sender',toUserId:'clerk',toUnitId:'sales'},
+      {type:'follow',byId:'clerk'},
+      {type:'transfer',byId:'clerk',fromUserId:'clerk',toUserId:'lawyer',toUnitId:'legal'},
+    ],
+  };
+  stampCaseAccess(handed);
+  assert.equal(canAccessCase({_id:'clerk',role:'staff',perms:['inbox'],unitIds:['sales']},handed),true);
+  assert.equal(canAccessCase({_id:'lawyer',role:'staff',perms:['inbox'],unitIds:['legal']},handed),true);
+  assert.equal(canAccessCase({_id:'sender',role:'staff',perms:['inbox'],unitIds:[]},handed),true);
+  assert.equal(canAccessCase({_id:'outsider',role:'staff',perms:['inbox'],unitIds:['acct']},handed),false);
+  assert.ok(handed.accessUserIds.includes('clerk'));
+  assert.ok(handed.accessUserIds.includes('lawyer'));
+  assert.ok(handed.accessUserIds.includes('sender'));
+  assert.equal(handed.accessUnitIds.includes('legal'),false);
   const {referralParticipant}=policy;
   assert.equal(referralParticipant(shared,'lawyer',['legal']),true);
   assert.equal(referralParticipant(shared,'clerk',['sales']),false);

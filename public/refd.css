@@ -370,7 +370,8 @@ html[data-theme="dark"] #main[data-view=ld]{background:#0B0E0E!important}
   display:block!important;width:17px!important;height:17px!important;
   margin:0!important;flex:none;pointer-events:none;
 }
-#main .refd-ui .ev.t-follow .refd-ic{background:var(--acc-soft)!important;color:var(--acc)!important;border-color:transparent!important}
+#main .refd-ui .ev.t-follow .refd-ic,
+#main .refd-ui .ev.t-file .refd-ic{background:var(--acc-soft)!important;color:var(--acc)!important;border-color:transparent!important}
 #main .refd-ui .ev.t-status .refd-ic{background:var(--info-soft)!important;color:var(--info)!important;border-color:transparent!important}
 #main .refd-ui .ev.t-refer .refd-ic,
 #main .refd-ui .ev.t-transfer .refd-ic,

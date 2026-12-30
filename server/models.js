@@ -133,6 +133,7 @@ const contractDocSchema = new Schema({
 const contractSchema = new Schema({
   movements:{type:[Schema.Types.Mixed],default:undefined},
   sideCosts:{type:[Schema.Types.Mixed],default:undefined},
+  payPromises:{type:[Schema.Types.Mixed],default:undefined},
   sourceFields: Schema.Types.Mixed,
   installBudget:Number,
   owners: {type:[new Schema({customer:String,share:Number},{_id:false})],default:undefined},
@@ -370,7 +371,7 @@ const timelineSchema = new Schema({
   id: { type: String, required: true },
   type: {
     type: String,
-    enum: ['create', 'follow', 'transfer', 'status', 'assign'],
+    enum: ['create', 'follow', 'transfer', 'status', 'assign', 'file'],
     required: true,
   },
   d: { type: String, required: true },
@@ -388,8 +389,10 @@ const timelineSchema = new Schema({
   toUnitId: { type: String, default: '' },
   toUnitName: { type: String, default: '' },
   fromUserId: { type: String, default: '' },
+  fromUserName: { type: String, default: '' },
   toUserId: { type: String, default: '' },
   toUserName: { type: String, default: '' },
+  fileName: { type: String, default: '' },
   status: { type: String, default: '' },
   createdAt: { type: Date, default: Date.now },
 }, { _id: false });
@@ -471,6 +474,8 @@ const legalCaseSchema = new Schema({
   },
   assignedTo: { type: String, default: '' },
   assignedName: { type: String, default: '' },
+  accessUserIds: { type: [String], default: undefined },
+  accessUnitIds: { type: [String], default: undefined },
   follows: { type: [followSchema], default: [] },
   timeline: { type: [timelineSchema], default: [] },
   closedAt: Date,
