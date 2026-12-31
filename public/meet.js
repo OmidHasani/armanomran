@@ -87,12 +87,15 @@ function meetPickDay(d){MEET_UI.day=d;MEET_UI.openDay=d;const [y,m]=pj(d);MEET_U
 function meetCloseDay(){MEET_UI.openDay='';render()}
 function meetShow(id){MEET_UI.sel=id;MEET_UI.menu=false;MEET_UI.pending='';render()}
 function meetHide(){MEET_UI.sel='';MEET_UI.menu=false;MEET_UI.pending='';if(V.n==='mv')go('meet');else render()}
-function meetAskStatus(code){MEET_UI.pending=code;MEET_UI.menu=false;render()}
-function meetCancelAsk(){MEET_UI.pending='';render()}
+function meetToggleMenu(){MEET_UI.menu=!MEET_UI.menu;MEET_UI.pending='';render()}
+function meetCloseMenu(){MEET_UI.menu=false;MEET_UI.pending='';render()}
+function meetAskStatus(code){MEET_UI.pending=code;MEET_UI.menu=true;render()}
+function meetCancelAsk(){MEET_UI.pending='';MEET_UI.menu=true;render()}
 function meetConfirmStatus(){
   const row=meetOf(MEET_UI.sel),code=MEET_UI.pending;MEET_UI.pending='';
   if(!row||!code)return render();
   const status=code==='d'?'done':code==='c'?'cancelled':'scheduled';
+  MEET_UI.menu=false;
   setMeetStatus(row.id,status);
 }
 
@@ -240,10 +243,11 @@ function saveMeet(editing,v,pre){
   commit();
 }
 function addMeet(pre){meetForm(null,pre||{})}
-function editMeet(id){const row=meetOf(id);if(!row)return;meetForm(row)}
+function editMeet(id){const row=meetOf(id);if(!row)return;MEET_UI.menu=false;MEET_UI.pending='';render();meetForm(row)}
 function setMeetStatus(id,status){
   if(!canMeetWrite()||!op('meet_status'))return toast('اجازه تغییر وضعیت ندارید');
   const row=meetOf(id);if(!row||!MEET_ST[status])return;
+  MEET_UI.menu=false;MEET_UI.pending='';
   if(status==='done'){
     form('ثبت نتیجه جلسه',[{k:'result',l:'نتیجه و جمع‌بندی',t:'area',w:1,r:1}],{result:row.result||'',_okLabel:'ثبت انجام'},v=>{
       row.status='done';row.result=String(v.result||'').trim();meetLog(row,'جلسه انجام شد');save();render();toast('نتیجه جلسه ثبت شد');
@@ -255,6 +259,7 @@ function setMeetStatus(id,status){
 function delMeet(id){
   if(!canMeetWrite()||!op('meet_remove'))return toast('اجازه حذف قرار ملاقات ندارید');
   const row=meetOf(id);if(!row)return;
+  MEET_UI.menu=false;MEET_UI.pending='';render();
   askConfirm({title:'حذف قرار ملاقات',body:`<p>قرار <b>${esc(row.title)}</b> با ${esc(meetWho(row))} حذف شود؟</p>`,okLabel:'بله، حذف شود',danger:true},async()=>{
     S.appointments=meetRows().filter(x=>x.id!==id);
     if(!await persistOk())return false;
@@ -265,7 +270,14 @@ function delMeet(id){
 }
 function meetEventBtn(row){
   const code=meetCode(row);
-  return `<button type="button" class="ev ${code}" aria-label="${esc(row.title)}، ${esc(meetFace(row))}" onclick="event.stopPropagation();meetShow('${row.id}')"><i>${meetMark(row)}</i><span><span class="t">${esc(row.title)}</span><span class="h num">${row.start?F(row.start):''}</span></span></button>`;
+  return `<span class="ev ${code}"><i>${meetMark(row)}</i><span><span class="t">${esc(row.title)}</span><span class="h num">${row.start?F(row.start):''}</span></span></span>`;
+}
+function meetCalCell(date,items,{out=false,today=false}={}){
+  const [,,d]=pj(date),month=pj(date)[1];
+  const label=out?`${F(d)} ماه مجاور`:`${F(d)} ${MN[month-1]}، ${F(items.length)} قرار`;
+  const num=today?F(d)+' - امروز':F(d);
+  const extra=items.slice(0,2).map(meetEventBtn).join('')+(items.length>2?`<span class="more">${F(items.length-2)} مورد دیگر</span>`:'');
+  return `<button type="button" class="cell${out?' out':''}${today?' today':''}" aria-label="${label}" onclick="meetPickDay('${date}')"><span class="day-num num">${num}</span>${extra}</button>`;
 }
 function meetMonthHtml(list){
   meetEnsureUi();
@@ -273,19 +285,13 @@ function meetMonthHtml(list){
   const byDay=new Map();
   for(const row of list){if(!byDay.has(row.date))byDay.set(row.date,[]);byDay.get(row.date).push(row)}
   let cells=MEET_WD.map(w=>`<div class="wd">${w}</div>`).join('');
-  for(let i=0;i<first;i++){
-    const d=addD(fj(y,m,1),i-first);
-    cells+=`<div class="cell out"><button type="button" class="day-btn" aria-label="${F(pj(d)[2])} ماه مجاور" onclick="meetPickDay('${d}')"><span class="day-num num">${F(pj(d)[2])}</span></button></div>`;
-  }
+  for(let i=0;i<first;i++) cells+=meetCalCell(addD(fj(y,m,1),i-first),[],{out:true});
   for(let d=1;d<=len;d++){
-    const date=fj(y,m,d),items=byDay.get(date)||[],isToday=date===today;
-    cells+=`<div class="cell ${isToday?'today':''}"><button type="button" class="day-btn" aria-label="${F(d)} ${MN[m-1]}، ${F(items.length)} قرار" onclick="meetPickDay('${date}')"><span class="day-num num">${isToday?F(d)+' - امروز':F(d)}</span></button>${items.slice(0,2).map(meetEventBtn).join('')}${items.length>2?`<button type="button" class="more" onclick="meetPickDay('${date}')">${F(items.length-2)} مورد دیگر</button>`:''}</div>`;
+    const date=fj(y,m,d);
+    cells+=meetCalCell(date,byDay.get(date)||[],{today:date===today});
   }
   const tail=(7-((first+len)%7))%7;
-  for(let i=1;i<=tail;i++){
-    const d=addD(fj(y,m,len),i);
-    cells+=`<div class="cell out"><button type="button" class="day-btn" aria-label="${F(pj(d)[2])} ماه مجاور" onclick="meetPickDay('${d}')"><span class="day-num num">${F(pj(d)[2])}</span></button></div>`;
-  }
+  for(let i=1;i<=tail;i++) cells+=meetCalCell(addD(fj(y,m,len),i),[],{out:true});
   return `<div class="cal">${cells}</div>`;
 }
 function meetListHtml(list){
@@ -308,51 +314,59 @@ function meetDayHtml(){
     ${meetOverlayHtml()}
   </div>`;
 }
+function meetFact(label,value){return `<div class="fact"><span>${esc(label)}</span><b>${value}</b></div>`}
 function meetOverlayHtml(){
   const row=meetOf(MEET_UI.sel);if(!row)return '';
   const customer=row.cust?S.customers.find(c=>c.id===row.cust):null;
   const lead=row.lead?S.leads.find(l=>l.id===row.lead):null;
   const write=canMeetWrite();
   const code=meetCode(row);
+  const canCust=!!(customer&&(can('cust')||canAct('cust_write')));
+  const canLead=!!(lead&&(can('lead')||canAct('lead_write')));
+  const hasMenu=write||canCust||canLead;
   const pendingName={d:'انجام‌شده',c:'لغوشده',u:'پیش رو'}[MEET_UI.pending]||'';
   const choices=[['d','✓ انجام شد'],['c','✕ لغو شد'],['u','● پیش رو']].map(([k,name])=>{
     const on=code===k;
-    const bg=on?({d:'#f1f3f3',u:'#e6f2ee',c:'#fbeae8'}[k]):'#fff';
-    const fg={d:'#566260',u:'#146c5a',c:'#a23427'}[k];
-    return `<button type="button" ${on?'disabled':''} style="background:${bg};color:${fg}" onclick="meetAskStatus('${k}')">${name}${on?' (وضعیت فعلی)':''}</button>`;
+    return `<button type="button" class="choice ${k}${on?' is-on':''}" ${on?'disabled':''} onclick="meetAskStatus('${k}')">${name}${on?' · وضعیت فعلی':''}</button>`;
   }).join('');
-  const extras=`<div class="extra-acts">
-    ${customer&&(can('cust')||canAct('cust_write'))?`<button type="button" onclick="go('cv','${customer.id}')">پرونده مشتری</button>`:''}
-    ${lead&&(can('lead')||canAct('lead_write'))?`<button type="button" onclick="go('lv','${lead.id}')">پرونده سرنخ</button>`:''}
-    ${write?`<button type="button" onclick="editMeet('${row.id}')">ویرایش</button>`:''}
-    ${write&&row.status==='scheduled'?`<button type="button" onclick="setMeetStatus('${row.id}','confirmed')">تأیید قرار</button>`:''}
-    ${write&&meetOpen(row)?`<button type="button" onclick="setMeetStatus('${row.id}','noshow')">عدم حضور</button>`:''}
-    ${write?`<button type="button" onclick="delMeet('${row.id}')">حذف</button>`:''}
-  </div>`;
+  const menuActs=[
+    canCust?`<button type="button" onclick="go('cv','${customer.id}')">پرونده مشتری</button>`:'',
+    canLead?`<button type="button" onclick="go('lv','${lead.id}')">پرونده سرنخ</button>`:'',
+    write?`<button type="button" onclick="editMeet('${row.id}')">ویرایش</button>`:'',
+    write&&row.status==='scheduled'?`<button type="button" onclick="setMeetStatus('${row.id}','confirmed')">تأیید قرار</button>`:'',
+    write?choices:'',
+    write&&meetOpen(row)?`<button type="button" onclick="setMeetStatus('${row.id}','noshow')">عدم حضور</button>`:'',
+    write?`<button type="button" class="danger" onclick="delMeet('${row.id}')">حذف</button>`:''
+  ].join('');
+  const pop=hasMenu&&(MEET_UI.menu||MEET_UI.pending)?`<div class="act-pop">
+    <button type="button" class="mask" aria-label="بستن فهرست کارها" onclick="meetCloseMenu()"></button>
+    <div class="act-sheet" role="dialog" aria-modal="true" aria-label="کارهای جلسه">
+      ${MEET_UI.pending?`<div class="ask" role="alert"><p>وضعیت این جلسه به «${esc(pendingName)}» تغییر کند؟</p><div class="row"><button type="button" class="ok" onclick="meetConfirmStatus()">بله، تأیید</button><button type="button" class="no" onclick="meetCancelAsk()">انصراف</button></div></div>`:`<h3>کارهای جلسه</h3>${menuActs}`}
+    </div>
+  </div>`:'';
   return `<div class="overlay">
     <button type="button" class="mask" aria-label="بستن پنجره" onclick="meetHide()"></button>
     <div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(row.title)}">
-      <span class="pill ${code}">${meetMark(row)} ${esc(meetFace(row))}</span>
-      <h2>${esc(row.title)}</h2>
-      <div class="when num">${F(pj(row.date)[2])} ${MN[pj(row.date)[1]-1]}، ${row.start?F(row.start):'—'} تا ${row.end?F(row.end):'—'}</div>
-      <dl>
-        <dt>ملاقات‌کنندگان (از طرف ما)</dt><dd>${esc(meetTeam(row))}</dd>
-        <dt>طرف ملاقات</dt><dd>${esc(meetPerson(row))}</dd>
-        <dt>محل</dt><dd>${esc(meetPlace(row))}</dd>
-        <dt>توضیح</dt><dd class="note">${esc(row.note||'—')}</dd>
-      </dl>
-      <dl class="crm-block">
-        ${row.proj?`<dt>پروژه / واحد</dt><dd>${esc(unitTxt(row.proj,row.unit||''))}</dd>`:''}
-        <dt>نوع قرار</dt><dd>${esc(MEET_KIND[row.kind]||'—')} · ${esc(MEET_ST[row.status]||'')}</dd>
-        <dt>ثبت‌کننده</dt><dd>${esc(row.by||'—')}</dd>
-        ${row.result?`<dt>نتیجه جلسه</dt><dd class="note">${esc(row.result)}</dd>`:''}
-      </dl>
-      <div class="log"><h3>سابقه ثبت و تغییرات</h3>${(row.log||[]).length?(row.log||[]).map(x=>`<div><b>${esc(x.t)}</b><small>${esc(x.by||'—')} · ${F(x.d)}${x.h?' · '+F(x.h):''}</small></div>`).join(''):'<small>سابقه‌ای ثبت نشده است.</small>'}</div>
-      ${extras}
-      ${MEET_UI.menu?`<div class="status-menu" role="group" aria-label="تغییر وضعیت">${choices}</div>`:''}
-      ${MEET_UI.pending?`<div class="ask" role="alert"><p>وضعیت این جلسه به «${esc(pendingName)}» تغییر کند؟</p><div class="row"><button type="button" class="ok" onclick="meetConfirmStatus()">بله، تأیید</button><button type="button" class="no" onclick="meetCancelAsk()">انصراف</button></div></div>`:''}
-      ${!MEET_UI.pending?`<div class="dlg-acts"><button type="button" class="close" onclick="meetHide()">بستن</button>${write?`<button type="button" class="more" aria-label="تغییر وضعیت جلسه" aria-expanded="${MEET_UI.menu?'true':'false'}" onclick="MEET_UI.menu=!MEET_UI.menu;render()">⋯</button>`:''}</div>`:''}
+      <button type="button" class="dlg-x" aria-label="بستن" onclick="meetHide()">×</button>
+      <div class="dlg-head">
+        <span class="pill ${code}">${meetMark(row)} ${esc(meetFace(row))}</span>
+        <h2>${esc(row.title)}</h2>
+        <div class="when num">${F(pj(row.date)[2])} ${MN[pj(row.date)[1]-1]}، ${row.start?F(row.start):'—'} تا ${row.end?F(row.end):'—'}</div>
+      </div>
+      <div class="facts">
+        ${meetFact('ملاقات‌کنندگان (از طرف ما)',esc(meetTeam(row)))}
+        ${meetFact('طرف ملاقات',esc(meetPerson(row)))}
+        ${meetFact('محل',esc(meetPlace(row)))}
+        ${row.proj?meetFact('پروژه / واحد',esc(unitTxt(row.proj,row.unit||''))):''}
+        ${meetFact('نوع قرار',esc((MEET_KIND[row.kind]||'—')+' · '+(MEET_ST[row.status]||'')))}
+        ${meetFact('ثبت‌کننده',esc(row.by||'—'))}
+      </div>
+      <section class="note-box"><h3>توضیح</h3><p>${esc(row.note||'توضیحی ثبت نشده است.')}</p></section>
+      ${row.result?`<section class="note-box"><h3>نتیجه جلسه</h3><p>${esc(row.result)}</p></section>`:''}
+      <section class="log"><h3>سابقه ثبت و تغییرات</h3>${(row.log||[]).length?(row.log||[]).map(x=>`<div><b>${esc(x.t)}</b><small>${esc(x.by||'—')} · ${F(x.d)}${x.h?' · '+F(x.h):''}</small></div>`).join(''):'<small>سابقه‌ای ثبت نشده است.</small>'}</section>
+      <div class="dlg-acts"><button type="button" class="close" onclick="meetHide()">بستن</button>${hasMenu?`<button type="button" class="more" aria-label="کارهای جلسه" aria-expanded="${MEET_UI.menu||MEET_UI.pending?'true':'false'}" onclick="meetToggleMenu()">⋯</button>`:''}</div>
     </div>
+    ${pop}
   </div>`;
 }
 function meetV(){
