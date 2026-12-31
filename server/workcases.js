@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import {dossierSettlement} from './receipts.js';
 import { Check, Contract, Customer, Ledger, LegalCase, Meta, Party, Project, Reservation, User } from './models.js';
 import policy from './workspace-policy.cjs';
@@ -5,6 +6,20 @@ import { hasPerm, normalizeUnitIds } from './perms.js';
 import { ensureLegalUnit, getUnitByCode, getUnitById, listUnits } from './units.js';
 import { AppError } from './validate.js';
 import { nowTime, todayJ, uid } from './dates.js';
+
+function caseFiles() {
+  return mongoose.connection.collection('dossierfiles');
+}
+
+async function removeCaseFiles(id) {
+  if (!id) return;
+  await caseFiles().deleteMany({ kind: 'workcase', parent: String(id) });
+}
+
+function clockOf(dt) {
+  const when = dt instanceof Date ? dt : new Date(dt);
+  return Number.isNaN(when.getTime()) ? nowTime() : when.toTimeString().slice(0, 5);
+}
 
 export const FOLLOW_ACTIONS = [
   { k: 'call', l: 'تماس تلفنی' },
@@ -406,7 +421,47 @@ export async function migrateWorkCases() {
       n += 1;
     }
   }
+  n += await backfillCaseFileEvents();
   return { migrated: n, legalUnitId: legal.id };
+}
+
+export async function backfillCaseFileEvents() {
+  const files = await caseFiles().find({ kind: 'workcase' }).project({ parent: 1, title: 1, by: 1, date: 1 }).toArray();
+  const byParent = new Map();
+  for (const file of files) {
+    const id = String(file.parent || '');
+    if (!id) continue;
+    if (!byParent.has(id)) byParent.set(id, []);
+    byParent.get(id).push(file);
+  }
+  let n = 0;
+  for (const [id, rows] of byParent) {
+    const item = await LegalCase.findById(id);
+    if (!item || item.removedAt) continue;
+    item.timeline = item.timeline || [];
+    let changed = false;
+    for (const file of rows) {
+      const name = String(file.title || '').slice(0, 180);
+      if (!name) continue;
+      if (item.timeline.some((event) => event.type === 'file' && String(event.fileName || '') === name)) continue;
+      const when = file.date ? new Date(file.date) : new Date();
+      item.timeline.push(makeTimelineEvent('file', { name: file.by || 'سامانه', _id: '' }, {
+        note: `پیوست فایل: ${name}`,
+        fileName: name,
+        title: 'پیوست فایل',
+        createdAt: Number.isNaN(when.getTime()) ? new Date() : when,
+        d: todayJ(Number.isNaN(when.getTime()) ? new Date() : when),
+        h: clockOf(when),
+      }));
+      changed = true;
+    }
+    if (!changed) continue;
+    stampCaseAccess(item);
+    item.updatedAt = new Date();
+    await item.save();
+    n += 1;
+  }
+  return n;
 }
 
 async function actorFrom(user) {
@@ -1041,6 +1096,7 @@ export async function deleteWorkCase(id, user) {
   if(/^(inst|res):/.test(item.sourceKey)){
     await LegalCase.updateOne({_id:id,removedAt:null},{$set:{removedSource:item.sourceKey,sourceKey:'removed:'+id,removedAt:new Date(),status:'done'}});
   }else await item.deleteOne();
+  await removeCaseFiles(id);
   return { ok: true, id: String(id) };
 }
 

@@ -1315,22 +1315,130 @@ async function runSuite() {
     assert(back.user?.role === 'admin' || back.user?.username === ADMIN_USER.toLowerCase(), 'did not restore admin');
   });
 
-  await step('workcase assign + transfer between units', async () => {
-    if (!instCaseId || !orgUnitId || !staffUserId) return;
-    await api('POST', `/api/workcases/${instCaseId}/assign`, {
-      userId: staffUserId,
-    }, { allow: [200, 400, 403] });
-    const units = (await api('GET', '/api/units')).data;
-    const legal = units.find((u) => u.code === 'legal');
-    if (legal?.id && orgUnitId) {
-      await api('POST', `/api/workcases/${instCaseId}/transfer`, {
-        unitId: orgUnitId,
-        note: 'انتقال تست',
-      }, { allow: [200, 400, 403] });
-      await api('POST', `/api/workcases/${instCaseId}/transfer`, {
-        unitId: legal.id,
-        note: 'بازگشت به حقوقی',
-      }, { allow: [200, 400, 403] });
+  await step('referral file + follow-up + transfer stays visible to sender and next assignee', async () => {
+    const stamp = tag.slice(-6);
+    const unitA = (await api('POST', '/api/units', {
+      name: 'واحد ارجاع الف ' + stamp,
+      code: 'e2e_ra_' + stamp,
+      perms: ['dash', 'inbox', 'write'],
+      active: true,
+    })).data;
+    const unitB = (await api('POST', '/api/units', {
+      name: 'واحد ارجاع ب ' + stamp,
+      code: 'e2e_rb_' + stamp,
+      perms: ['dash', 'inbox', 'write'],
+      active: true,
+    })).data;
+    const pass = 'test-pass-12345';
+    const sender = (await api('POST', '/api/users', {
+      username: 'e2e_s_' + stamp,
+      name: 'فرستنده تست',
+      password: pass,
+      role: 'staff',
+      perms: ['dash', 'inbox', 'write'],
+      unitIds: [unitA.id],
+      active: true,
+    })).data;
+    const first = (await api('POST', '/api/users', {
+      username: 'e2e_a_' + stamp,
+      name: 'گیرنده اول',
+      password: pass,
+      role: 'staff',
+      perms: ['dash', 'inbox', 'write'],
+      unitIds: [unitA.id],
+      active: true,
+    })).data;
+    const second = (await api('POST', '/api/users', {
+      username: 'e2e_b_' + stamp,
+      name: 'گیرنده دوم',
+      password: pass,
+      role: 'staff',
+      perms: ['dash', 'inbox', 'write'],
+      unitIds: [unitB.id],
+      active: true,
+    })).data;
+    const adminJar = new Map(jar);
+    const asLogin = async (username) => {
+      jar = new Map();
+      const login = await api('POST', '/api/auth/login', { username, password: pass });
+      assert(login.data.user?.username === username, 'login failed for ' + username);
+    };
+    let caseId = '';
+    try {
+      await asLogin(sender.username);
+      const created = (await api('POST', '/api/workcases', {
+        kind: 'text',
+        title: 'زنجیره ارجاع ' + stamp,
+        body: 'متن ارجاع برای گیرنده اول',
+        destinations: [{ unitId: unitA.id, assignedTo: first.id }],
+        unitId: unitA.id,
+        assignedTo: first.id,
+      })).data;
+      caseId = created.id;
+      assert(created.assignedTo === first.id, 'case not assigned to first recipient');
+      const up = await api(
+        'POST',
+        `/api/files/workcase/${caseId}?title=${encodeURIComponent('پیوست-زنجیره.png')}&category=${encodeURIComponent('پیوست ارجاع')}`,
+        PNG_1X1,
+        { headers: { 'Content-Type': 'application/octet-stream' } },
+      );
+      assert(up.data?.id, 'referral file missing');
+
+      await asLogin(first.username);
+      const inbox = (await api('GET', '/api/workcases')).data.cases || [];
+      assert(inbox.some((c) => c.id === caseId), 'first recipient cannot see case');
+      const detail = (await api('GET', `/api/workcases/${caseId}`)).data;
+      assert(detail.body?.includes('گیرنده اول'), 'first recipient missing body');
+      assert((detail.timeline || []).some((e) => e.type === 'file'), 'file event missing for first recipient');
+      const files = (await api('GET', `/api/files/workcase/${caseId}`)).data;
+      assert(files?.[0]?.title === 'پیوست-زنجیره.png', 'first recipient cannot list file');
+      const downloaded = await api('GET', `/api/files/workcase/${caseId}/${files[0]._id}`);
+      assert(downloaded.data?.size > 0, 'first recipient cannot download file');
+      const followed = (await api('POST', `/api/workcases/${caseId}/followups`, {
+        title: 'پیگیری اول',
+        note: 'فایل دیده شد',
+        result: 'other',
+        actions: ['review'],
+        subjects: ['docs'],
+      })).data;
+      assert((followed.timeline || []).some((e) => e.type === 'follow'), 'follow-up missing');
+      const transferred = (await api('POST', `/api/workcases/${caseId}/transfer`, {
+        destinations: [{ unitId: unitB.id, assignedTo: second.id }],
+        unitId: unitB.id,
+        assignedTo: second.id,
+        note: 'ارجاع به گیرنده دوم',
+      })).data;
+      assert(transferred.assignedTo === second.id, 'transfer did not assign second recipient');
+
+      await asLogin(sender.username);
+      const senderView = (await api('GET', `/api/workcases/${caseId}`)).data;
+      assert(senderView.assignedTo === second.id, 'sender cannot see new assignee');
+      assert(senderView.assignedName === 'گیرنده دوم', 'sender missing new assignee name', senderView.assignedName);
+      assert((senderView.timeline || []).some((e) => e.type === 'transfer' && e.toUserId === second.id), 'sender missing transfer history');
+      assert((senderView.timeline || []).some((e) => e.type === 'follow' && e.note === 'فایل دیده شد'), 'sender missing follow-up');
+      const senderFiles = (await api('GET', `/api/files/workcase/${caseId}`)).data;
+      assert(senderFiles?.length === 1, 'sender cannot see file after transfer');
+
+      await asLogin(second.username);
+      const nextInbox = (await api('GET', '/api/workcases')).data.cases || [];
+      assert(nextInbox.some((c) => c.id === caseId), 'second recipient cannot see case');
+      const nextView = (await api('GET', `/api/workcases/${caseId}`)).data;
+      assert(nextView.body?.includes('گیرنده اول'), 'second recipient missing original body');
+      assert((nextView.timeline || []).some((e) => e.type === 'follow'), 'second recipient missing previous follow-up');
+      assert((nextView.timeline || []).some((e) => e.type === 'transfer'), 'second recipient missing transfer event');
+      const nextFiles = (await api('GET', `/api/files/workcase/${caseId}`)).data;
+      assert(nextFiles?.[0]?.title === 'پیوست-زنجیره.png', 'second recipient cannot see original file');
+      const nextDownload = await api('GET', `/api/files/workcase/${caseId}/${nextFiles[0]._id}`);
+      assert(nextDownload.data?.size > 0, 'second recipient cannot download original file');
+    } finally {
+      jar = adminJar;
+      if (caseId) await api('DELETE', `/api/workcases/${caseId}`, undefined, { allow: [200, 404] });
+      for (const id of [sender.id, first.id, second.id]) {
+        if (id) await api('DELETE', `/api/users/${id}`, undefined, { allow: [200, 404] });
+      }
+      for (const id of [unitA.id, unitB.id]) {
+        if (id) await api('DELETE', `/api/units/${id}`, undefined, { allow: [200, 400, 404] });
+      }
     }
   });
 
